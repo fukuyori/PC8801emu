@@ -1,6 +1,6 @@
 # SUB FDC port・level IRQ接続
 
-2686の`src/fdc-sub.fs`は標準PC80S31のFA IN（MSR）、FB IN/OUT（FIFO）と、FDC level→SUB IRQを接続する。2694で非同期READY pollの単体所有とHALT中IRQ配送、2695でport/coordinatorとの同居、2701でlost IDの明示復旧を追加した。残る統合例外境界は2696配下2702/2703（親2687）。clock8MHz/SUB4MHz、固定ACK00の出典と所有API方針は[FDC_SUB_DESIGN](FDC_SUB_DESIGN.md)。新規Forth glueは独自MIT。F8 motorは2439、TCは2442であり、この段階では実装していない。
+2686の`src/fdc-sub.fs`は標準PC80S31のFA IN（MSR）、FB IN/OUT（FIFO）と、FDC level→SUB IRQを接続する。2694で非同期READY pollの単体所有とHALT中IRQ配送、2695でport/coordinatorとの同居、2701でlost IDの明示復旧を追加した。2710で容量・serial・取消境界を確認し、残る段階別throwは2711、停止/reset/時刻上限は2703（親2696/2687）。clock8MHz/SUB4MHz、固定ACK00の出典と所有API方針は[FDC_SUB_DESIGN](FDC_SUB_DESIGN.md)。新規Forth glueは独自MIT。F8 motorは2439、TCは2442であり、この段階では実装していない。
 
 `PC88-FDC-SUB` vocabularyを使用する。callerは有効なFDC/IRQ/Senseを構築・Sense BINDし、CPUとIOを初期化する。標準`SUB-MEMORY-MAP`が設定する`SUB-FIXED-ACK`が必要。人工CPU fixtureは同じxtを明示設定できる。POWER-ONだけのcallback0/BUS-BYTE FFやforeign ACKを00扱いして上書きしない。
 
@@ -121,3 +121,19 @@ SUBがglobal MINより先にportへ達した場合、queueには既に期限を�
 `tests/disk/fdc-sub-boundaries.fs`の443 checksは、外部cancelによるlost ID、元backend errorのみでID0の状態、foreign event・変造された別IDが残る拒否、健康なinactive/disarmed保持、各guardの拒否、失敗global resetのnot-ready経路、stale core bindingの解放を人工入力で確認する。成功・失敗ともcomponent全byte、両CPU context/選択、4port table、queue、時刻・ready/stopped等を比較し、成功で変わるのは予約metadataと診断errorだけである。既存poll試験もraw token掃除を使わない。
 
 固定Sigma版/hashは前記と同じ。全13本は既存656974＋poll255＋time125＋recovery443＝657797 checks、両cwdで失敗0・再定義警告なし。容量・段階別throwは2702、stop/reset/時刻上限は2703へ残す。F8・seek/media・実ROMには進んでいない。
+
+## 2710: 容量・serial・取消境界
+
+`tests/disk/fdc-sub-boundaries.fs`を443→4685 checksへ拡張した。以下は人工queue/backend/observerを使う検証であり、runtime変更は不要だった。
+
+満杯queueで最初のSTARTはE-FULLを返し、全component/CPU/queue/予約metadataを保持する。一方、稼働中のpoll1件とforeign127件で満杯の場合、port交換は旧pollの取消しが解放した1枠を使って正常に再armする。他127件について、payloadごとの独立期待表からserial/deadline/class/deviceと全payloadの一意性・存在を照合した。
+
+人工backendが取消後の空き枠にforeign eventを1件追加して7byte resultをpublishした場合、後のrearmはE-FULLとなる。result7byte/RESULT phaseは確定済みで、pollはID0/inactive・元error記録・SCHED停止となる。実pollのPOP後、人工observerが解放枠を使う場合も、READY reason/line/NEXTは確定済みで同じ停止契約となる。いずれも128件すべてのforeign recordを保持し、復旧のため勝手に他ownerをcancelしない。queue空を要求する正式RECOVERも、残recordがある間は拒否する。
+
+serial上限とorder cursorは、自然時間の到達ではなく境界を注入するfixtureである。START前のserial/order失敗は全状態を保持する。portで旧IDを取消した後と、実POP callbackのadvance後のrearm失敗は、元E-SERIAL/SCHED-ORDER errorと確定済みclock/NEXTを保持して停止し、旧IDをreplayしない。order errorをraw E-ADDで迂回しない。fixtureだけがserial/cursorを元へ戻し、通常runtimeにその復旧を実装したわけではない。
+
+外部cancelで保存IDだけが失われた場合と、queued recordの全6identity fieldを1つずつ改変した場合、port入口は取消・CPU選択・clock/FIFO変更前に拒否する。IDを成功取消し扱いで捨てず、全component/CPU/table/queue/予約情報を保持する。callerが明示停止し、実queue空を確認した正式RECOVERか、診断後の明示再構築を行う。これらの事前拒否から命令を自動retry/resumeしてよいとは扱わない。
+
+容量fixtureのforeign eventはtest自身のdummy callbackと整数payloadだけで、testが全recordを照合した後にfixture queueを明示清掃する。本番のforeign controllerのstored ID破棄を許す手順ではない。observerの枠消費・order変更はDEFER実装の人工注入であり、試験末尾で標準observerを戻す。
+
+固定Sigma版/hashは前記と同じ。全13本は既存656974＋poll255＋time125＋boundary4685＝662039 checks、両cwdで失敗0・再定義警告なし。段階別observer/backend throwとlifetime再入は2711、stop/reset/整数上限は2703に残す。F8・seek/media・実ROMは未実施。
