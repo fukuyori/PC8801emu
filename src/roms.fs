@@ -5,6 +5,7 @@ VOCABULARY PC88-ROMS
 ALSO PC88-ROMS DEFINITIONS
 
 8 CONSTANT ROM-COUNT
+6 CONSTANT ROM-MAIN-COUNT
 0 CONSTANT ROM-N80
 1 CONSTANT ROM-N88
 2 CONSTANT ROM-EXT0
@@ -15,6 +16,7 @@ ALSO PC88-ROMS DEFINITIONS
 7 CONSTANT ROM-SUB
 -4610 CONSTANT ROM-INDEX-ERROR
 -4612 CONSTANT ROM-SIZE-ERROR
+-4614 CONSTANT ROM-PATH-ERROR
 
 CREATE ROM-SIZES
 32768 , 32768 , 8192 , 8192 , 8192 , 8192 , 131072 , 2048 ,
@@ -80,6 +82,51 @@ CREATE ROM-READ-EXTRA 1 ALLOT
  failure IF DROP 2DROP THEN \ CATCH restores the three arguments on failure.
  fid ROM-FILE-CLOSE TO close-error
  failure THROW close-error THROW ;
+
+\ Temporary path bytes remain valid until the next ROM-PATH call. Empty root
+\ means the current directory; otherwise add one separator unless one exists.
+\ The application limit is 1024 bytes, with no embedded NUL and no fallback.
+1024 CONSTANT ROM-PATH-CAPACITY
+CREATE ROM-PATH-BUFFER ROM-PATH-CAPACITY ALLOT
+: ROM-PATH { root length index | name name-length separator total -- c-addr u }
+ length 0< IF -24 THROW THEN
+ length ROM-PATH-CAPACITY > IF ROM-PATH-ERROR THROW THEN
+ index ROM-NAME TO name-length TO name
+ length 0 ?DO root I + C@ 0= IF ROM-PATH-ERROR THROW THEN LOOP
+ 0 TO separator
+ length IF
+  root length 1- + C@ DUP [CHAR] / = SWAP [CHAR] \ = OR 0=
+  IF 1 TO separator THEN
+ THEN
+ length separator + name-length + TO total
+ total ROM-PATH-CAPACITY > IF ROM-PATH-ERROR THROW THEN
+ root ROM-PATH-BUFFER length MOVE
+ separator IF [CHAR] / ROM-PATH-BUFFER length + C! THEN
+ name ROM-PATH-BUFFER length separator + + name-length MOVE
+ ROM-PATH-BUFFER total ;
+
+: ROM-INVALIDATE ( index -- )
+ DUP ROM-BUFFER OVER ROM-SIZE ERASE FALSE SWAP ROM-READY-ADDR ! ;
+: ROM-READ-ONE { root length index -- }
+ root length index ROM-PATH index ROM-BUFFER index ROM-SIZE ROM-READ-EXACT ;
+: ROM-LOAD-ONE { root length index | failure -- }
+ index ROM-INDEX? DROP
+ index ROM-INVALIDATE
+ root length index ['] ROM-READ-ONE CATCH TO failure
+ failure IF DROP 2DROP index ROM-INVALIDATE failure THROW THEN
+ TRUE index ROM-READY-ADDR ! ;
+
+\ The six main ROMs are one transaction. A failed reload invalidates and erases
+\ the entire main set, including previously loaded banks. Kanji/sub ROMs are not
+\ loaded here. Full-machine readiness remains false until all eight are ready.
+: ROM-MAIN-RESET ( -- ) ROM-MAIN-COUNT 0 DO I ROM-INVALIDATE LOOP ;
+: ROM-MAIN-READY? ( -- flag ) TRUE ROM-MAIN-COUNT 0 DO I ROM-READY? AND LOOP ;
+: ROM-READ-MAIN { root length -- }
+ ROM-MAIN-COUNT 0 DO root length I ROM-LOAD-ONE LOOP ;
+: ROM-LOAD-MAIN { root length | failure -- }
+ ROM-MAIN-RESET
+ root length ['] ROM-READ-MAIN CATCH TO failure
+ failure IF 2DROP ROM-MAIN-RESET failure THROW THEN ;
 
 ROM-RESET
 PREVIOUS DEFINITIONS
