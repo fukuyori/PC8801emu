@@ -1,6 +1,6 @@
 # GVRAM bitmap
 
-`src/bitmap.fs` は [GVRAM](GVRAM.md) の3planeからpalette indexを生成する独自MITコード。固定MAMEのplane0/1/2をindex bit0/1/2へ対応させる形式事実を使い、原本コードは移植しない。ここでは640×200カラーの純粋な画像生成だけを扱う。
+`src/bitmap.fs` は [GVRAM](GVRAM.md) の3planeからpalette indexを生成する独自MITコード。固定MAMEのplane0/1/2をindex bit0/1/2へ対応させる形式事実を使い、原本コードは移植しない。カラー・モノクロの200/400行を純粋な画像生成APIとして提供する。
 
 `PC88-BITMAP` vocabulary、`/BITMAP` は6cells。
 
@@ -10,7 +10,7 @@
 | `BITMAP-COLOR200 ( bitmap -- addr bytes )` | 3planeの可視16000byteを色番号へ展開し、128000byteを返す |
 | `BITMAP-RESULT@ ( bitmap -- addr bytes )` | 最後に成功した結果。未描画は−9122 |
 
-出力は1pixel1byteのindex0..7、row stride640。画像をRGBへ変換したりhostへ呈示したりしない。3bppカラーは3planeすべてを使用し、モノクロ用のplane maskを適用しない。表示enable、400行mode、背景palette、CRTC attribute色、text合成、port時刻との接続は後続。
+出力は1pixel1byte、row stride640。カラーはindex0..7、モノクロは前景0..7と背景8を区別する。画像をRGBへ変換したりhostへ呈示したりしない。3bppカラーは3planeすべてを使用し、モノクロ用のplane maskを適用しない。背景palette、CRTC attribute色の生成、text合成、port時刻との接続は後続。
 
 256要素のlookupは、入力byteの各bitを8個のbyte laneへ分散する。3つのlookupをbit0/1/2でORし、8pixelを1cellで保存する。固定Sigmaの8byte CELL・little-endian storageをロード時に確認し、違う配置で黙って描かない。全alphaを含むRGBA画像とは別の中間形式である。
 
@@ -42,3 +42,13 @@ context不正は−9122、容量不足は−9123、不正heightや領域重複�
 ```
 
 固定Sigma0.15.3で6,912,085 checks成功。全plane mask×高さ×属性有無を全pixelで別の除算・bit抽出式と比較し、Blue/Red境界、FG0..6と白fallback、複製行の属性、前後guard、不正map末尾/容量/重複時の画像・descriptor保持を確認した。既存カラー258,067 checksも成功。人工データのみで、実ROM・GUI・実機による検証は未実施。
+
+## 表示モード入力
+
+`BITMAP-COLOR400 ( bitmap -- addr length )` はカラー200行の各行を2行へ複製する。容量256000byteを先に検証し、同じcaller bufferの後ろから展開する。
+
+`BITMAP-DRAW ( gfx31 raw53 colors bytes height bitmap -- addr length )` は選択済みのraw制御値と物理高さ200/400を受け取る。gfx31のbit3が表示enable、bit4がカラー、bit0がモノクロ200行選択。カラーではbit0とraw53を無視する。モノクロ200行の有効planeは `7 XOR ((raw53 >> 1) AND 7)`。モノクロ400行ではplane maskを適用しない。raw53 bit0のtext非表示は後段の合成処理の担当である。
+
+表示OFFでは全pixelをカラー0またはモノクロ背景8へ置き換える。色mapを使用しないモードではmapにアクセスせず、不正値の検査も行わない。出力・GVRAM descriptorと容量は常に検証する。raw制御値をCPUから取得・時刻順に転送する機能ではなく、過去frameで未来のCPU latchを参照しないための接続は別途必要である。
+
+`tests/graphics/bitmap-modes.fs` は固定Sigma0.15.3で49,152,518 checks成功。gfx31の3bit全組合せ×raw53下位4bit全組合せ×両高さを全pixelの独立式と比較した。カラーのplane mask無視、bit0無視、mono400のmask無視、text mask bit0非適用、カラー倍化、表示OFF、使用しない色mapの非参照、400行容量不足時の画像・context保持を含む。実GUI・実機は未検証。

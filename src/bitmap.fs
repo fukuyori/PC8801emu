@@ -95,5 +95,25 @@ $0101010101010101 CONSTANT BITMAP-ONES
    bits colors J 80 * I + BITMAP-FG@ BITMAP-MONO-PACK frame J 640 * + I 8 * + !
   LOOP
  LOOP height bitmap BM>HEIGHT + ! TRUE bitmap BM>READY + ! bitmap BITMAP-RESULT@ ;
+: BITMAP-COLOR400 { bitmap | frame -- addr length }
+ 400 bitmap BITMAP-PREPARE NIP TO frame
+ bitmap BITMAP-COLOR200 2DROP
+ 200 0 DO
+  frame 199 I - 640 * + frame 199 I - 1280 * + 640 MOVE
+  frame 199 I - 1280 * + DUP 640 + 640 MOVE
+ LOOP 400 bitmap BM>HEIGHT + ! bitmap BITMAP-RESULT@ ;
+: BITMAP-DRAW { gfx layers colors bytes height bitmap | frame background -- addr length }
+ height bitmap BITMAP-PREPARE NIP TO frame
+ gfx 8 AND 0= IF
+  gfx 16 AND IF 0 ELSE BITMAP-BACKGROUND THEN TO background
+  frame height 640 * background FILL
+  height bitmap BM>HEIGHT + ! TRUE bitmap BM>READY + ! bitmap BITMAP-RESULT@ EXIT
+ THEN
+ gfx 16 AND IF
+  height 400 = IF bitmap BITMAP-COLOR400 ELSE bitmap BITMAP-COLOR200 THEN EXIT
+ THEN
+ gfx 1 AND IF
+  layers 1 RSHIFT 7 AND 7 XOR colors bytes height bitmap BITMAP-MONO200
+ ELSE colors bytes height bitmap BITMAP-MONO400 THEN ;
 PREVIOUS PREVIOUS DEFINITIONS
 BASE !
