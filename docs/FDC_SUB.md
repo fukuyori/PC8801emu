@@ -1,6 +1,6 @@
 # SUB FDC port・level IRQ接続
 
-2686の`src/fdc-sub.fs`は標準PC80S31のFA IN（MSR）、FB IN/OUT（FIFO）と、FDC level→SUB IRQを接続する。2694で非同期READY pollの単体所有とHALT中IRQ配送を追加した。pollとport/coordinatorの同居は2695、統合例外境界は2696へ残す（親2687）。clock8MHz/SUB4MHz、固定ACK00の出典と所有API方針は[FDC_SUB_DESIGN](FDC_SUB_DESIGN.md)。新規Forth glueは独自MIT。F8 motorは2439、TCは2442であり、この段階では実装していない。
+2686の`src/fdc-sub.fs`は標準PC80S31のFA IN（MSR）、FB IN/OUT（FIFO）と、FDC level→SUB IRQを接続する。2694で非同期READY pollの単体所有とHALT中IRQ配送、2695でport/coordinatorとの同居を追加した。統合例外境界は2696へ残す（親2687）。clock8MHz/SUB4MHz、固定ACK00の出典と所有API方針は[FDC_SUB_DESIGN](FDC_SUB_DESIGN.md)。新規Forth glueは独自MIT。F8 motorは2439、TCは2442であり、この段階では実装していない。
 
 `PC88-FDC-SUB` vocabularyを使用する。callerは有効なFDC/IRQ/Senseを構築・Sense BINDし、CPUとIOを初期化する。標準`SUB-MEMORY-MAP`が設定する`SUB-FIXED-ACK`が必要。人工CPU fixtureは同じxtを明示設定できる。POWER-ONだけのcallback0/BUS-BYTE FFやforeign ACKを00扱いして上書きしない。
 
@@ -62,7 +62,7 @@ ATTACH/DETACHは借用lifetime境界なので`SCHED-IDLE`も要求する。CPU�
 
 ## 2694: 非同期pollの単体所有
 
-2694は2695の同居処理より先に実装した段階であり、**poll active中はport/coordinator/再ATTACH/DETACHを−9225で変更前に拒否する**。一度STOPしてから操作する。裸のIRQ clock APIでactive pollのNEXT/時刻を変更しないcaller契約を置く。通常のport通信と非同期pollが同居できる完成状態とは呼ばない。IRQ observer/SYNCはpoll callback中も合法なまま。
+2694当初は同居処理より先の段階としてpoll active中のport/coordinatorを事前拒否したが、2695で下記の取消・時刻更新・再armへ置き換えた。再ATTACH/DETACH/重複STARTは引き続き−9225で変更前に拒否するので、一度STOPしてから行う。裸のIRQ clock APIでactive pollのNEXT/時刻を変更しないcaller契約を置く。IRQ observer/SYNCはpoll callback中も合法なまま。
 
 | API | 契約 |
 | --- | --- |
@@ -83,8 +83,24 @@ timer callbackはSCHED-RUNNING・CPU非実行、現在SCHED-LAST-IDとPOP record
 
 標準reset手順は引き続きidleでSTOP→DETACH→global SCHED-RESET。STOP/CONTINUEとpoll/port同居、queue-full・observer throw・外部cancel等の統合境界は後続である。
 
-`tests/disk/fdc-sub-poll.fs`の303 checksでは、START/STOPとdisarmed、immutable全6fieldとNEXTのproof、別event保持、active中8操作のclean reject、別POP eventからの偽装拒否を確認した。EI/HALT中に人工READY入力を100usでsampleし、port読出しなしにSUBがIM0/00でHALTを抜けて後続LDを実行する。ACK ownerとMAIN IRQ range/ACKは保持し、次poll1124000nsの新serial1件を予約する。event serial上限を人工注入したrearm失敗は、確定済みREADY reason/NEXT保持・元error・SCHED停止・guard cleanupを確認する注入fixtureであり、自然時間にserial上限まで動かした試験ではない。
+`tests/disk/fdc-sub-poll.fs`は2694時点で303 checks、2695では暫定port拒否5操作を統合試験へ置き換えて243 checks。START/STOPとdisarmed、immutable全6fieldとNEXTのproof、別event保持、active中のlifetime変更3操作のclean reject、別POP eventからの偽装拒否を確認する。EI/HALT中に人工READY入力を100usでsampleし、port読出しなしにSUBがIM0/00でHALTを抜けて後続LDを実行する。ACK ownerとMAIN IRQ range/ACKは保持し、次poll1124000nsの新serial1件を予約する。event serial上限を人工注入したrearm失敗は、確定済みREADY reason/NEXT保持・元error・SCHED停止・guard cleanupを確認する注入fixtureであり、自然時間にserial上限まで動かした試験ではない。
 
 queued recordのpayload/time/class/deviceを各々改変して実SCHED-STEPでPOPさせる負例では、queueからの消失、保存ID/deadline保持、clock未変更、元error・SCHED停止、STOP/再START拒否を確認した。試験末尾だけ、queued callbackが0件であることを明示assertしてからraw診断fieldを片付ける。これは後続2696の正式復旧APIの代用を公開したものではない。
 
 固定Sigma版/hashは前記と同じ。既存656974＋poll303＝657277 checks、repo rootと`tests/disk`両cwdで成功。2694で私有ROM・seek/media・F8へ進めた検証はない。
+
+## 2695: port/coordinatorとの同居
+
+active poll中のFA/FB、RESET/READYは、入力・CPU/core/Sense/IRQ・時刻の事前検査に加えて旧eventのimmutable proofを確認する。処理本体は旧ID取消→ID0/deadline−1→lazy clock/FIFOまたはcontrol→正常時に新NEXTを1件再armする。active flagはこの交換中も保持する。IRQ observer/SYNCは途中のID0を正常な交換中状態として許し、publicなport/coordinatorの再入はadapter guardで拒否する。
+
+STATUSのclock advanceはserviceをclearせず、FIFOは既存Sense副作用を持つ。READY変更は旧pinで到達済みpollを処理してから入力を変える。RESET assertは旧deadlineを取り消してactive/disarmed・event0件にし、releaseは指定nowから100us後へ新しくarmする。disarmed中のREADY変更はeventを創作しない。
+
+取消後のclock/FIFO/backend/observer/rearmがthrowした場合は、成功用finally-SYNCや再armを行わない。既commit状態と元errorを残してpoll inactive・error記録・SCHED-STOPとする。旧eventは既に消えているので、再配送済み/正常稼働として扱わない。事前検査に失敗した操作では旧eventを保持する。正式lost ID復旧、queue-full等の全負例は2696に残す。
+
+SUBがglobal MINより先にportへ達した場合、queueには既に期限を過ぎた旧pollが残り得る。port本体がそのIDを取り消して旧入力をlazy sampleし、新NEXTだけを再armするので、後からschedulerが古いpollを重ねて実行しない。schedulerが先に同時刻pollを配送した場合は、portがその次NEXTを交換する。同時刻の機器内順はpoll→FIFO service clearで共通だが、他CPUの既実行命令を巻き戻すcycle-exact保証ではない。
+
+`tests/disk/fdc-sub-time.fs`の125 checksは、実SUB OUT/INが400T=100000nsで始まる人工programを使う。SUB先行・MAIN先行の両方で旧due ID消失、新ID1件、FA service保持とFB clear、後のglobal MIN追付き時にも旧eventが再配送されないことを確認した。poll-firstとport-firstのSIS処理後はcore/IRQ全byteが一致する。START中の通常port、同now反復、RESET/READYの50us更新→150us sample→1174us次点、他event保持、STOP→DETACHも確認する。active pollの旧IDが0となった交換中でも、CORE EXECUTING下の人工backendから正規observerへのservice通知が成功し、その後1eventへ戻ることを確認した。
+
+人工backendのthrowでは、収集済みEXECを保持して元errorを返し、event0/inactive/error・SCHED停止・両guard cleanupとなる。これは失敗commandを成功完了させた検証ではなく、自動retryを許すものでもない。callerが診断し明示STOP/SYNC/reset/START等を選ぶ必要がある。
+
+固定Sigma版/hashは前記と同じ。全12本は既存656974＋poll243＋time125＝657342 checks、両cwdで失敗0・再定義警告なし。F8・seek/media・実ROMは未実施のまま。
