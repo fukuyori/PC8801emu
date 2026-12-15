@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SHA = "7c14828549bcfc0fde5347aa32518eb25386d68b"
 FM = types.SimpleNamespace(**runpy.run_path(str(ROOT / "scripts/check-fm-reference.py")))
 BASE = FM.BASE
+CH3 = types.SimpleNamespace(**runpy.run_path(str(ROOT / "scripts/check-ch3-reference.py")))
 
 
 def digest(data):
@@ -60,6 +61,12 @@ def forth_program():
     text += ': CH-REF-HISTORY-SNAP { ch -- } CH-REF-CTX CH-REF-SNAPSHOT /FM MOVE 72 CH-REF-SEQUENCE @ ch CH-REF-CTX FM-CHANNEL-FB-OLDER@ CH-REF-ROW 74 CH-REF-SEQUENCE @ ch CH-REF-CTX FM-CHANNEL-FB-NEWER@ CH-REF-ROW 73 CH-REF-SEQUENCE @ ch CH-REF-CTX FM-CHANNEL-FB-IN@ CH-REF-ROW 86 CH-REF-SEQUENCE @ ch CH-REF-CTX FM-CHANNEL-SAMPLE CH-REF-ROW CH-REF-PURE ch CH-REF-CTX FM-CHANNEL-CAPTURE 75 CH-REF-SEQUENCE @ ch CH-REF-CTX FM-CHANNEL-FB-IN@ CH-REF-ROW 67 CH-REF-SEQUENCE @ CH-REF-CTX FM-EG-COUNTER@ CH-REF-ROW 4 0 DO 65 CH-REF-SEQUENCE @ 4 * I + ch I CH-REF-CTX FM-EG-ATTEN@ CH-REF-ROW 83 CH-REF-SEQUENCE @ 4 * I + ch I CH-REF-CTX FM-EG-STAGE@ CH-REF-ROW 80 CH-REF-SEQUENCE @ 4 * I + ch I CH-REF-CTX FM-PHASE@ 10 RSHIFT CH-REF-ROW LOOP 1 CH-REF-SEQUENCE +! ;\n'
     text += ': CH-REF-FB-SETUP ( -- ) CH-REF-CTX FM-RESET 34 164 CH-REF-W 105 160 CH-REF-W 35 165 CH-REF-W 41 161 CH-REF-W 35 166 CH-REF-W 253 162 CH-REF-W 3 0 DO I 3 * 176 I + CH-REF-W 4 0 DO I 1+ 48 J I FM-OP-OFFSET + CH-REF-W I 8 * 64 J I FM-OP-OFFSET + CH-REF-W 31 80 J I FM-OP-OFFSET + CH-REF-W 0 96 J I FM-OP-OFFSET + CH-REF-W 0 112 J I FM-OP-OFFSET + CH-REF-W 15 128 J I FM-OP-OFFSET + CH-REF-W LOOP 240 I OR 40 CH-REF-W LOOP ;\n'
     text += ': CH-REF-FB-EVENTS { tick -- } tick 512 MOD 0= IF 3 0 DO tick 512 / I + 8 MOD 3 LSHIFT tick 512 / I 2 * + 8 MOD OR 176 I + CH-REF-W LOOP THEN tick 1024 = IF 35 164 CH-REF-W 41 160 CH-REF-W 33 49 CH-REF-W 99 58 CH-REF-W THEN tick 2048 = tick 6144 = OR IF 3 0 DO I 40 CH-REF-W LOOP THEN tick 4096 = IF 3 0 DO 240 I OR 40 CH-REF-W LOOP THEN tick 5120 = IF 0 48 CH-REF-W 2 56 CH-REF-W THEN tick 6176 = IF 3 0 DO 20 80 I + CH-REF-W 240 I OR 40 CH-REF-W LOOP THEN ;\n'
+    text += 'VARIABLE C3-REF-SEQUENCE CREATE C3-REF-PARAMETERS 1 , 50 , 99 , 116 ,\n'
+    text += ': C3-REF-PAIR { packed low -- } packed 8 RSHIFT low 4 OR CH-REF-W packed 255 AND low CH-REF-W ;\n'
+    text += ': C3-REF-SETUP { algorithm -- } CH-REF-CTX FM-RESET 6761 169 C3-REF-PAIR 11049 170 C3-REF-PAIR 15357 168 C3-REF-PAIR 2427 162 C3-REF-PAIR 4 0 DO I CELLS C3-REF-PARAMETERS + @ 48 2 I FM-OP-OFFSET + CH-REF-W I 8 * 64 2 I FM-OP-OFFSET + CH-REF-W 223 80 2 I FM-OP-OFFSET + CH-REF-W 0 96 2 I FM-OP-OFFSET + CH-REF-W 0 112 2 I FM-OP-OFFSET + CH-REF-W 15 128 2 I FM-OP-OFFSET + CH-REF-W LOOP algorithm 178 CH-REF-W 242 40 CH-REF-W ;\n'
+    text += ': C3-REF-EVENTS { tick algorithm -- } tick 128 = tick 512 = OR tick 1280 = OR IF 64 39 CH-REF-W THEN tick 256 = tick 1024 = OR IF 192 39 CH-REF-W THEN tick 384 = tick 768 = OR tick 1536 = OR IF 0 39 CH-REF-W THEN tick 576 = IF 63 173 CH-REF-W THEN tick 577 = IF 34 170 CH-REF-W THEN tick 640 = IF 17 164 CH-REF-W THEN tick 641 = IF 65 162 CH-REF-W THEN tick 896 = IF 178 40 CH-REF-W THEN tick 1024 = IF 56 algorithm OR 178 CH-REF-W THEN tick 1152 = IF 242 40 CH-REF-W THEN tick 1664 = IF 2 40 CH-REF-W THEN ;\n'
+    text += ': C3-REF-SNAP ( -- ) CH-REF-CTX CH-REF-SNAPSHOT /FM MOVE 68 C3-REF-SEQUENCE @ 2 CH-REF-CTX FM-CHANNEL-SAMPLE CH-REF-ROW 77 C3-REF-SEQUENCE @ 39 CH-REF-CTX FM-REG@ CH-REF-ROW 67 C3-REF-SEQUENCE @ CH-REF-CTX FM-EG-COUNTER@ CH-REF-ROW 72 C3-REF-SEQUENCE @ 2 CH-REF-CTX FM-CHANNEL-FB-OLDER@ CH-REF-ROW 74 C3-REF-SEQUENCE @ 2 CH-REF-CTX FM-CHANNEL-FB-NEWER@ CH-REF-ROW 73 C3-REF-SEQUENCE @ 2 CH-REF-CTX FM-CHANNEL-FB-IN@ CH-REF-ROW CH-REF-PURE CH-REF-CTX FM-CHANNEL-CAPTURE-ALL 75 C3-REF-SEQUENCE @ 2 CH-REF-CTX FM-CHANNEL-FB-IN@ CH-REF-ROW 4 0 DO 66 C3-REF-SEQUENCE @ 4 * I + 2 I CH-REF-CTX FM-OP-FREQ@ CH-REF-ROW 82 C3-REF-SEQUENCE @ 4 * I + 2 I CH-REF-CTX FM-PHASE-STEP@ CH-REF-ROW 65 C3-REF-SEQUENCE @ 4 * I + 2 I CH-REF-CTX FM-EG-ATTEN@ CH-REF-ROW 83 C3-REF-SEQUENCE @ 4 * I + 2 I CH-REF-CTX FM-EG-STAGE@ CH-REF-ROW 80 C3-REF-SEQUENCE @ 4 * I + 2 I CH-REF-CTX FM-PHASE@ CH-REF-ROW 76 C3-REF-SEQUENCE @ 4 * I + 2 I CH-REF-CTX FM-EG-KEY@ CH-REF-ROW 86 C3-REF-SEQUENCE @ 4 * I + 2 I CH-REF-CTX FM-KEY@ 1 AND CH-REF-ROW LOOP 1 C3-REF-SEQUENCE +! ;\n'
+    text += ': C3-REF-RUN { algorithm -- } algorithm C3-REF-SETUP 2048 0 DO I algorithm C3-REF-EVENTS CH-REF-CTX FM-CHANNEL-CLOCK C3-REF-SNAP LOOP ;\n'
     text += ': CH-REF-DUMP ( -- ) 0 CH-REF-INDEX !\n'
     egs = [(0,0,0,0),(0,7,127,511),(0,0,897,0)]
     tls = [(0,0,0,0),(32,24,16,0),(0,1,0,16)]
@@ -109,6 +116,7 @@ def forth_program():
                         text += f' {slot*8} {64+(0,8,4,12)[slot]+ch} CH-REF-W\n'
                     text += f' 32 0 DO I {ch} CH-REF-FB-PHASES {old} {newer} {cap} {ch} CH-REF-SET-HISTORY {ch} CH-REF-FB-ALL LOOP\n'
     text += ' CH-REF-FB-SETUP 0 CH-REF-SEQUENCE ! 8192 0 DO I CH-REF-FB-EVENTS CH-REF-CTX FM-CHANNEL-CLOCK 3 0 DO I CH-REF-HISTORY-SNAP LOOP LOOP\n'
+    text += ' 0 C3-REF-SEQUENCE ! 8 0 DO I C3-REF-RUN LOOP\n'
     return text + ';\nCH-REF-DUMP BYE\n'
 
 
@@ -179,32 +187,51 @@ def synthetic_case():
     return {"id":"synthetic_feedback_quiet_rekey_three_channels","duration_clocks":327680,"events":events}
 
 
+def synthetic_ch3_case():
+    events=[]
+    def add(time,reg,value):events.append({"t":time,"op":"write_register","register":reg,"value":value})
+    for ch,packed in enumerate((8809,9001,2427)):
+        add(0,0xa4+ch,packed>>8);add(0,0xa0+ch,packed&255);add(0,0xb0+ch,(7,29,56)[ch])
+        for slot,off in enumerate((0,8,4,12)):
+            for base,value in {0x30:slot+1,0x40:(32,24,16,0)[slot]+ch*2,0x50:31,0x60:0,0x70:0,0x80:15,0x90:0}.items():add(0,base+off+ch,value)
+        add(1024,0x28,240|ch)
+    for low,packed in ((0xa9,6761),(0xaa,11049),(0xa8,15357)):
+        add(0,low|4,packed>>8);add(0,low,packed&255)
+    for time,mode,algorithm in ((32768,64,1),(65536,192,2),(98304,0,3),(147456,64,4),(180224,192,5),(212992,64,6),(245760,0,7)):
+        add(time,0x27,mode);add(time,0xb2,56|algorithm)
+    add(114688,0xad,63);add(115200,0xaa,34);add(131072,0xa4,17);add(131584,0xa2,65)
+    add(163840,0x28,178);add(196608,0x28,242)
+    for ch in range(3):add(262144,0x28,ch)
+    events.sort(key=lambda event:event["t"])
+    return {"id":"synthetic_ch3_modes_shared_latches_keys","duration_clocks":327680,"events":events}
+
+
 def compare_synthetic(reference, rendered):
     BASE.require(len(reference)==len(rendered),"Synthetic native length mismatch")
     for (kind,clock,value),(time,raw,dac) in zip(reference,rendered):
         BASE.require(kind=="N" and clock==time and value==dac,"Synthetic native FB/quiet/rekey waveform differs")
 
 
-def synthetic_native(executable,build,sigma,env):
-    case=synthetic_case()
+def synthetic_native(executable,build,sigma,env,case=None,stem="feedback-native",coverage="feedback"):
+    if case is None: case=synthetic_case()
     lines=[f'{case["duration_clocks"]} {len(case["events"])}']
     lines += [f'{e["t"]} {e["register"]} {e["value"]}' for e in case["events"]]
     data=("\n".join(lines)+"\n").encode("ascii")
-    (build/"feedback-native-input.txt").write_bytes(data)
+    (build/f"{stem}-input.txt").write_bytes(data)
     original=subprocess.run([str(executable),"--native"],input=data,capture_output=True,check=True,cwd=ROOT,env=env,timeout=45).stdout
-    (build/"feedback-native-oracle.txt").write_bytes(original)
-    program=native_program(case,0)
-    program=program.replace('0 OP-REF-CTX FM-CHANNEL-SAMPLE OP-REF-HELD !', '0 OP-REF-HELD ! 3 0 DO I OP-REF-CTX FM-CHANNEL-SAMPLE OP-REF-HELD +! LOOP')
-    path=build/"feedback-native.fs";path.write_text(program,encoding="utf-8",newline="\n")
+    (build/f"{stem}-oracle.txt").write_bytes(original)
+    program=native_program(case,0,mix=True)
+    path=build/f"{stem}.fs";path.write_text(program,encoding="utf-8",newline="\n")
     actual=subprocess.run([sigma,str(path)],capture_output=True,check=True,cwd=ROOT,env=env,timeout=45).stdout
-    (build/"feedback-native-forth.txt").write_bytes(actual)
+    (build/f"{stem}-forth.txt").write_bytes(actual)
     reference=rows(original)
     rendered=[tuple(map(int,line.split())) for line in actual.decode("ascii").splitlines()]
     BASE.require(len(reference)==len(rendered)==case["duration_clocks"]//4,"Wrong synthetic native length")
     compare_synthetic(reference,rendered)
-    BASE.require(any(value for kind,clock,value in reference if 132000<=clock<150000),"Synthetic rekey stayed silent")
-    BASE.require(not any(value for kind,clock,value in reference if 100000<=clock<131000),"Synthetic quiet window was not quiet")
-    BASE.require(any(value for kind,clock,value in reference if 165000<=clock<180000),"Synthetic short rekey stayed silent")
+    quiet=(100000,131000) if coverage=="feedback" else (300000,327680)
+    active=((132000,150000),(165000,180000)) if coverage=="feedback" else ((40000,60000),(70000,90000),(150000,160000),(200000,210000))
+    BASE.require(not any(value for kind,clock,value in reference if quiet[0]<=clock<quiet[1]),"Synthetic quiet window was not quiet")
+    for start,end in active: BASE.require(any(value for kind,clock,value in reference if start<=clock<end),"Synthetic active window stayed silent")
     mutation=rendered.copy();n=next(i for i,row in enumerate(rendered) if row[2]);time,raw,dac=mutation[n];mutation[n]=(time,raw,dac+1)
     shifted=[(time,raw,rendered[(i+1)%len(rendered)][2]) for i,(time,raw,dac) in enumerate(rendered)]
     for negative in (mutation,shifted):
@@ -212,14 +239,14 @@ def synthetic_native(executable,build,sigma,env):
         except ValueError: pass
         else: raise ValueError("Synthetic PCM mutation/shift accepted")
     pcm=b"".join(struct.pack("<4i",dac,0,0,0) for time,raw,dac in rendered)
-    (build/"feedback-native.s32le").write_bytes(pcm)
+    (build/f"{stem}.s32le").write_bytes(pcm)
     return {"case_id":case["id"],"frames":len(rendered),"input_sha256":digest(data),"program_sha256":digest(path.read_bytes()),
             "oracle_text_sha256":digest(original),"forth_text_sha256":digest(actual),"pcm_sha256":digest(pcm),
-            "negative_mutations_rejected":2,"quiet_window_clocks":[100000,131000],"comparison":"real ym2203.generate; three-channel sum; DAC post-output; native72/hold4; quiet optimization included",
+            "negative_mutations_rejected":2,"quiet_window_clocks":list(quiet),"comparison":"real ym2203.generate; three-channel sum; DAC post-output; native72/hold4; quiet optimization included",
             "raw_sum_min":min(row[1] for row in rendered),"raw_sum_max":max(row[1] for row in rendered),"clock_offset":0,"integer_tolerance":0}
 
 
-def native_program(case, slot):
+def native_program(case, slot, channel=0, mix=False):
     source = (ROOT / "src/audio/fm-channel.fs").as_posix()
     text = f"INCLUDE {source}\nALSO PC88-FM ALSO PC88-FM-PHASE ALSO PC88-FM-ENVELOPE ALSO PC88-FM-TABLES ALSO PC88-FM-OPERATOR ALSO PC88-FM-CHANNEL DEFINITIONS DECIMAL\n"
     text += 'CREATE OP-REF-CTX /FM ALLOT CREATE OP-REF-SNAPSHOT /FM ALLOT OP-REF-CTX FM-RESET VARIABLE OP-REF-NEXT-EVENT VARIABLE OP-REF-HELD\n'
@@ -228,8 +255,33 @@ def native_program(case, slot):
         text += f" {event['t']} , {event['value']} , {event['register']} ,\n"
     text += f': OP-REF-APPLY {{ time | entry -- }} BEGIN OP-REF-NEXT-EVENT @ {len(case["events"])} < WHILE OP-REF-NEXT-EVENT @ 3 * CELLS OP-REF-EVENTS + TO entry entry @ time > IF EXIT THEN entry @ time < IF -8911 THROW THEN entry CELL+ @ entry 2 CELLS + @ OP-REF-CTX FM-WRITE 1 OP-REF-NEXT-EVENT +! REPEAT ;\n'
     text += ': OP-REF-PURE ( -- ) OP-REF-CTX /FM OP-REF-SNAPSHOT /FM COMPARE IF -8910 THROW THEN ;\n'
-    text += f': OP-REF-RUN ( -- ) 0 OP-REF-NEXT-EVENT ! 0 OP-REF-HELD ! {case["duration_clocks"]} 0 DO I OP-REF-APPLY I 72 MOD 0= IF OP-REF-CTX FM-CHANNEL-CLOCK OP-REF-CTX OP-REF-SNAPSHOT /FM MOVE 0 OP-REF-CTX FM-CHANNEL-SAMPLE OP-REF-HELD ! OP-REF-PURE OP-REF-CTX FM-CHANNEL-CAPTURE-ALL THEN I . OP-REF-HELD @ . OP-REF-HELD @ FM-DAC-ROUNDTRIP . CR 4 +LOOP ;\nOP-REF-RUN BYE\n'
+    take='0 OP-REF-HELD ! 3 0 DO I OP-REF-CTX FM-CHANNEL-SAMPLE OP-REF-HELD +! LOOP' if mix else f'{channel} OP-REF-CTX FM-CHANNEL-SAMPLE OP-REF-HELD !'
+    text += f': OP-REF-RUN ( -- ) 0 OP-REF-NEXT-EVENT ! 0 OP-REF-HELD ! {case["duration_clocks"]} 0 DO I OP-REF-APPLY I 72 MOD 0= IF OP-REF-CTX FM-CHANNEL-CLOCK OP-REF-CTX OP-REF-SNAPSHOT /FM MOVE {take} OP-REF-PURE OP-REF-CTX FM-CHANNEL-CAPTURE-ALL THEN I . OP-REF-HELD @ . OP-REF-HELD @ FM-DAC-ROUNDTRIP . CR 4 +LOOP ;\nOP-REF-RUN BYE\n'
     return text
+
+
+def ch3_cases(directory,build,sigma,env):
+    directory=BASE.work_path(directory);suite_path=ROOT/"tests/audio/fm-ch3-cases.json";suite=BASE.load_json(suite_path)
+    CH3.verify_configuration(suite)
+    manifest_path=directory/"render-manifest.json";manifest=BASE.load_json(manifest_path)
+    BASE.require(manifest.get("reference_revision")==SHA,"Wrong CH3 manifest")
+    entries={entry["case_id"]:entry for entry in manifest["cases"]}
+    BASE.require(len(entries)==len(manifest["cases"]),"Duplicate CH3 case")
+    reports=[];signals={}
+    for case in suite["cases"]:
+        samples,logs=BASE.verify_case(directory,entries[case["id"]],suite_path,suite,case);FM.verify_fm_case(case,samples,logs)
+        program=native_program(case,0,channel=2)
+        path=build/(case["id"]+".fs");path.write_text(program,encoding="utf-8",newline="\n")
+        output=subprocess.run([sigma,str(path)],capture_output=True,check=True,cwd=ROOT,env=env,timeout=45).stdout
+        (build/(case["id"]+".txt")).write_bytes(output)
+        values=[tuple(map(int,line.split())) for line in output.decode("ascii").splitlines()]
+        BASE.require(len(values)==65536 and all(time==n*4 for n,(time,raw,dac) in enumerate(values)),"Wrong CH3 frame/timestamp")
+        pcm=b"".join(struct.pack("<4i",dac,0,0,0) for time,raw,dac in values)
+        expected=(directory/case["id"]/"samples.s32le").read_bytes();FM.compare_pcm(expected,pcm,case["id"])
+        (build/(case["id"]+".s32le")).write_bytes(pcm);signals[case["id"]]=[dac for time,raw,dac in values]
+        reports.append({"case_id":case["id"],"frames":len(values),"reference_pcm_sha256":digest(expected),"forth_pcm_sha256":digest(pcm),"program_sha256":digest(path.read_bytes()),"text_sha256":digest(output),"reference_metadata_sha256":entries[case["id"]]["metadata_sha256"]})
+    metrics=CH3.check_mapping(signals);swaps=CH3.reject_special_swaps(signals)
+    return {"suite_sha256":digest(suite_path.read_bytes()),"reference_manifest_sha256":digest(manifest_path.read_bytes()),"cases":reports,"mapping_metrics":metrics,"wrong_special_operator_swaps_rejected":swaps}
 
 
 def native_cases(directory, build, sigma, env):
@@ -312,7 +364,7 @@ def native_cases(directory, build, sigma, env):
 def rows(data):
     result = []
     for line in data.decode("ascii").splitlines():
-        match = re.fullmatch(r"([RTCASPBFHJIVKN])\s+(-?\d+)\s+(-?\d+)\s*", line)
+        match = re.fullmatch(r"([RTCASPBFHJIVKNDML])\s+(-?\d+)\s+(-?\d+)\s*", line)
         if not match:
             raise ValueError(f"Unexpected output line: {line!r}")
         result.append((match[1], int(match[2]), int(match[3])))
@@ -332,6 +384,7 @@ def main():
     parser.add_argument("--sigma", required=True, help="Forth Sigma executable")
     parser.add_argument("--zig", default="zig", help="Zig C++14 compiler executable")
     parser.add_argument("--reference-dir", type=Path, default=ROOT / ".work/audio-main-check", help="Existing algorithm/feedback/frequency FM reference below .work")
+    parser.add_argument("--ch3-reference-dir",type=Path,default=ROOT/".work/ch3-reference",help="Four isolated CH3 reference cases below .work")
     args = parser.parse_args()
     zig, sigma = shutil.which(args.zig), shutil.which(args.sigma)
     if zig is None or sigma is None:
@@ -364,9 +417,11 @@ def main():
         raise ValueError("Original algorithm0..3 scalar prefix changed")
     if digest(json.dumps(expected[:1346557], separators=(",", ":")).encode("ascii")) != "9a2f6b59e1d82507f3e3153b895bb614f87329b51721e9d0b3b266773a8e712b":
         raise ValueError("Original algorithm0..7 scalar prefix changed")
+    if digest(json.dumps(expected[:2010109], separators=(",", ":")).encode("ascii")) != "3037256b82a13b7ff43de7d69107f5e16a7b5cd608c8bda831b105381955be90":
+        raise ValueError("Previous feedback/frequency scalar prefix changed")
     compare(expected, observed)
     # A mutation must fail at an interior table value, not just at an endpoint.
-    for index in (123, 100000, 450989, 450992 + 250000, 1346557 + 10000):
+    for index in (123, 100000, 450989, 450992 + 250000, 1346557 + 10000, 2010109 + 10000):
         negative = observed.copy()
         kind, value, result = negative[index]
         negative[index] = (kind, value, result + 1)
@@ -377,8 +432,8 @@ def main():
         else:
             raise ValueError("Negative mutation was not rejected")
     canonical = json.dumps(observed, separators=(",", ":")).encode("ascii")
-    report = {"reference_revision": SHA, "rows_exact": len(observed), "static_routing_rows": 887760, "feedback_static_rows": 221184, "feedback_history_rows": 442368,
-              "negative_mutations_rejected": 5, "integer_tolerance": 0,
+    report = {"reference_revision": SHA, "rows_exact": len(observed), "static_routing_rows": 887760, "feedback_static_rows": 221184, "feedback_history_rows": 442368, "ch3_mode_trace_rows": 573440, "ch3_positive_modes": [0,64,192], "csm_auto_key_checked": False,
+              "negative_mutations_rejected": 6, "integer_tolerance": 0,
               "compiler": zig, "compiler_version": subprocess.check_output([zig, "version"], env=env, text=True).strip(),
               "command": command, "sigma": sigma, "sigma_sha256": digest(Path(sigma).read_bytes()),
               "sigma_version": subprocess.check_output([sigma, "--version"], env=env, text=True).strip(), "oracle_sha256": digest(oracle), "forth_sha256": digest(actual),
@@ -387,10 +442,14 @@ def main():
                   [ROOT / "vendor/ymfm/manifest.json", ROOT / "src/audio/fm-channel.fs", ROOT / "src/audio/fm-operator.fs", ROOT / "src/audio/fm-state.fs", ROOT / "src/audio/fm-phase.fs", ROOT / "src/audio/fm-envelope.fs", ROOT / "src/audio/fm-tables.fs", ROOT / "tests/audio/reference/channel.cpp", program]}}
     report["native_channel_comparison"] = native_cases(args.reference_dir, build, sigma, env)
     report["synthetic_feedback_native"] = synthetic_native(executable, build, sigma, env)
+    report["isolated_ch3_native"] = ch3_cases(args.ch3_reference_dir,build,sigma,env)
+    report["synthetic_ch3_native"] = synthetic_native(executable,build,sigma,env,case=synthetic_ch3_case(),stem="ch3-native",coverage="ch3")
     (build / "result.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8", newline="\n")
-    print(f"PASS {len(observed)} exact rows; channel routing/shift/clip/tick values; 5 negative mutations rejected")
+    print(f"PASS {len(observed)} exact rows; channel routing/shift/clip/tick values; 6 negative mutations rejected")
     print("PASS eleven algorithm/FB/frequency reference cases, native72/hold4 integer exact; 22 PCM and 33 patch negative cases rejected")
     print("PASS synthetic real ym2203: 81920 frames, 3ch FB/quiet/rekey exact; 2 mutation/shift negatives rejected")
+    print("PASS isolated CH3: 4 x65536 frames exact, theoretical per-slot periods and 3 wrong swaps rejected")
+    print("PASS CH3 normal/40/C0 modes: real ym2203 81920 frames exact; latches/KEY/ALG transitions; 2 negatives")
     return 0
 
 

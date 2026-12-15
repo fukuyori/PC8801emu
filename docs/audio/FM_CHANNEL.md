@@ -167,3 +167,38 @@ ch1/ch2のbase phaseは0,4,...,1020の256値に絞り、ch0の全1024値と区�
 
 
 2486 scalar正規化SHA-256: `3037256b82a13b7ff43de7d69107f5e16a7b5cd608c8bda831b105381955be90`。実native3ch synthetic PCM SHA-256: `642aff11de019bff7999c4455a7230f0e403bfed83100ebbd56d2f64f7f00ea0`、入力SHA-256: `d272400de2a9fe94b45cf0ed4e7c64ffb19bf58f8ee0da23dbead8c4a2def6d3`。旧8PCMのSHAを保持し、追加FB/frequency/detuneの3PCMを別recordへ記録する。native比較は計11固定caseの753664frameとsynthetic81920frameを区別し、全caseが65536frameとは表記しない。
+
+
+## 2588：CH3特殊周波数の波形・通常KEY境界
+
+**runtimeの変更は行わず**、既存の周波数選択・normal KEY・feedback captureを原本へ追加照合した。原本 [opn_registers::multi_freq/csm](https://github.com/aaronsgiles/ymfm/blob/7c14828549bcfc0fde5347aa32518eb25386d68b/src/ymfm_opn.h#L197-L200) では、27のbits6..7が非0なら特殊周波数、**2（80）のときだけCSM**。40とC0は特殊周波数を選ぶがCSMではない。通常mode0ではCH3全slotがA2/A6、40/C0ではO1=A9/AD、O2=AA/AE、O3=A8/AC、O4=A2/A6。
+
+追加単体:
+
+```powershell
+& ./.work/sigma-fixed/bin/sigma.exe tests/audio/fm-ch3.fs
+python scripts/check-fm-channel.py --sigma ./.work/sigma-fixed/bin/sigma.exe --reference-dir ./.work/audio-main-check --ch3-reference-dir ./.work/ch3-reference
+```
+
+新単体44項目はnormal/40/C0の選択、全4slot normal KEY保持、mode writeがraw27以外の全contextを変更しないこと、位相/historyをresetしないこと、特殊群内・通常群内の共有high latch、通常/特殊latchの独立を確認する。O3だけをrelease/retriggerして、他3slotの位相を保持しO3だけ位相0へ戻す。80はregへ保持できるが、CLOCK/SAMPLEでは従来の-8905で変更前拒否を継続する。
+
+### 原本の実clockと35値のtrace
+
+以前の2010109行とhash `3037256b82a13b7ff43de7d69107f5e16a7b5cd608c8bda831b105381955be90` を先頭に保持し、**8ALG×2048tick×35値=573440行**を追加。総数 **2583549行exact**。35値はCH3 raw/mode/counter/feedback older/newer/in-before/in-afterの7値と、各4slotの有効BLOCK:FNUM、phase step、EG、stage、raw32 phase、applied KEY、live normal KEYの7値ずつ。
+
+正常周波数と3つの特殊周波数には異なるFNUM/BLOCKを設定し、DT/multipleも4slotで変える。0→40→C0→0、特殊highだけのwrite、AD high→AA low（特殊群共有）、A4 high→A2 low（通常群をch間共有）、O3だけのKEYOFF/ON、FB0→7を含む。raw getter全context不変と、毎tick CAPTUREを継続する。原本cache_operator_dataのblock_freq/phase_stepと公開operator/channelの保存値を使い、Forthの選択表を検証wrapperへ再実装しない。
+
+### 既存isolated CH3 4ケース
+
+`tests/audio/fm-ch3-cases.json` / `.work/ch3-reference` の固定4caseを変更せず、各65536frameをtime0/72clock更新・4clock保持・offset0でForthへexact比較した。入力patch、KEY bit、high→lowの順、4つの異なる周波数は既存 [check-ch3-reference.py](../../scripts/check-ch3-reference.py) の検査を再利用する。Forthの出力から理論carrier周期も確認し、O1/O2/O3の3種類の周波数入替えを拒否する。既存15case（11一般+4CH3）の全frameは1015808で、別に2つのsynthetic native列を扱う。
+
+### 実ym2203のmode・共有latch・KEY切替
+
+新しい人工列 `synthetic_ch3_modes_shared_latches_keys` は実ym2203.generateとForthを **81920frame** exact比較する。normal/40/C0、CH3全8ALG、FB7、特殊highのみのwriteと別slot low、通常highを別chへ書いてCH3 lowへ適用、O3だけの通常KEYOFF/ONを含む。通常ch0/ch1も鳴らし続け、global modeの変更でそれらが誤ってCH3特殊周波数へ変わらないことを混合波形でも比較する。KEYOFF後300000〜327680clockのquietと各mode区間の非ゼロを要求し、1整数変更・4clockずらしの2負例を拒否する。
+
+`.work/fm-channel/` のch3-native-input.txt / ch3-native.fs / ch3-native-oracle.txt / ch3-native-forth.txt / ch3-native.s32leと、result.jsonのsynthetic_ch3_native/isolated_ch3_nativeに履歴/hashを保存する。旧feedback syntheticの81920frameも保持する。全比較のepoch0、event first、DAC後、許容差0、正規化無しという条件は変えない。
+
+この子タスクは**CSM80での自動KEYを実装/検証しない**。2589のTimerA通知・CSM KEYと2590の切替回帰へ進み、実TimerAの時刻生成との接続は2475側の後続。SSG-EGも引続き未対応。今回の特殊周波数波形成功を、これらの完了や実機確認とは扱わない。
+
+
+2588結果: 固定Sigma0.15.3で新CH3単体44項目、既存channel86/operator24/release116/attack73/D-S45/state2412/phase79/table67343項目が全て成功。2583549行scalarと15固定case・2 native syntheticを2回比較し、全て整数exact・hash不変。追加モードtrace破壊を含むscalar6負例と、既存PCM/patch変造、CH3の3swapを拒否した。scalar正規化SHA-256は `0809612f05df28cc8480778a59d87938885c905c2ea825b212d1be31f2ba1c58`、CH3 synthetic PCMは `cfb08be916427c9ef781804b9805100c71695694755ff9b2a06d4dc61a9c1a7c`、入力SHAは `d337e07360b560528ee5506d82d79a07659908655a04c94ef4134f587bd837c0`。mixed raw幅は-24454..24337で、この新列もDAC飽和端点の検査には使わない。

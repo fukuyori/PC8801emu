@@ -2,7 +2,7 @@
 
 ## このタスクで定義するもの
 
-[`fm-cases.json`](../../tests/audio/fm-cases.json)は、[固定ymfm](REFERENCE.md)のYM2203へ与える18件の人工入力である。レジスタ配置と入力を検査し、参照音源の実行・数値波形生成・再生成一致と、[FM_EXPECTATIONS.md](FM_EXPECTATIONS.md)の補助判定を確認した。**Forthとの比較と実機の確認は未実施**。`comparison_goals`は比較目的の説明であり、記載だけで全項目を自動検査済みとは扱わない。
+[`fm-cases.json`](../../tests/audio/fm-cases.json)は、[固定ymfm](REFERENCE.md)のYM2203へ与える18件の人工入力である。レジスタ配置と入力を検査し、参照音源の実行・数値波形生成・再生成一致と、[FM_EXPECTATIONS.md](FM_EXPECTATIONS.md)の補助判定を確認した。その後、[単一operator](FM_OPERATOR.md)・[FMチャネル](FM_CHANNEL.md)の限定caseでForth採取とexact比較を実施した。**全18caseの全goal、CSM、実機の確認が完了したという意味ではない**。`comparison_goals`は比較目的の説明であり、記載だけで全項目を自動検査済みとは扱わない。
 
 共通形式、時刻、同時刻の処理順、状態読出し、BUSY中の人工設定は[SSG・タイマーの定義](CASES.md#jsonの最小形式と実行順)と同じ。入力クロック3,993,600 Hz、出力刻み4クロック、MAX fidelity、初期分周6、ケースごとに新規構築・リセットする。SSGの音量レジスタはリセット値0のままとし、FMとの混同を避ける。
 

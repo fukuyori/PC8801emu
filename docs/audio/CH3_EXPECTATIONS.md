@@ -51,4 +51,4 @@ python -m unittest discover -s tests -p test_ch3_reference.py -v
 
 報告は`.work/ch3-expectations/ch3-expectations.json`。固定参照、追加suiteの実パスとSHA-256、主/再生成マニフェスト、各PCMのSHA-256、各Oの周波数・位相増分・実測周期、検出した入替え負例を記録し、この**追加suiteの証拠に限って**`channel3_individual_special_mapping_checked: true`とする。既存18件だけの報告のfalseを、証拠なしにtrueへ変えない。
 
-確認したのは固定ソフトウェア参照における4割当てである。全FNUM/Block/倍率・CSMとの同時操作・Forth実装・実機での一致は未検証であり、報告の`forth_checked`と`hardware_checked`はfalseのままとする。
+本書の報告は固定ソフトウェア参照における4割当ての検査であり、その履歴metadataの`forth_checked`と`hardware_checked`はfalseのまま保持する。その後、[単一operator](FM_OPERATOR.md)・[FMチャネルの2588検証](FM_CHANNEL.md)で、限定入力のForth採取と、この追加4case各65536frameのnative波形・独立周期の一致を確認した。normal/40/C0切替の追加列も同文書に記録する。全FNUM/Block/倍率の直積、CSMとの同時操作、実機との一致を確認したとは扱わない。

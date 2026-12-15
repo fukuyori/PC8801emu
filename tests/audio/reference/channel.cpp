@@ -140,4 +140,24 @@ int main(int argc,char** argv){
   }
  }
 
+ // 2588: channel3 normal/special mode writes and normal KEY boundaries.
+ uint32_t c3seq=0;
+ for(uint32_t algorithm=0;algorithm<8;algorithm++){
+  ymfm::ymfm_interface ci;ymfm::fm_engine_base<ymfm::opn_registers> chip(ci);chip.reset();
+  uint32_t packed[]={6761,11049,15357,2427},low[]={0xa9,0xaa,0xa8,0xa2},parameters[]={1,0x32,0x63,0x74};
+  for(uint32_t slot=0;slot<4;slot++){chip.write(low[slot]|4,packed[slot]>>8);chip.write(low[slot],packed[slot]&255);uint32_t off=offsets[slot]+2;chip.write(0x30+off,parameters[slot]);chip.write(0x40+off,slot*8);chip.write(0x50+off,223);chip.write(0x60+off,0);chip.write(0x70+off,0);chip.write(0x80+off,15);}
+  chip.write(0xb2,algorithm);chip.write(0x28,242);
+  for(uint32_t tick=0;tick<2048;tick++){
+   if(tick==128||tick==512||tick==1280)chip.write(0x27,0x40);if(tick==256||tick==1024)chip.write(0x27,0xc0);if(tick==384||tick==768||tick==1536)chip.write(0x27,0);
+   if(tick==576)chip.write(0xad,63);if(tick==577)chip.write(0xaa,34);if(tick==640)chip.write(0xa4,17);if(tick==641)chip.write(0xa2,65);
+   if(tick==896)chip.write(0x28,178);if(tick==1024)chip.write(0xb2,56|algorithm);if(tick==1152)chip.write(0x28,242);if(tick==1664)chip.write(0x28,2);
+   uint32_t counter=chip.clock(7);auto before=history(chip.debug_channel(2));ymfm::fm_engine_base<ymfm::opn_registers>::output_data out;out.clear();chip.debug_channel(2)->output_4op(out,0,32767);auto after=history(chip.debug_channel(2));
+   row('D',c3seq,out.data[0]);row('M',c3seq,chip.regs().read(0x27));row('C',c3seq,counter);row('H',c3seq,before[0]);row('J',c3seq,before[1]);row('I',c3seq,before[2]);row('K',c3seq,after[2]);
+   for(uint32_t slot=0;slot<4;slot++){
+    auto op=chip.debug_operator(physical(slot,2));ymfm::opdata_cache cache;chip.regs().cache_operator_data(2,offsets[slot]+2,cache);std::vector<uint8_t> data;ymfm::ymfm_saved_state save(data,true);op->save_restore(save);if(data.size()!=10)throw std::runtime_error("Bad CH3 operator save length");uint32_t rawphase=uint32_t(data[0])|(uint32_t(data[1])<<8)|(uint32_t(data[2])<<16)|(uint32_t(data[3])<<24);
+    row('B',c3seq*4+slot,cache.block_freq);row('R',c3seq*4+slot,cache.phase_step);row('A',c3seq*4+slot,op->debug_eg_attenuation());row('S',c3seq*4+slot,op->debug_eg_state());row('P',c3seq*4+slot,rawphase);row('L',c3seq*4+slot,data[8]);row('V',c3seq*4+slot,data[9]&1);
+   }c3seq++;
+  }
+ }
+
 }
