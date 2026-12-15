@@ -126,3 +126,34 @@ front GPIOthrowは既にOTB側でPUBLISHED/tokenを保持している。次のOC
 2681の既存回帰はOTB1701、OB5071、MAIN864、IO3726、events216、notifications70項目が成功した。
 
 idle側のfront poison検出でSCHED-STOPPED=trueとなり、通常SCHED-RUNが全recordを未配送のまま残すことも確認した。さらに試験で明示SCHED-CONTINUEした負例でも、poisoned ownerがCOMMITTEDをbackendへ適用しない。これは自動再開や復旧成功を意味しない。
+
+## 2676：独立したjournal境界試験
+
+```powershell
+.\.work\sigma-fixed\bin\sigma.exe tests/audio/opn-control-boundaries.fs
+```
+
+開始時のrepositoryは `f826c8c`、controller runtimeは2681の `905fd60`。新しい独立suiteを作成し、固定Sigma0.15.3（上記実行版hash）で **1010 checks, 0 failures**。runtimeは変更せず、以下を実OTB→OC→scheduler→OB経路で検査した。
+
+| 対象 | 独立した期待/確認 |
+| --- | --- |
+| 同CLKのADDRESS/DATA/WARM/ignored/prescale | 14recordを別々に保持し、最終sequence14、address2D、scale6、warm前SSG/frequencyは0、ignored B8も0。最後のDATAがscale2なのでBUSY終端64を保持 |
+| 2contextのinterleave | 同class1/device0/CLK0へ交互登録。各backend sequence4、SSG値3/4へ独立更新。最終SCHED-LAST-IDは最後の実予約IDに一致 |
+| clean rejection | ring16、共有E128、serial枯渇、同時刻class逆行。front FM/OPN/OPT/OPH/OTB、OB、OC、E全byte/count/serialをsnapshot比較して保持 |
+| trusted reserve/publication THROW | 予約を確保した後にthrowした場合はRESERVED/eventを残す。実公開後のthrowではCOMMITTEDを残し、OTBはRAW_STARTEDとして不確定returnを記録。元errorを次OC診断へ伝える |
+| preRAW timer failure / abort | 人工timer scale破損で元−9100を発生させ、実abortでevent取消/slot解放、sequence0、未消費期限0/phase index0保持。abortの実取消後THROWでも主errorを置換せず、OTBはRESERVED/tokenとpoisonを保持 |
+| GPIO observer THROW | 実公開後の元−7793、PUBLISHED/token、COMMITTED recordを保持。idle側検出でglobal停止し、通常RUNでqueueを消費しない |
+| recordの破損 | 有効な確保領域にあるowner/GEN/sequence/stamp/CLKを変造し、実配送で適用前拒否。実POPを確認済みのslotは明示CANCELで解放可能 |
+| source identityの変更 | front GEN、backend epoch/GENを変更し、旧recordを適用せずpoison/COMMITTED保持 |
+| stale ID / queue proof | 古いevent ID、外部取消で不在となったeventを既配送と推測しない。unknown falseはslotを保持する |
+| dispatch key | 実queueのclass/device/時刻を変造し、SCHED-LAST情報との不一致を拒否。known-POPPEDを立てない |
+| 元CLK/floor stamp | CLK72=18028nsを確認し、逆floor71へ置換せずOB NOW72で適用。raw後のmanual native72でticks1→2を確認 |
+| CPU inline / reset lifetime | 実CPU OUT callbackからの直接FIREは拒否し、known-POPPED=0/実eventを保持。全machineのqueue清掃とcold構築後は新eventだけを適用 |
+
+trustedhook例外は**private fieldへ人工proxyを注入したfault fixture**である。proxyはOCの本来の固定hookへ一時的に戻して実予約または公開を完了した後、意図的にTHROWする。public setterで稼働中hookを再bindできる契約ではない。abort fixtureも人工的にtimer scale/期限を変更して例外境界を作っており、通常ハードウェア入力でその状態になると主張しない。元throw、保持slot、guard/WORK清掃、停止を別々に検査する。
+
+破損fixtureは生存する確保region内のmetadataを対象にし、任意pointerの安全なdereferenceまで検証したものではない。serial最大値も明示注入の境界試験で、自然経過による枯渇の実行や実行時のserial巻戻しではない。取消不能slotの破棄はglobal queueを明示清掃し全cold構築した後だけに行う。
+
+native更新はcallerが明示OB-NATIVE-STEPで行い、同時刻はraw先→native後。自動timer/native予約（2664）、原本C++統合比較（2665）、PIC、SSG/host PCM、実機音声、Linux/macOS実行はこの試験に含まない。単体のForth glue検証と実機・原本波形一致を区別する。
+
+2676の回帰は既存controller244、OTB1701、OB5071、events216、notifications70項目が成功した。新boundary suiteは2回実行して同じ1010項目成功を確認した。runtimeに修正が必要な不一致は見つからなかった。
