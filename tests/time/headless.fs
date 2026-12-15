@@ -1,0 +1,153 @@
+INCLUDE ./../../src/host.fs
+INCLUDE ./../../src/scheduler.fs
+INCLUDE ./../support/assert.fs
+ALSO Z80 ALSO PC88-CPU ALSO PC88-TIME ALSO PC88-EVENTS ALSO PC88-SCHED ALSO PC88-HOST ALSO PC88-TEST DEFINITIONS DECIMAL
+CREATE TEST-BLOCK 7 C, 8 C, 9 C, 10 C,
+CREATE FIRST-FRAME 4 ALLOT CREATE FIRST-PCM 4 ALLOT
+CREATE FRAME-WORK 4 ALLOT CREATE PCM-WORK 4 ALLOT
+CREATE INPUT-SNAPSHOT HEADLESS-INPUT-CAPACITY /HOST-INPUT * ALLOT
+VARIABLE REPLAY-COUNT VARIABLE CUSTOM-COUNT
+: CHECK-EMPTY ( -- )
+ FALSE S" empty input present flag" CHECK FALSE S" empty input pressed placeholder" CHECK
+ 0 S" empty input code placeholder" CHECK 0 S" empty input time placeholder" CHECK ;
+: TEST-INPUT ( -- )
+ HEADLESS-RESET HOST-HEADLESS
+ 0 HOST-INPUT CHECK-EMPTY
+ 0 0 FALSE HEADLESS-ADD-INPUT 0 HOST-INPUT
+ TRUE S" zero-time zero-code release is present" CHECK
+ FALSE S" zero-code release state" CHECK 0 S" zero key code retained" CHECK 0 S" zero timestamp retained" CHECK
+ 30 7 FALSE HEADLESS-ADD-INPUT
+ 20 8 TRUE HEADLESS-ADD-INPUT
+ 10 7 1 HEADLESS-ADD-INPUT
+ 20 7 FALSE HEADLESS-ADD-INPUT
+ 9 HOST-INPUT CHECK-EMPTY
+ HEADLESS-INPUT-COUNT @ 4 S" future input not consumed" CHECK
+ 10 HOST-INPUT TRUE S" due press present" CHECK TRUE S" press normalized" CHECK
+ 7 S" first code sorted by time" CHECK 10 S" first input time" CHECK
+ 20 HOST-INPUT TRUE S" same-time first event present" CHECK TRUE S" same-time first is press" CHECK
+ 8 S" same-time insertion order first" CHECK 20 S" same-time first time" CHECK
+ 20 HOST-INPUT TRUE S" same-time second event present" CHECK FALSE S" same-time second is release" CHECK
+ 7 S" same-time insertion order second" CHECK 20 S" same-time second time" CHECK
+ 30 HOST-INPUT TRUE S" last release present" CHECK FALSE S" last release state" CHECK
+ 7 S" last release code" CHECK 30 S" last release time" CHECK
+ 30 HOST-INPUT CHECK-EMPTY ;
+: BAD-TIME ( -- ) -1 1 TRUE HEADLESS-ADD-INPUT ;
+: BAD-CODE ( -- ) 1 -1 TRUE HEADLESS-ADD-INPUT ;
+: BAD-NOW ( -- ) -1 HOST-INPUT 2DROP 2DROP ;
+: EXTRA-INPUT ( -- ) 0 1 TRUE HEADLESS-ADD-INPUT ;
+: INPUT-SNAPSHOT! ( -- ) HEADLESS-INPUTS INPUT-SNAPSHOT HEADLESS-INPUT-CAPACITY /HOST-INPUT * MOVE ;
+: INPUT-UNCHANGED ( -- )
+ HEADLESS-INPUTS HEADLESS-INPUT-CAPACITY /HOST-INPUT * INPUT-SNAPSHOT HEADLESS-INPUT-CAPACITY /HOST-INPUT * COMPARE
+ 0 S" rejected input preserves complete queue" CHECK ;
+: TEST-INPUT-BOUNDS ( -- )
+ HEADLESS-RESET 4 1 TRUE HEADLESS-ADD-INPUT INPUT-SNAPSHOT!
+ ['] BAD-TIME CATCH HOST-ARGUMENT-ERROR S" negative input time rejected" CHECK INPUT-UNCHANGED
+ ['] BAD-CODE CATCH HOST-ARGUMENT-ERROR S" negative input code rejected" CHECK INPUT-UNCHANGED
+ ['] BAD-NOW CATCH TIME-RANGE-ERROR S" negative poll time rejected" CHECK INPUT-UNCHANGED
+ HEADLESS-INPUT-COUNT @ 1 S" invalid input does not change count" CHECK
+ HEADLESS-RESET
+ HEADLESS-INPUT-CAPACITY 0 DO HEADLESS-INPUT-CAPACITY I - I I 1 AND HEADLESS-ADD-INPUT LOOP
+ INPUT-SNAPSHOT! ['] EXTRA-INPUT CATCH HOST-INPUT-FULL-ERROR S" input overflow rejected" CHECK INPUT-UNCHANGED
+ HEADLESS-INPUT-COUNT @ HEADLESS-INPUT-CAPACITY S" overflow preserves full count" CHECK
+ HEADLESS-INPUT-CAPACITY 0 DO
+  TIME-MAX HOST-INPUT TRUE S" all full-queue entries retained" CHECK
+  HEADLESS-INPUT-CAPACITY I - 1- 1 AND 0<> S" retained press flag" CHECK
+  HEADLESS-INPUT-CAPACITY I - 1- S" reverse insertion code" CHECK I 1+ S" reverse insertion timestamp" CHECK
+ LOOP
+ HEADLESS-INPUT-COUNT @ 0 S" full input queue drained" CHECK ;
+
+: BACKWARD-CLOCK ( -- ) 99 HEADLESS-CLOCK! ;
+: NEGATIVE-CLOCK ( -- ) -1 HEADLESS-CLOCK! ;
+: NEGATIVE-RTC ( -- ) -1 HEADLESS-RTC! ;
+: TEST-CLOCKS ( -- )
+ HEADLESS-RESET HOST-CLOCK 0 S" headless clock initial fixed value" CHECK
+ HOST-RTC-SEED 0 S" artificial initial RTC seed" CHECK
+ 100 HEADLESS-CLOCK! 100 HEADLESS-CLOCK!
+ HOST-CLOCK 100 S" fixed monotonic host clock" CHECK
+ 1700000000 HEADLESS-RTC! HOST-RTC-SEED 1700000000 S" UTC RTC seed independent" CHECK
+ ['] BACKWARD-CLOCK CATCH HOST-ARGUMENT-ERROR S" headless clock rewind rejected" CHECK
+ ['] NEGATIVE-CLOCK CATCH TIME-RANGE-ERROR S" negative clock rejected" CHECK
+ ['] NEGATIVE-RTC CATCH TIME-RANGE-ERROR S" negative RTC seed rejected" CHECK
+ HOST-CLOCK 100 S" rejected clock settings preserve fixed clock" CHECK
+ E-RESET MAIN-RAM 65536 ERASE SUB-RAM 65536 ERASE
+ MAIN-RAM MAIN-CPU CPU-INIT SUB-RAM SUB-CPU CPU-INIT SCHED-INIT
+ 1000000000 HEADLESS-CLOCK! SCHED-NOW @ 0 S" host clock does not advance emulation" CHECK
+ 1000 SCHED-RUN SCHED-NOW @ 1000 S" scheduler advances by CPU cycles" CHECK
+ HOST-CLOCK 1000000000 S" scheduler does not advance fixed host clock" CHECK
+ HOST-RTC-SEED 1700000000 S" scheduler does not change RTC seed" CHECK ;
+
+: DRAIN { now | time code pressed -- }
+ BEGIN now HOST-INPUT IF
+  TO pressed TO code TO time
+  code FRAME-WORK REPLAY-COUNT @ + C!
+  pressed IF 255 ELSE 0 THEN PCM-WORK REPLAY-COUNT @ + C!
+  1 REPLAY-COUNT +!
+ ELSE 2DROP DROP EXIT THEN AGAIN ;
+: REPLAY ( -- )
+ HEADLESS-RESET HOST-HEADLESS 100 HEADLESS-CLOCK! 1700000000 HEADLESS-RTC!
+ 30 8 FALSE HEADLESS-ADD-INPUT 20 8 TRUE HEADLESS-ADD-INPUT
+ 10 7 TRUE HEADLESS-ADD-INPUT 20 7 FALSE HEADLESS-ADD-INPUT
+ 0 REPLAY-COUNT ! 31 0 DO I DRAIN LOOP
+ FRAME-WORK 4 HOST-FRAME PCM-WORK 4 HOST-PCM ;
+: TEST-REPLAY ( -- )
+ REPLAY REPLAY-COUNT @ 4 S" all scheduled replay inputs consumed" CHECK
+ HEADLESS-FRAME@ DUP 4 S" frame snapshot bytes" CHECK FIRST-FRAME SWAP MOVE
+ HEADLESS-PCM@ DUP 4 S" PCM snapshot bytes" CHECK FIRST-PCM SWAP MOVE
+ FIRST-FRAME C@ 7 S" actual frame byte zero" CHECK FIRST-FRAME 1+ C@ 8 S" actual frame byte one" CHECK
+ FIRST-FRAME 2 + C@ 7 S" actual frame byte two" CHECK FIRST-FRAME 3 + C@ 8 S" actual frame byte three" CHECK
+ FIRST-PCM C@ 255 S" actual PCM byte zero" CHECK FIRST-PCM 1+ C@ 255 S" actual PCM byte one" CHECK
+ FIRST-PCM 2 + C@ 0 S" actual PCM byte two" CHECK FIRST-PCM 3 + C@ 0 S" actual PCM byte three" CHECK
+ FRAME-WORK 4 $AA FILL PCM-WORK 4 $AA FILL
+ HEADLESS-FRAME@ FIRST-FRAME 4 COMPARE 0 S" frame snapshot owns borrowed bytes" CHECK
+ HEADLESS-PCM@ FIRST-PCM 4 COMPARE 0 S" PCM snapshot owns borrowed bytes" CHECK
+ REPLAY
+ HEADLESS-FRAME@ FIRST-FRAME 4 COMPARE 0 S" repeated input gives identical actual frame bytes" CHECK
+ HEADLESS-PCM@ FIRST-PCM 4 COMPARE 0 S" repeated input gives identical actual PCM bytes" CHECK
+ HEADLESS-FRAME-COUNT @ 1 S" frame call count resets between replay" CHECK
+ HEADLESS-PCM-COUNT @ 1 S" PCM call count resets between replay" CHECK ;
+
+: BIG-FRAME ( -- ) TEST-BLOCK HEADLESS-FRAME-CAPACITY 1+ HOST-FRAME ;
+: BIG-PCM ( -- ) TEST-BLOCK HEADLESS-PCM-CAPACITY 1+ HOST-PCM ;
+: NEGATIVE-BLOCK ( -- ) TEST-BLOCK -1 HOST-FRAME ;
+: NULL-BLOCK ( -- ) 0 1 HOST-PCM ;
+: TEST-BLOCK-BOUNDS ( -- )
+ HEADLESS-RESET TEST-BLOCK 4 HOST-FRAME TEST-BLOCK 4 HOST-PCM
+ ['] BIG-FRAME CATCH HOST-BUFFER-ERROR S" large frame rejected" CHECK
+ ['] BIG-PCM CATCH HOST-BUFFER-ERROR S" large PCM block rejected" CHECK
+ ['] NEGATIVE-BLOCK CATCH HOST-ARGUMENT-ERROR S" negative length rejected" CHECK
+ ['] NULL-BLOCK CATCH HOST-ARGUMENT-ERROR S" null nonempty block rejected" CHECK
+ HEADLESS-FRAME@ TEST-BLOCK 4 COMPARE 0 S" rejected frame preserves snapshot bytes and size" CHECK
+ HEADLESS-PCM@ TEST-BLOCK 4 COMPARE 0 S" rejected PCM preserves snapshot bytes and size" CHECK
+ HEADLESS-FRAME-COUNT @ 1 S" rejected frame preserves count" CHECK
+ HEADLESS-PCM-COUNT @ 1 S" rejected PCM preserves count" CHECK
+ HEADLESS-FRAME-BUFFER HEADLESS-FRAME-CAPACITY $6B FILL
+ HEADLESS-FRAME-BUFFER HEADLESS-FRAME-CAPACITY HOST-FRAME
+ HEADLESS-FRAME@ NIP HEADLESS-FRAME-CAPACITY S" exact frame capacity accepted" CHECK
+ HEADLESS-FRAME-BUFFER HEADLESS-FRAME-CAPACITY + 1- C@ $6B S" maximum frame final byte" CHECK
+ HEADLESS-PCM-BUFFER HEADLESS-PCM-CAPACITY $3C FILL
+ HEADLESS-PCM-BUFFER HEADLESS-PCM-CAPACITY HOST-PCM
+ HEADLESS-PCM@ NIP HEADLESS-PCM-CAPACITY S" exact PCM capacity accepted" CHECK
+ HEADLESS-PCM-BUFFER HEADLESS-PCM-CAPACITY + 1- C@ $3C S" maximum PCM final byte" CHECK
+ 0 0 HOST-FRAME 0 0 HOST-PCM
+ HEADLESS-FRAME@ NIP 0 S" empty frame accepted" CHECK
+ HEADLESS-PCM@ NIP 0 S" empty PCM accepted" CHECK ;
+
+: CUSTOM-CLOCK ( -- ns ) 12345 ;
+: CUSTOM-RTC ( -- unix-seconds ) 67890 ;
+: CUSTOM-INPUT ( now -- time code pressed present ) DROP 3 42 TRUE TRUE ;
+: CUSTOM-SINK ( addr bytes -- ) FIRST-FRAME SWAP MOVE 1 CUSTOM-COUNT +! ;
+: TEST-REPLACEMENT ( -- )
+ ['] CUSTOM-CLOCK IS HOST-CLOCK ['] CUSTOM-RTC IS HOST-RTC-SEED ['] CUSTOM-INPUT IS HOST-INPUT
+ ['] CUSTOM-SINK IS HOST-FRAME ['] CUSTOM-SINK IS HOST-PCM
+ HOST-CLOCK 12345 S" monotonic clock hook replaceable" CHECK
+ HOST-RTC-SEED 67890 S" RTC seed hook replaceable" CHECK
+ 0 HOST-INPUT TRUE S" custom input present" CHECK TRUE S" custom pressed" CHECK
+ 42 S" custom key code" CHECK 3 S" custom input time" CHECK
+ TEST-BLOCK 4 HOST-FRAME TEST-BLOCK 4 HOST-PCM
+ CUSTOM-COUNT @ 2 S" frame and PCM hooks replaceable" CHECK
+ FIRST-FRAME 4 TEST-BLOCK 4 COMPARE 0 S" custom sink receives actual bytes" CHECK
+ HEADLESS-RESET HOST-CLOCK 12345 S" reset does not replace selected hooks" CHECK
+ HOST-HEADLESS HOST-CLOCK 0 S" explicit headless restores hooks" CHECK
+ 0 HOST-INPUT CHECK-EMPTY ;
+
+TEST-INPUT TEST-INPUT-BOUNDS TEST-CLOCKS TEST-REPLAY TEST-BLOCK-BOUNDS TEST-REPLACEMENT TEST-END BYE
