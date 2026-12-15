@@ -1,0 +1,1845 @@
+{
+  "format_version": 1,
+  "reference_revision": "7c14828549bcfc0fde5347aa32518eb25386d68b",
+  "device": "YM2203 FM operator0 SSG-EG",
+  "time_unit": "fm_engine_tick",
+  "ticks_per_case": 2048,
+  "cases": [
+    {
+      "id": "fast_disabled",
+      "profile": "fast",
+      "initial_mode": -1,
+      "events": [
+        {
+          "tick": 0,
+          "register": 164,
+          "value": 34
+        },
+        {
+          "tick": 0,
+          "register": 160,
+          "value": 105
+        },
+        {
+          "tick": 0,
+          "register": 48,
+          "value": 1
+        },
+        {
+          "tick": 0,
+          "register": 64,
+          "value": 0
+        },
+        {
+          "tick": 0,
+          "register": 80,
+          "value": 31
+        },
+        {
+          "tick": 0,
+          "register": 96,
+          "value": 28
+        },
+        {
+          "tick": 0,
+          "register": 112,
+          "value": 28
+        },
+        {
+          "tick": 0,
+          "register": 128,
+          "value": 15
+        },
+        {
+          "tick": 0,
+          "register": 144,
+          "value": 0
+        },
+        {
+          "tick": 0,
+          "register": 40,
+          "value": 16
+        },
+        {
+          "tick": 768,
+          "register": 40,
+          "value": 0
+        },
+        {
+          "tick": 896,
+          "register": 40,
+          "value": 16
+        },
+        {
+          "tick": 1152,
+          "register": 64,
+          "value": 63
+        },
+        {
+          "tick": 1216,
+          "register": 64,
+          "value": 0
+        },
+        {
+          "tick": 1280,
+          "register": 80,
+          "value": 31
+        },
+        {
+          "tick": 1536,
+          "register": 144,
+          "value": 0
+        },
+        {
+          "tick": 1600,
+          "register": 144,
+          "value": 0
+        },
+        {
+          "tick": 1664,
+          "register": 144,
+          "value": 0
+        },
+        {
+          "tick": 1792,
+          "register": 40,
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "fast_mode0",
+      "profile": "fast",
+      "initial_mode": 0,
+      "events": [
+        {
+          "tick": 0,
+          "register": 164,
+          "value": 34
+        },
+        {
+          "tick": 0,
+          "register": 160,
+          "value": 105
+        },
+        {
+          "tick": 0,
+          "register": 48,
+          "value": 1
+        },
+        {
+          "tick": 0,
+          "register": 64,
+          "value": 0
+        },
+        {
+          "tick": 0,
+          "register": 80,
+          "value": 31
+        },
+        {
+          "tick": 0,
+          "register": 96,
+          "value": 28
+        },
+        {
+          "tick": 0,
+          "register": 112,
+          "value": 28
+        },
+        {
+          "tick": 0,
+          "register": 128,
+          "value": 15
+        },
+        {
+          "tick": 0,
+          "register": 144,
+          "value": 8
+        },
+        {
+          "tick": 0,
+          "register": 40,
+          "value": 16
+        },
+        {
+          "tick": 768,
+          "register": 40,
+          "value": 0
+        },
+        {
+          "tick": 896,
+          "register": 40,
+          "value": 16
+        },
+        {
+          "tick": 1152,
+          "register": 64,
+          "value": 63
+        },
+        {
+          "tick": 1216,
+          "register": 64,
+          "value": 0
+        },
+        {
+          "tick": 1280,
+          "register": 80,
+          "value": 31
+        },
+        {
+          "tick": 1536,
+          "register": 144,
+          "value": 11
+        },
+        {
+          "tick": 1600,
+          "register": 144,
+          "value": 0
+        },
+        {
+          "tick": 1664,
+          "register": 144,
+          "value": 8
+        },
+        {
+          "tick": 1792,
+          "register": 40,
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "fast_mode1",
+      "profile": "fast",
+      "initial_mode": 1,
+      "events": [
+        {
+          "tick": 0,
+          "register": 164,
+          "value": 34
+        },
+        {
+          "tick": 0,
+          "register": 160,
+          "value": 105
+        },
+        {
+          "tick": 0,
+          "register": 48,
+          "value": 1
+        },
+        {
+          "tick": 0,
+          "register": 64,
+          "value": 0
+        },
+        {
+          "tick": 0,
+          "register": 80,
+          "value": 31
+        },
+        {
+          "tick": 0,
+          "register": 96,
+          "value": 28
+        },
+        {
+          "tick": 0,
+          "register": 112,
+          "value": 28
+        },
+        {
+          "tick": 0,
+          "register": 128,
+          "value": 15
+        },
+        {
+          "tick": 0,
+          "register": 144,
+          "value": 9
+        },
+        {
+          "tick": 0,
+          "register": 40,
+          "value": 16
+        },
+        {
+          "tick": 768,
+          "register": 40,
+          "value": 0
+        },
+        {
+          "tick": 896,
+          "register": 40,
+          "value": 16
+        },
+        {
+          "tick": 1152,
+          "register": 64,
+          "value": 63
+        },
+        {
+          "tick": 1216,
+          "register": 64,
+          "value": 0
+        },
+        {
+          "tick": 1280,
+          "register": 80,
+          "value": 31
+        },
+        {
+          "tick": 1536,
+          "register": 144,
+          "value": 12
+        },
+        {
+          "tick": 1600,
+          "register": 144,
+          "value": 0
+        },
+        {
+          "tick": 1664,
+          "register": 144,
+          "value": 9
+        },
+        {
+          "tick": 1792,
+          "register": 40,
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "fast_mode2",
+      "profile": "fast",
+      "initial_mode": 2,
+      "events": [
+        {
+          "tick": 0,
+          "register": 164,
+          "value": 34
+        },
+        {
+          "tick": 0,
+          "register": 160,
+          "value": 105
+        },
+        {
+          "tick": 0,
+          "register": 48,
+          "value": 1
+        },
+        {
+          "tick": 0,
+          "register": 64,
+          "value": 0
+        },
+        {
+          "tick": 0,
+          "register": 80,
+          "value": 31
+        },
+        {
+          "tick": 0,
+          "register": 96,
+          "value": 28
+        },
+        {
+          "tick": 0,
+          "register": 112,
+          "value": 28
+        },
+        {
+          "tick": 0,
+          "register": 128,
+          "value": 15
+        },
+        {
+          "tick": 0,
+          "register": 144,
+          "value": 10
+        },
+        {
+          "tick": 0,
+          "register": 40,
+          "value": 16
+        },
+        {
+          "tick": 768,
+          "register": 40,
+          "value": 0
+        },
+        {
+          "tick": 896,
+          "register": 40,
+          "value": 16
+        },
+        {
+          "tick": 1152,
+          "register": 64,
+          "value": 63
+        },
+        {
+          "tick": 1216,
+          "register": 64,
+          "value": 0
+        },
+        {
+          "tick": 1280,
+          "register": 80,
+          "value": 31
+        },
+        {
+          "tick": 1536,
+          "register": 144,
+          "value": 13
+        },
+        {
+          "tick": 1600,
+          "register": 144,
+          "value": 0
+        },
+        {
+          "tick": 1664,
+          "register": 144,
+          "value": 10
+        },
+        {
+          "tick": 1792,
+          "register": 40,
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "fast_mode3",
+      "profile": "fast",
+      "initial_mode": 3,
+      "events": [
+        {
+          "tick": 0,
+          "register": 164,
+          "value": 34
+        },
+        {
+          "tick": 0,
+          "register": 160,
+          "value": 105
+        },
+        {
+          "tick": 0,
+          "register": 48,
+          "value": 1
+        },
+        {
+          "tick": 0,
+          "register": 64,
+          "value": 0
+        },
+        {
+          "tick": 0,
+          "register": 80,
+          "value": 31
+        },
+        {
+          "tick": 0,
+          "register": 96,
+          "value": 28
+        },
+        {
+          "tick": 0,
+          "register": 112,
+          "value": 28
+        },
+        {
+          "tick": 0,
+          "register": 128,
+          "value": 15
+        },
+        {
+          "tick": 0,
+          "register": 144,
+          "value": 11
+        },
+        {
+          "tick": 0,
+          "register": 40,
+          "value": 16
+        },
+        {
+          "tick": 768,
+          "register": 40,
+          "value": 0
+        },
+        {
+          "tick": 896,
+          "register": 40,
+          "value": 16
+        },
+        {
+          "tick": 1152,
+          "register": 64,
+          "value": 63
+        },
+        {
+          "tick": 1216,
+          "register": 64,
+          "value": 0
+        },
+        {
+          "tick": 1280,
+          "register": 80,
+          "value": 31
+        },
+        {
+          "tick": 1536,
+          "register": 144,
+          "value": 14
+        },
+        {
+          "tick": 1600,
+          "register": 144,
+          "value": 0
+        },
+        {
+          "tick": 1664,
+          "register": 144,
+          "value": 11
+        },
+        {
+          "tick": 1792,
+          "register": 40,
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "fast_mode4",
+      "profile": "fast",
+      "initial_mode": 4,
+      "events": [
+        {
+          "tick": 0,
+          "register": 164,
+          "value": 34
+        },
+        {
+          "tick": 0,
+          "register": 160,
+          "value": 105
+        },
+        {
+          "tick": 0,
+          "register": 48,
+          "value": 1
+        },
+        {
+          "tick": 0,
+          "register": 64,
+          "value": 0
+        },
+        {
+          "tick": 0,
+          "register": 80,
+          "value": 31
+        },
+        {
+          "tick": 0,
+          "register": 96,
+          "value": 28
+        },
+        {
+          "tick": 0,
+          "register": 112,
+          "value": 28
+        },
+        {
+          "tick": 0,
+          "register": 128,
+          "value": 15
+        },
+        {
+          "tick": 0,
+          "register": 144,
+          "value": 12
+        },
+        {
+          "tick": 0,
+          "register": 40,
+          "value": 16
+        },
+        {
+          "tick": 768,
+          "register": 40,
+          "value": 0
+        },
+        {
+          "tick": 896,
+          "register": 40,
+          "value": 16
+        },
+        {
+          "tick": 1152,
+          "register": 64,
+          "value": 63
+        },
+        {
+          "tick": 1216,
+          "register": 64,
+          "value": 0
+        },
+        {
+          "tick": 1280,
+          "register": 80,
+          "value": 31
+        },
+        {
+          "tick": 1536,
+          "register": 144,
+          "value": 15
+        },
+        {
+          "tick": 1600,
+          "register": 144,
+          "value": 0
+        },
+        {
+          "tick": 1664,
+          "register": 144,
+          "value": 12
+        },
+        {
+          "tick": 1792,
+          "register": 40,
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "fast_mode5",
+      "profile": "fast",
+      "initial_mode": 5,
+      "events": [
+        {
+          "tick": 0,
+          "register": 164,
+          "value": 34
+        },
+        {
+          "tick": 0,
+          "register": 160,
+          "value": 105
+        },
+        {
+          "tick": 0,
+          "register": 48,
+          "value": 1
+        },
+        {
+          "tick": 0,
+          "register": 64,
+          "value": 0
+        },
+        {
+          "tick": 0,
+          "register": 80,
+          "value": 31
+        },
+        {
+          "tick": 0,
+          "register": 96,
+          "value": 28
+        },
+        {
+          "tick": 0,
+          "register": 112,
+          "value": 28
+        },
+        {
+          "tick": 0,
+          "register": 128,
+          "value": 15
+        },
+        {
+          "tick": 0,
+          "register": 144,
+          "value": 13
+        },
+        {
+          "tick": 0,
+          "register": 40,
+          "value": 16
+        },
+        {
+          "tick": 768,
+          "register": 40,
+          "value": 0
+        },
+        {
+          "tick": 896,
+          "register": 40,
+          "value": 16
+        },
+        {
+          "tick": 1152,
+          "register": 64,
+          "value": 63
+        },
+        {
+          "tick": 1216,
+          "register": 64,
+          "value": 0
+        },
+        {
+          "tick": 1280,
+          "register": 80,
+          "value": 31
+        },
+        {
+          "tick": 1536,
+          "register": 144,
+          "value": 8
+        },
+        {
+          "tick": 1600,
+          "register": 144,
+          "value": 0
+        },
+        {
+          "tick": 1664,
+          "register": 144,
+          "value": 13
+        },
+        {
+          "tick": 1792,
+          "register": 40,
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "fast_mode6",
+      "profile": "fast",
+      "initial_mode": 6,
+      "events": [
+        {
+          "tick": 0,
+          "register": 164,
+          "value": 34
+        },
+        {
+          "tick": 0,
+          "register": 160,
+          "value": 105
+        },
+        {
+          "tick": 0,
+          "register": 48,
+          "value": 1
+        },
+        {
+          "tick": 0,
+          "register": 64,
+          "value": 0
+        },
+        {
+          "tick": 0,
+          "register": 80,
+          "value": 31
+        },
+        {
+          "tick": 0,
+          "register": 96,
+          "value": 28
+        },
+        {
+          "tick": 0,
+          "register": 112,
+          "value": 28
+        },
+        {
+          "tick": 0,
+          "register": 128,
+          "value": 15
+        },
+        {
+          "tick": 0,
+          "register": 144,
+          "value": 14
+        },
+        {
+          "tick": 0,
+          "register": 40,
+          "value": 16
+        },
+        {
+          "tick": 768,
+          "register": 40,
+          "value": 0
+        },
+        {
+          "tick": 896,
+          "register": 40,
+          "value": 16
+        },
+        {
+          "tick": 1152,
+          "register": 64,
+          "value": 63
+        },
+        {
+          "tick": 1216,
+          "register": 64,
+          "value": 0
+        },
+        {
+          "tick": 1280,
+          "register": 80,
+          "value": 31
+        },
+        {
+          "tick": 1536,
+          "register": 144,
+          "value": 9
+        },
+        {
+          "tick": 1600,
+          "register": 144,
+          "value": 0
+        },
+        {
+          "tick": 1664,
+          "register": 144,
+          "value": 14
+        },
+        {
+          "tick": 1792,
+          "register": 40,
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "fast_mode7",
+      "profile": "fast",
+      "initial_mode": 7,
+      "events": [
+        {
+          "tick": 0,
+          "register": 164,
+          "value": 34
+        },
+        {
+          "tick": 0,
+          "register": 160,
+          "value": 105
+        },
+        {
+          "tick": 0,
+          "register": 48,
+          "value": 1
+        },
+        {
+          "tick": 0,
+          "register": 64,
+          "value": 0
+        },
+        {
+          "tick": 0,
+          "register": 80,
+          "value": 31
+        },
+        {
+          "tick": 0,
+          "register": 96,
+          "value": 28
+        },
+        {
+          "tick": 0,
+          "register": 112,
+          "value": 28
+        },
+        {
+          "tick": 0,
+          "register": 128,
+          "value": 15
+        },
+        {
+          "tick": 0,
+          "register": 144,
+          "value": 15
+        },
+        {
+          "tick": 0,
+          "register": 40,
+          "value": 16
+        },
+        {
+          "tick": 768,
+          "register": 40,
+          "value": 0
+        },
+        {
+          "tick": 896,
+          "register": 40,
+          "value": 16
+        },
+        {
+          "tick": 1152,
+          "register": 64,
+          "value": 63
+        },
+        {
+          "tick": 1216,
+          "register": 64,
+          "value": 0
+        },
+        {
+          "tick": 1280,
+          "register": 80,
+          "value": 31
+        },
+        {
+          "tick": 1536,
+          "register": 144,
+          "value": 10
+        },
+        {
+          "tick": 1600,
+          "register": 144,
+          "value": 0
+        },
+        {
+          "tick": 1664,
+          "register": 144,
+          "value": 15
+        },
+        {
+          "tick": 1792,
+          "register": 40,
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "slow_attack_disabled",
+      "profile": "slow_attack",
+      "initial_mode": -1,
+      "events": [
+        {
+          "tick": 0,
+          "register": 164,
+          "value": 34
+        },
+        {
+          "tick": 0,
+          "register": 160,
+          "value": 105
+        },
+        {
+          "tick": 0,
+          "register": 48,
+          "value": 1
+        },
+        {
+          "tick": 0,
+          "register": 64,
+          "value": 0
+        },
+        {
+          "tick": 0,
+          "register": 80,
+          "value": 20
+        },
+        {
+          "tick": 0,
+          "register": 96,
+          "value": 28
+        },
+        {
+          "tick": 0,
+          "register": 112,
+          "value": 28
+        },
+        {
+          "tick": 0,
+          "register": 128,
+          "value": 15
+        },
+        {
+          "tick": 0,
+          "register": 144,
+          "value": 0
+        },
+        {
+          "tick": 0,
+          "register": 40,
+          "value": 16
+        },
+        {
+          "tick": 768,
+          "register": 40,
+          "value": 0
+        },
+        {
+          "tick": 896,
+          "register": 40,
+          "value": 16
+        },
+        {
+          "tick": 1152,
+          "register": 64,
+          "value": 63
+        },
+        {
+          "tick": 1216,
+          "register": 64,
+          "value": 0
+        },
+        {
+          "tick": 1280,
+          "register": 80,
+          "value": 31
+        },
+        {
+          "tick": 1536,
+          "register": 144,
+          "value": 0
+        },
+        {
+          "tick": 1600,
+          "register": 144,
+          "value": 0
+        },
+        {
+          "tick": 1664,
+          "register": 144,
+          "value": 0
+        },
+        {
+          "tick": 1792,
+          "register": 40,
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "slow_attack_mode0",
+      "profile": "slow_attack",
+      "initial_mode": 0,
+      "events": [
+        {
+          "tick": 0,
+          "register": 164,
+          "value": 34
+        },
+        {
+          "tick": 0,
+          "register": 160,
+          "value": 105
+        },
+        {
+          "tick": 0,
+          "register": 48,
+          "value": 1
+        },
+        {
+          "tick": 0,
+          "register": 64,
+          "value": 0
+        },
+        {
+          "tick": 0,
+          "register": 80,
+          "value": 20
+        },
+        {
+          "tick": 0,
+          "register": 96,
+          "value": 28
+        },
+        {
+          "tick": 0,
+          "register": 112,
+          "value": 28
+        },
+        {
+          "tick": 0,
+          "register": 128,
+          "value": 15
+        },
+        {
+          "tick": 0,
+          "register": 144,
+          "value": 8
+        },
+        {
+          "tick": 0,
+          "register": 40,
+          "value": 16
+        },
+        {
+          "tick": 768,
+          "register": 40,
+          "value": 0
+        },
+        {
+          "tick": 896,
+          "register": 40,
+          "value": 16
+        },
+        {
+          "tick": 1152,
+          "register": 64,
+          "value": 63
+        },
+        {
+          "tick": 1216,
+          "register": 64,
+          "value": 0
+        },
+        {
+          "tick": 1280,
+          "register": 80,
+          "value": 31
+        },
+        {
+          "tick": 1536,
+          "register": 144,
+          "value": 11
+        },
+        {
+          "tick": 1600,
+          "register": 144,
+          "value": 0
+        },
+        {
+          "tick": 1664,
+          "register": 144,
+          "value": 8
+        },
+        {
+          "tick": 1792,
+          "register": 40,
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "slow_attack_mode1",
+      "profile": "slow_attack",
+      "initial_mode": 1,
+      "events": [
+        {
+          "tick": 0,
+          "register": 164,
+          "value": 34
+        },
+        {
+          "tick": 0,
+          "register": 160,
+          "value": 105
+        },
+        {
+          "tick": 0,
+          "register": 48,
+          "value": 1
+        },
+        {
+          "tick": 0,
+          "register": 64,
+          "value": 0
+        },
+        {
+          "tick": 0,
+          "register": 80,
+          "value": 20
+        },
+        {
+          "tick": 0,
+          "register": 96,
+          "value": 28
+        },
+        {
+          "tick": 0,
+          "register": 112,
+          "value": 28
+        },
+        {
+          "tick": 0,
+          "register": 128,
+          "value": 15
+        },
+        {
+          "tick": 0,
+          "register": 144,
+          "value": 9
+        },
+        {
+          "tick": 0,
+          "register": 40,
+          "value": 16
+        },
+        {
+          "tick": 768,
+          "register": 40,
+          "value": 0
+        },
+        {
+          "tick": 896,
+          "register": 40,
+          "value": 16
+        },
+        {
+          "tick": 1152,
+          "register": 64,
+          "value": 63
+        },
+        {
+          "tick": 1216,
+          "register": 64,
+          "value": 0
+        },
+        {
+          "tick": 1280,
+          "register": 80,
+          "value": 31
+        },
+        {
+          "tick": 1536,
+          "register": 144,
+          "value": 12
+        },
+        {
+          "tick": 1600,
+          "register": 144,
+          "value": 0
+        },
+        {
+          "tick": 1664,
+          "register": 144,
+          "value": 9
+        },
+        {
+          "tick": 1792,
+          "register": 40,
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "slow_attack_mode2",
+      "profile": "slow_attack",
+      "initial_mode": 2,
+      "events": [
+        {
+          "tick": 0,
+          "register": 164,
+          "value": 34
+        },
+        {
+          "tick": 0,
+          "register": 160,
+          "value": 105
+        },
+        {
+          "tick": 0,
+          "register": 48,
+          "value": 1
+        },
+        {
+          "tick": 0,
+          "register": 64,
+          "value": 0
+        },
+        {
+          "tick": 0,
+          "register": 80,
+          "value": 20
+        },
+        {
+          "tick": 0,
+          "register": 96,
+          "value": 28
+        },
+        {
+          "tick": 0,
+          "register": 112,
+          "value": 28
+        },
+        {
+          "tick": 0,
+          "register": 128,
+          "value": 15
+        },
+        {
+          "tick": 0,
+          "register": 144,
+          "value": 10
+        },
+        {
+          "tick": 0,
+          "register": 40,
+          "value": 16
+        },
+        {
+          "tick": 768,
+          "register": 40,
+          "value": 0
+        },
+        {
+          "tick": 896,
+          "register": 40,
+          "value": 16
+        },
+        {
+          "tick": 1152,
+          "register": 64,
+          "value": 63
+        },
+        {
+          "tick": 1216,
+          "register": 64,
+          "value": 0
+        },
+        {
+          "tick": 1280,
+          "register": 80,
+          "value": 31
+        },
+        {
+          "tick": 1536,
+          "register": 144,
+          "value": 13
+        },
+        {
+          "tick": 1600,
+          "register": 144,
+          "value": 0
+        },
+        {
+          "tick": 1664,
+          "register": 144,
+          "value": 10
+        },
+        {
+          "tick": 1792,
+          "register": 40,
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "slow_attack_mode3",
+      "profile": "slow_attack",
+      "initial_mode": 3,
+      "events": [
+        {
+          "tick": 0,
+          "register": 164,
+          "value": 34
+        },
+        {
+          "tick": 0,
+          "register": 160,
+          "value": 105
+        },
+        {
+          "tick": 0,
+          "register": 48,
+          "value": 1
+        },
+        {
+          "tick": 0,
+          "register": 64,
+          "value": 0
+        },
+        {
+          "tick": 0,
+          "register": 80,
+          "value": 20
+        },
+        {
+          "tick": 0,
+          "register": 96,
+          "value": 28
+        },
+        {
+          "tick": 0,
+          "register": 112,
+          "value": 28
+        },
+        {
+          "tick": 0,
+          "register": 128,
+          "value": 15
+        },
+        {
+          "tick": 0,
+          "register": 144,
+          "value": 11
+        },
+        {
+          "tick": 0,
+          "register": 40,
+          "value": 16
+        },
+        {
+          "tick": 768,
+          "register": 40,
+          "value": 0
+        },
+        {
+          "tick": 896,
+          "register": 40,
+          "value": 16
+        },
+        {
+          "tick": 1152,
+          "register": 64,
+          "value": 63
+        },
+        {
+          "tick": 1216,
+          "register": 64,
+          "value": 0
+        },
+        {
+          "tick": 1280,
+          "register": 80,
+          "value": 31
+        },
+        {
+          "tick": 1536,
+          "register": 144,
+          "value": 14
+        },
+        {
+          "tick": 1600,
+          "register": 144,
+          "value": 0
+        },
+        {
+          "tick": 1664,
+          "register": 144,
+          "value": 11
+        },
+        {
+          "tick": 1792,
+          "register": 40,
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "slow_attack_mode4",
+      "profile": "slow_attack",
+      "initial_mode": 4,
+      "events": [
+        {
+          "tick": 0,
+          "register": 164,
+          "value": 34
+        },
+        {
+          "tick": 0,
+          "register": 160,
+          "value": 105
+        },
+        {
+          "tick": 0,
+          "register": 48,
+          "value": 1
+        },
+        {
+          "tick": 0,
+          "register": 64,
+          "value": 0
+        },
+        {
+          "tick": 0,
+          "register": 80,
+          "value": 20
+        },
+        {
+          "tick": 0,
+          "register": 96,
+          "value": 28
+        },
+        {
+          "tick": 0,
+          "register": 112,
+          "value": 28
+        },
+        {
+          "tick": 0,
+          "register": 128,
+          "value": 15
+        },
+        {
+          "tick": 0,
+          "register": 144,
+          "value": 12
+        },
+        {
+          "tick": 0,
+          "register": 40,
+          "value": 16
+        },
+        {
+          "tick": 768,
+          "register": 40,
+          "value": 0
+        },
+        {
+          "tick": 896,
+          "register": 40,
+          "value": 16
+        },
+        {
+          "tick": 1152,
+          "register": 64,
+          "value": 63
+        },
+        {
+          "tick": 1216,
+          "register": 64,
+          "value": 0
+        },
+        {
+          "tick": 1280,
+          "register": 80,
+          "value": 31
+        },
+        {
+          "tick": 1536,
+          "register": 144,
+          "value": 15
+        },
+        {
+          "tick": 1600,
+          "register": 144,
+          "value": 0
+        },
+        {
+          "tick": 1664,
+          "register": 144,
+          "value": 12
+        },
+        {
+          "tick": 1792,
+          "register": 40,
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "slow_attack_mode5",
+      "profile": "slow_attack",
+      "initial_mode": 5,
+      "events": [
+        {
+          "tick": 0,
+          "register": 164,
+          "value": 34
+        },
+        {
+          "tick": 0,
+          "register": 160,
+          "value": 105
+        },
+        {
+          "tick": 0,
+          "register": 48,
+          "value": 1
+        },
+        {
+          "tick": 0,
+          "register": 64,
+          "value": 0
+        },
+        {
+          "tick": 0,
+          "register": 80,
+          "value": 20
+        },
+        {
+          "tick": 0,
+          "register": 96,
+          "value": 28
+        },
+        {
+          "tick": 0,
+          "register": 112,
+          "value": 28
+        },
+        {
+          "tick": 0,
+          "register": 128,
+          "value": 15
+        },
+        {
+          "tick": 0,
+          "register": 144,
+          "value": 13
+        },
+        {
+          "tick": 0,
+          "register": 40,
+          "value": 16
+        },
+        {
+          "tick": 768,
+          "register": 40,
+          "value": 0
+        },
+        {
+          "tick": 896,
+          "register": 40,
+          "value": 16
+        },
+        {
+          "tick": 1152,
+          "register": 64,
+          "value": 63
+        },
+        {
+          "tick": 1216,
+          "register": 64,
+          "value": 0
+        },
+        {
+          "tick": 1280,
+          "register": 80,
+          "value": 31
+        },
+        {
+          "tick": 1536,
+          "register": 144,
+          "value": 8
+        },
+        {
+          "tick": 1600,
+          "register": 144,
+          "value": 0
+        },
+        {
+          "tick": 1664,
+          "register": 144,
+          "value": 13
+        },
+        {
+          "tick": 1792,
+          "register": 40,
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "slow_attack_mode6",
+      "profile": "slow_attack",
+      "initial_mode": 6,
+      "events": [
+        {
+          "tick": 0,
+          "register": 164,
+          "value": 34
+        },
+        {
+          "tick": 0,
+          "register": 160,
+          "value": 105
+        },
+        {
+          "tick": 0,
+          "register": 48,
+          "value": 1
+        },
+        {
+          "tick": 0,
+          "register": 64,
+          "value": 0
+        },
+        {
+          "tick": 0,
+          "register": 80,
+          "value": 20
+        },
+        {
+          "tick": 0,
+          "register": 96,
+          "value": 28
+        },
+        {
+          "tick": 0,
+          "register": 112,
+          "value": 28
+        },
+        {
+          "tick": 0,
+          "register": 128,
+          "value": 15
+        },
+        {
+          "tick": 0,
+          "register": 144,
+          "value": 14
+        },
+        {
+          "tick": 0,
+          "register": 40,
+          "value": 16
+        },
+        {
+          "tick": 768,
+          "register": 40,
+          "value": 0
+        },
+        {
+          "tick": 896,
+          "register": 40,
+          "value": 16
+        },
+        {
+          "tick": 1152,
+          "register": 64,
+          "value": 63
+        },
+        {
+          "tick": 1216,
+          "register": 64,
+          "value": 0
+        },
+        {
+          "tick": 1280,
+          "register": 80,
+          "value": 31
+        },
+        {
+          "tick": 1536,
+          "register": 144,
+          "value": 9
+        },
+        {
+          "tick": 1600,
+          "register": 144,
+          "value": 0
+        },
+        {
+          "tick": 1664,
+          "register": 144,
+          "value": 14
+        },
+        {
+          "tick": 1792,
+          "register": 40,
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "slow_attack_mode7",
+      "profile": "slow_attack",
+      "initial_mode": 7,
+      "events": [
+        {
+          "tick": 0,
+          "register": 164,
+          "value": 34
+        },
+        {
+          "tick": 0,
+          "register": 160,
+          "value": 105
+        },
+        {
+          "tick": 0,
+          "register": 48,
+          "value": 1
+        },
+        {
+          "tick": 0,
+          "register": 64,
+          "value": 0
+        },
+        {
+          "tick": 0,
+          "register": 80,
+          "value": 20
+        },
+        {
+          "tick": 0,
+          "register": 96,
+          "value": 28
+        },
+        {
+          "tick": 0,
+          "register": 112,
+          "value": 28
+        },
+        {
+          "tick": 0,
+          "register": 128,
+          "value": 15
+        },
+        {
+          "tick": 0,
+          "register": 144,
+          "value": 15
+        },
+        {
+          "tick": 0,
+          "register": 40,
+          "value": 16
+        },
+        {
+          "tick": 768,
+          "register": 40,
+          "value": 0
+        },
+        {
+          "tick": 896,
+          "register": 40,
+          "value": 16
+        },
+        {
+          "tick": 1152,
+          "register": 64,
+          "value": 63
+        },
+        {
+          "tick": 1216,
+          "register": 64,
+          "value": 0
+        },
+        {
+          "tick": 1280,
+          "register": 80,
+          "value": 31
+        },
+        {
+          "tick": 1536,
+          "register": 144,
+          "value": 10
+        },
+        {
+          "tick": 1600,
+          "register": 144,
+          "value": 0
+        },
+        {
+          "tick": 1664,
+          "register": 144,
+          "value": 15
+        },
+        {
+          "tick": 1792,
+          "register": 40,
+          "value": 0
+        }
+      ]
+    }
+  ]
+}
