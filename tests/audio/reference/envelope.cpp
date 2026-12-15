@@ -1,0 +1,52 @@
+// Verification-only MIT wrapper; unchanged ymfm source/engine performs the work.
+#include "ymfm_opn.cpp"
+#include <iostream>
+static void row(char kind,uint32_t index,int64_t value) { std::cout<<kind<<' '<<index<<' '<<value<<'\n'; }
+struct RateAccess: ymfm::fm_registers_base { using fm_registers_base::effective_rate; };
+static uint32_t sequence=0;
+static void snapshot(ymfm::fm_engine_base<ymfm::opn_registers>& engine,uint32_t counter) {
+    auto op=engine.debug_operator(0);
+    row('A',sequence,op->debug_eg_attenuation()); row('S',sequence,op->debug_eg_state());
+    row('P',sequence,op->phase()); row('C',sequence,counter); sequence++;
+}
+static void setup(ymfm::fm_engine_base<ymfm::opn_registers>& engine,uint32_t packed,uint32_t ar,uint32_t ksr,uint32_t sl=15) {
+    engine.reset(); engine.write(0xa4,packed>>8); engine.write(0xa0,packed&255);
+    engine.write(0x30,1); engine.write(0x50,ar|(ksr<<6)); engine.write(0x80,sl<<4);
+    engine.write(0x28,16); engine.debug_operator(0)->prepare();
+}
+int main() {
+    for(uint32_t r=0;r<64;r++) for(uint32_t i=0;i<8;i++) row('I',r*8+i,ymfm::attenuation_increment(r,i));
+    for(uint32_t r=0;r<64;r++) for(uint32_t k=0;k<32;k++) row('E',r*32+k,RateAccess::effective_rate(r,k));
+    uint32_t keys[]={0,896,1024,1152,2048,2944,3072,3200,4096,4992,5120,5248,6144,7040,7168,7296,8192,9088,9216,9344,10240,11136,11264,11392,12288,13184,13312,13440,14336,15232,15360,15488};
+    ymfm::opn_registers regs; regs.reset(); uint32_t ch=0,mask=0,index=0;
+    auto write=[&](uint32_t address,uint32_t value){regs.write(address,value,ch,mask);};
+    for(auto packed:keys) for(uint32_t ksr=0;ksr<4;ksr++) for(uint32_t ar=0;ar<32;ar++) {
+        write(0xa4,packed>>8); write(0xa0,packed&255); write(0x50,ar|(ksr<<6));
+        ymfm::opdata_cache cache; regs.cache_operator_data(0,0,cache); row('R',index++,cache.eg_rate[ymfm::EG_ATTACK]);
+    }
+    for(uint32_t ksr=0;ksr<4;ksr++) for(uint32_t ar=0;ar<32;ar++) {
+        ymfm::ymfm_interface intf; ymfm::fm_engine_base<ymfm::opn_registers> engine(intf);
+        setup(engine,8809,ar,ksr); snapshot(engine,0);
+        for(int tick=0;tick<512;tick++) snapshot(engine,engine.clock(7));
+    }
+    {
+        ymfm::ymfm_interface intf; ymfm::fm_engine_base<ymfm::opn_registers> engine(intf);
+        setup(engine,0,1,0);
+        for(int tick=0;tick<65536;tick++) snapshot(engine,engine.clock(7));
+    }
+    {
+        ymfm::ymfm_interface intf; ymfm::fm_engine_base<ymfm::opn_registers> engine(intf);
+        setup(engine,8809,20,0); uint32_t counter=0; snapshot(engine,counter);
+        for(int tick=0;tick<200;tick++) { counter=engine.clock(7); snapshot(engine,counter); }
+        engine.write(0x50,31); engine.debug_operator(0)->prepare(); snapshot(engine,counter);
+        for(int tick=0;tick<100;tick++) { counter=engine.clock(7); snapshot(engine,counter); }
+        engine.write(0x28,0); engine.debug_operator(0)->prepare(); snapshot(engine,counter);
+        engine.write(0x50,20); engine.write(0x28,16); engine.debug_operator(0)->prepare(); snapshot(engine,counter);
+        for(int tick=0;tick<200;tick++) { counter=engine.clock(7); snapshot(engine,counter); }
+    }
+    {
+        ymfm::ymfm_interface intf; ymfm::fm_engine_base<ymfm::opn_registers> engine(intf);
+        setup(engine,0,31,0,0); snapshot(engine,0);
+        for(int tick=0;tick<3;tick++) snapshot(engine,engine.clock(7));
+    }
+}

@@ -13,7 +13,12 @@ CREATE FM-A /FM ALLOT CREATE FM-B /FM ALLOT CREATE FM-SAVED /FM ALLOT
 : BAD-CH ( -- ) 3 FM-A FM-KEY-MASK@ DROP ;
 : TEST-RESET ( -- )
  FM-A /FM 255 FILL FM-A FM-RESET FM-B FM-RESET
- /FM 0 DO FM-A I + C@ 0 S" reset entire allocated state" CHECK LOOP
+ 3 0 DO 4 0 DO
+ J I FM-A FM-OPERATOR FM-OP-EG-ATTEN + DUP @ 1023 S" reset EG attenuation max" CHECK 0 SWAP !
+ J I FM-A FM-OPERATOR FM-OP-EG-STAGE + DUP @ FM-EG-RELEASE S" reset EG release stage" CHECK 0 SWAP !
+ LOOP LOOP
+ /FM 0 DO FM-A I + C@ 0 S" reset all other bytes and reservations" CHECK LOOP
+ FM-A FM-RESET
  3 0 DO 4 0 DO J I FM-A FM-KEY@ FALSE S" reset all normal keys" CHECK LOOP LOOP
  0 0 FM-A FM-MULTIPLE-X2@ 1 S" zero multiplier is half" CHECK ;
 : EXPECT-OFFSET { ch slot expected -- }
