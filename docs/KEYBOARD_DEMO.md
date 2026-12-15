@@ -60,3 +60,11 @@ PREPARE/CheckOnlyはKNの入力DEFERを変更しない。実DEMO経路のATTACH�
 demoは専用process内で使う。通常実行ではwrapperの下流がSigmaの実KEY-EVENT/KEY-RESYNC、mockでは人工queueである。汎用アプリへ読込んで既存入力chainを置き換える用途にはしない。
 
 Windowsメインはnativeで600frame、mapped76/supported76、painted601、正常limit終了とcleanup全0を確認した。raw0でphysical操作は行っていない。これらは実キーの押下・解放や画面視認の証明ではない。USキー全76scan、押下・解放、OS配列差、X操作、focus/IME、Shift/CTRL、BASIC出力を確認済みとはしない。実操作の結果は2667でlogと視認を照合する。
+
+## 利用者の実US入力確認（2026-12-15 18:11〜18:13 JST）
+
+利用者がUS-PHYSICAL demoを操作し「動作した」と回答、同じ固定Sigma版・SHAの実行ログを提示した。mapped76/supported76/unsupported0。A→ID17、[→16、=→46、Insert→44、Delete→63、左/上/右/下→82/65/66/81は、それぞれpress1/release1/held0。Return40とKPEnter88はID15へ集約され、press6/release6/held0、最大source数2だった。40を離しても88のreleaseまでaggregate releaseが出ない列も確認できる。
+
+RAW38件、aggregate30件、resync0、log drop0。終了時は全75対象のheld0、failed/host-busy/native-busy0。Xによるclosed終了でframes1532、submitted1533/painted1531、owner/binding/open/cleanup-error/last-errorすべて0、exit0、RUNNER COMPLETE、実行時間78.454秒を確認した。描画counter差から最終全frameのphysical presentation完了を推定しない。
+
+2667の代表キー・押下解放・二入力源集約・表示視認・X終了の確認条件を満たす。全76scanの実機操作やresync発生、focus/IME、Shift/CTRL、BASIC文字入力をこの記録で確認済みとするものではない。runnerのphysical-key-input=not-verifiedは自動判定の限界を示す固定表示で、利用者の実操作証拠は本節へ別に記録する。
