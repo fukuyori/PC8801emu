@@ -54,6 +54,8 @@ release rate（RR*4+2へkeyscaleを加算し最大63）、releaseの線形増分
 
 algorithm4〜7も同じ`output_4op`から追加し、routingとcarrier合成を分離しました。各carrierを個別にsigned shiftし、O4を初期値として必要なO1/O2/O3を順に加え、追加のたびに`[-clipmax-1, clipmax]`へclipする原本順を保持します。BSD-3-Clause、Copyright (c) 2021, Aaron Giles、条件・免責全文はForth先頭に保持。独自API・純粋getterと検証wrapperはMIT。全8algorithm/3chと既存8ケースのPCM比較へ拡張し、FB履歴・CSM・SSG-EGは後続です。
 
+`src/audio/opn-io.fs`のaddress/data/status、BUSY、SSG port方向とprescalerは、同固定ymfm `ymfm_opn.cpp/ymfm_ssg.cpp/.h`からForthへ移したBSD-3-Clause派生物です。Copyright (c) 2021, Aaron Giles、条件・免責全文をForth先頭に保持。独自104byte配置、borrowed FM、整数chipclock検査、callbackのcommit契約はMIT。timer/IRQ・SSG波形とwarm reset/MAIN配線はこの段階では未接続です。[OPN I/O](docs/audio/OPN_IO.md)に採用範囲を記録します。
+
 ## MAME由来のIRQ制御
 
 `src/irq.fs`は固定MAME `922fe7634458e210f17941c021cf597fa391323e`の`src/mame/nec/pc8001.cpp`（Curt Coder, Angelo Salese）と`src/devices/machine/i8214.cpp`（Curt Coder）の制御を、正規化したPC-88用状態へForthで移したBSD-3-Clause派生物です。著作権表示と条件全文は`LICENSES/BSD-3-Clause-MAME.txt`に保持します。割込番号の反転をlogical source番号へ統一し、caller-owned配置・診断API・引数検証を追加しました。MAMEの`int_dis_hack`を含む採用方針とQUASI88との差異は [IRQ](docs/IRQ.md) を参照。原本の実行コードをネイティブ部品としてリンクしません。
