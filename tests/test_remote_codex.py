@@ -30,15 +30,21 @@ def request():
     }
 
 
-def inspection(revision=REVISION, status=""):
-    return subprocess.CompletedProcess([], 0, "PC88_SOURCE_V1\n/home/fuk/source/forth/PC8801emu\n" + revision + "\n" + status, "")
+def inspection(revision=REVISION, status="", workdir="/home/fuk/source/forth/PC8801emu",
+               shared_dir="/home/fuk/Dropbox/.agent"):
+    return subprocess.CompletedProcess([], 0, "PC88_SOURCE_V2\n" + workdir + "\n" + shared_dir + "\n" + revision + "\n" + status, "")
+
+
+def source_state():
+    return {"workdir": "/home/fuk/source/forth/PC8801emu", "shared_dir": "/home/fuk/Dropbox/.agent",
+            "revision": REVISION, "entries": []}
 
 
 def result(data=None):
     data = request() if data is None else data
     value = REMOTE.make_report(data)
     value["status"] = "passed"
-    value["source"]["actual_revision"] = REVISION
+    value["source"].update(actual_revision=REVISION, changed_paths_before=[], changed_paths_after=[])
     value["checks"][0].update(status="passed", exit_code=0)
     return value
 
@@ -82,16 +88,65 @@ class RemoteCodexTests(unittest.TestCase):
         self.assertEqual(command[0], "ssh")
         self.assertIn("StrictHostKeyChecking=yes", command)
         self.assertIn("--ephemeral --json --sandbox read-only", command[-1])
-        self.assertIn('--add-dir "$HOME"/Dropbox/.agent', command[-1])
-        self.assertIn(' -C "$HOME"/source/forth/PC8801emu', command[-1])
+        self.assertIn('--add-dir /home/fuk/Dropbox/.agent', command[-1])
+        self.assertIn(' -C /home/fuk/source/forth/PC8801emu', command[-1])
         self.assertIn("Do not update tque", kwargs["input"])
         self.assertIn("Do not reset, stash, checkout", kwargs["input"])
         self.assertIn("test-linux-001", kwargs["input"])
 
     def test_codex_path_is_shell_quoted(self):
-        command = REMOTE.build_codex_command(request(), "/path with spaces/$(touch BAD);codex")
+        command = REMOTE.build_codex_command(request(), "/path with spaces/$(touch BAD);codex", source_state())
         self.assertTrue(command.startswith("'/path with spaces/$(touch BAD);codex' exec"))
         self.assertEqual(REMOTE.remote_path("~/dir with space/$VALUE"), '\"$HOME\"/\'dir with space/$VALUE\'')
+
+    def test_symlinked_shared_folder_uses_its_authorized_physical_directory(self):
+        shared = "/Users/fuk/Library/CloudStorage/Dropbox (Personal)/.agent"
+        workdir = "/Users/fuk/source/forth/PC8801emu"
+        snapshot = inspection(workdir=workdir, shared_dir=shared)
+        report, runner, _, _ = self.run_task(before=snapshot, after=snapshot)
+        command = runner.call_args_list[1].args[0][-1]
+        self.assertIn("--add-dir '/Users/fuk/Library/CloudStorage/Dropbox (Personal)/.agent'", command)
+        self.assertNotIn('--add-dir "$HOME"/Dropbox/.agent', command)
+        self.assertIn(" -C /Users/fuk/source/forth/PC8801emu", command)
+        self.assertEqual(runner.call_count, 3)
+        self.assertEqual(report["status"], "passed")
+        self.assertEqual(report["environment"]["authorized_directories"]["physical_shared_dir"], shared)
+        preflight = runner.call_args_list[0].args[0][-1]
+        self.assertIn('(cd "$HOME"/Dropbox/.agent; pwd -P)', preflight)
+
+    def test_changed_shared_directory_alias_is_failure(self):
+        report, _, _, _ = self.run_task(after=inspection(shared_dir="/different/location"))
+        self.assertEqual(report["status"], "failed")
+        self.assertIn("different location", " ".join(report["issues"]))
+
+    def test_prompt_provides_exact_final_result_template(self):
+        prompt = REMOTE.build_prompt(request(), source_state())
+        raw = prompt.split("Final result template (exact keys):\n", 1)[1].split("\nRequest:\n", 1)[0]
+        template = json.loads(raw)
+        self.assertEqual(template["source"], {
+            "expected_revision": REVISION, "actual_revision": REVISION,
+            "workdir": source_state()["workdir"], "changed_paths_before": [], "changed_paths_after": []})
+        self.assertEqual(template["checks"][0]["argv"], ["uname", "-s"])
+        self.assertEqual(template["checks"][0]["status"], "not_run")
+        self.assertIsNone(template["checks"][0]["exit_code"])
+        self.assertEqual(template["checks"][0]["evidence"], [])
+        self.assertIn("not actual_argv", prompt)
+
+    def test_blocked_final_result_can_use_known_preflight_source_fields(self):
+        value = REMOTE.make_report(request())
+        value["source"].update(actual_revision=REVISION, changed_paths_before=[], changed_paths_after=[])
+        value["issues"].append("The requested command cannot run in this environment")
+        value["unverified"].append("os check was not run")
+        report, _, _, _ = self.run_task(process=execution(value))
+        self.assertEqual(report["status"], "blocked")
+        self.assertEqual(report["checks"][0]["status"], "not_run")
+
+    def test_invented_result_field_names_are_rejected(self):
+        value = result()
+        value["checks"][0]["actual_argv"] = value["checks"][0].pop("argv")
+        value["source"]["revision"] = value["source"].pop("actual_revision")
+        report, _, _, _ = self.run_task(process=execution(value))
+        self.assertEqual(report["status"], "failed")
 
     def test_mismatched_revision_blocks_before_codex(self):
         report, runner, _, _ = self.run_task(before=inspection("b" * 40))

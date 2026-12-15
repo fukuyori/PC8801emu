@@ -157,10 +157,12 @@ python scripts/remote-codex.py --host fuk@192.168.12.12 --request C:\Users\n_fuk
 - `--events` でCodexのJSONL、`--stderr` でSSH/Codexの標準エラーをローカルに保存できる。生ログは私有情報を含み得る証拠として扱う。通常はDropboxの依頼用フォルダ等へ置き、Git登録前には内容を確認する。
 - SSHは非対話で実行し、既存ホスト鍵を照合する。新しいホスト鍵の受け入れ、ログイン設定変更、ソースのリセット・チェックアウト・同期を自動では行わない。
 - 実行前にHEADと変更状態を確認する。指定コミットと異なる場合や未コミット変更がある場合は、Codexを起動せず `blocked` を返す。実行後にもHEADと変更状態を確認する。
+- 同じ状態確認のSSH呼び出し内で、指定済みの作業ルートと共有フォルダそれぞれへ移動して `pwd -P` を取得する。Codexの `-C` と `--add-dir` には、その物理パスを渡す。macOS等で `~/Dropbox` がsymlinkでも、既に許可された `~/Dropbox/.agent` と同一のフォルダを指すためであり、別の書き込み先を追加するものではない。symlinkや設定自体は変更しない。実行前後で解決先が変わった場合は失敗とする。
 - Codexは `exec --ephemeral --json` で起動し、依頼を標準入力へ渡す。作業ルートと `--add-dir` による共有フォルダを指定する。既定の `verify` は `read-only`。`implement`、空でない `write_paths`、または `permissions.shared_write: true` の指定がある場合は `workspace-write` を使う。
 - `write_paths` はリポジトリ内の相対パス。ファイルは完全一致、末尾 `/` のパスはその配下を指定する。`verify` で許可できるGit上の変更は、そこに新規作成した未追跡の生成物だけとし、追跡済みソースの変更は失敗にする。`implement` でも指定外の変更は失敗にする。この事後照合はGitが表示する変更が対象であり、サンドボックスの代わりではない。
 - 共有先への証拠の書き込みが必要な依頼では、追加フィールド `permissions.shared_write` を `true` にする。既定は `false` で、書き込み不要の `verify` は結果を標準出力で返し、メインがローカルへ保存する。共有先の書き込みを許可しても、ソース変更の許可範囲は広げない。
 - SSHの非ゼロ終了、`turn.failed`、`error`、最終JSONや`turn.completed`の欠落、依頼IDや検証IDの不一致、失敗した検証を `passed` とする報告を成功にしない。指定したコマンドと報告されたコマンドも照合する。
+- 依頼プロンプトには、対象リビジョンと確認済み作業パスを埋めた最小の結果JSONを添える。分担先は `source.expected_revision`、`source.actual_revision`、`source.workdir`、`source.changed_paths_before`、`source.changed_paths_after`、`checks[].argv`、`checks[].evidence` 等のキーをそのまま使う。`actual_argv`、`revision`、`entries`へ改名しない。実行できない場合も既知のリビジョン情報は保ち、未実施項目を `not_run` として `blocked` の理由を報告する。
 - `--timeout` はCodexを起動するSSHの上限秒数で、既定600秒。実行前後の状態確認はそれぞれ最大30秒。時間切れ時に、相手側のCodexも停止したとは断定せず、その点を問題として返す。
 - ローカル終了コードは `passed` が0、`failed` が1、`blocked` または入力・入出力エラーが2。結果JSONを書けない場合は標準エラーと非ゼロ終了で通知する。
 
