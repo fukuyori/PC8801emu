@@ -1,0 +1,183 @@
+\ Clock state/rebase foundation. Snapshot pool and I/O hook are later steps.
+INCLUDE ./../../src/video-control.fs
+INCLUDE ./../support/assert.fs
+ONLY FORTH ALSO PC88-TEST DEFINITIONS DECIMAL
+ALSO PC88-CRTC ALSO PC88-DMA ALSO PC88-CHARACTERS ALSO PC88-TEXT
+CREATE FONT ANK-SOURCE-BYTES ALLOT CREATE ANK /ANK ALLOT CREATE CRT /CRTC ALLOT
+CREATE DMAC /DMA ALLOT CREATE ROW-BUFFER 120 ALLOT CREATE FRAME 128000 ALLOT CREATE SURFACE /TEXT ALLOT
+: TEXT-HARDWARE ( -- )
+ FONT ANK-SOURCE-BYTES ANK ANK-INIT DMAC DMA-INIT
+ ANK CRT DMAC ROW-BUFFER 120 FRAME 128000 SURFACE TEXT-INIT ;
+ : FRONT-DMA-WRITE ( value port -- ) $60 - DMAC DMA-WRITE ;
+ : FRONT-DMA-READ ( port -- byte ) $60 - DMAC DMA-READ ;
+ : D-ADDRESS@ ( dma -- value ) 2 SWAP DMA-ADDRESS@ ;
+ : D-COUNT@ ( dma -- value ) 2 SWAP DMA-COUNT@ ;
+ : D-FLIP@ ( dma -- value ) DMA>FLIP + @ ;
+ : D-STEP ( dma -- ) 2 SWAP DMA-STEP 2DROP 2DROP ;
+ : BREAK-DMA ( dma -- ) 0 SWAP DMA>MAGIC + ! ;
+ : FIX-DMA ( dma -- ) DMA-MAGIC SWAP DMA>MAGIC + ! ;
+ALSO PC88-TEXT-DMA
+: ROW-DMA! ( dma text -- ) TEXT>ROW-DMA + TD>DMA + ! ;
+PREVIOUS
+ALSO PC88-VIDEO-IO
+: ATTACH-FRONT-IO ( -- ) CRT DMAC MAIN-VIDEO-ATTACH ;
+PREVIOUS
+PREVIOUS PREVIOUS PREVIOUS PREVIOUS
+ONLY FORTH ALSO Z80 ALSO PC88-CPU ALSO PC88-IO ALSO PC88-TIME ALSO PC88-EVENTS ALSO PC88-SCHED
+ALSO PC88-IRQ-CPU ALSO PC88-CRTC ALSO PC88-TEXT ALSO PC88-VIDEO-STATE ALSO PC88-VIDEO-TIME ALSO PC88-VIDEO-CLOCK ALSO PC88-VIDEO-CONTROL ALSO PC88-TEST DEFINITIONS
+CREATE TIMING /VIDEO-TIME ALLOT CREATE NEW-TIMING /VIDEO-TIME ALLOT
+CREATE VCLOCK /VIDEO-CLOCK ALLOT VCLOCK /VIDEO-CLOCK ERASE
+CREATE OLD-CLOCK /VIDEO-CLOCK ALLOT CREATE OLD-TEXT /TEXT ALLOT
+CREATE OLD-QUEUE E-CAPACITY /EVENT * ALLOT
+VARIABLE SAVED-ID VARIABLE SAVED-GEN VARIABLE SAVED-SERIAL VARIABLE SINK-COUNT VARIABLE APPLIED-NOW
+: HARDWARE ( -- )
+ MAIN-RAM 65536 ERASE SUB-RAM 65536 ERASE MAIN-RAM MAIN-CPU CPU-INIT SUB-RAM SUB-CPU CPU-INIT
+ IO-RESET MAIN-IO-ATTACH SUB-IO-ATTACH MAIN-IRQ-INIT
+ CRT CRTC-INIT 0 CRT CRTC-COMMAND!
+ 0 CRT CRTC-DATA! 0 CRT CRTC-DATA! $60 CRT CRTC-DATA! 0 CRT CRTC-DATA! $20 CRT CRTC-DATA!
+ $20 CRT CRTC-COMMAND! TEXT-HARDWARE CRT SURFACE VCLOCK VC-INIT
+ TIMING VT-INIT NEW-TIMING VT-INIT CRT 15 0 TIMING VT-CONFIG ;
+: FRESH ( -- )
+ VCLOCK VC>MAGIC + @ VC-MAGIC = IF VCLOCK VC-STOP THEN
+ E-RESET HARDWARE SCHED-INIT TIMING VCLOCK VC-START 0 SINK-COUNT ! ;
+: REACH { ns -- }
+ MAIN-CPU CPU-SELECT ns MAIN-HZ NS>T-CEIL CYCLES ! CPU-FLUSH
+ SUB-CPU CPU-SELECT ns SUB-HZ NS>T-CEIL CYCLES ! CPU-FLUSH ns SCHED-RUN ;
+CREATE CONTROL /VIDEO-CONTROL ALLOT CONTROL /VIDEO-CONTROL ERASE
+CREATE BACKSTATE /VIDEO-STATE ALLOT BACKSTATE /VIDEO-STATE ERASE
+CREATE SECOND /VIDEO-STATE ALLOT SECOND /VIDEO-STATE ERASE
+CREATE OLD-STATE /VIDEO-STATE ALLOT CREATE OLD-CONTROL /VIDEO-CONTROL ALLOT
+CREATE SAVED-FRONT /CRTC ALLOT
+VARIABLE RAW-ID VARIABLE RAW-SERIAL VARIABLE OLD-GEN VARIABLE OLD-STATE-GEN
+\ Build TEXT/clock links to backend; preserve front devices as CPU view.
+: BACK-TEXT ( -- )
+ ANK BACKSTATE VBK-CRTC@ BACKSTATE VBK-DMA@ ROW-BUFFER 120 FRAME 128000 SURFACE TEXT-INIT ;
+: RAW-FRESH ( -- )
+ VCTL-MAIN-DETACH
+ CONTROL VCTL>MAGIC + @ VCTL-MAGIC = IF CONTROL VCTL-CLEAR THEN
+ FRESH VCLOCK VC-STOP CRT DMAC BACKSTATE VBK-INIT BACK-TEXT
+ BACKSTATE VBK-CRTC@ SURFACE VCLOCK VC-INIT TIMING VCLOCK VC-START
+ VCLOCK CONTROL VCTL-INIT BACKSTATE CONTROL VCTL-FRONT! ;
+: R-OUT { at value port -- }
+ port $51 = IF value CRT CRTC-COMMAND! ELSE
+  port $50 = IF value CRT CRTC-DATA! ELSE port $30 <> IF value port FRONT-DMA-WRITE THEN THEN
+ THEN at value port VBK-OUT CONTROL VCTL-PORT RAW-ID ! ;
+: R-IN { at port | value -- }
+ port $51 = IF CRT CRTC-STATUS@ ELSE
+  port $50 = IF CRT CRTC-DATA@ ELSE port FRONT-DMA-READ THEN
+ THEN TO value at value port VBK-IN CONTROL VCTL-PORT RAW-ID ! ;
+: BC ( -- crtc ) BACKSTATE VBK-CRTC@ ;
+: BD ( -- dma ) BACKSTATE VBK-DMA@ ;
+: SYNC-FRESH ( -- ) RAW-FRESH ATTACH-FRONT-IO CONTROL VCTL-MAIN-ATTACH ;
+: RUN-OUT { value port -- }
+ MAIN-CPU CPU-SELECT $9000 R.PC ! value R.A ! CPU-FLUSH
+ $D3 MAIN-RAM $9000 + C! port MAIN-RAM $9001 + C!
+ CYCLES @ 1+ MAIN-CPU CPU-RUN ;
+: RUN-IN { port -- }
+ MAIN-CPU CPU-SELECT $9000 R.PC ! 0 R.A ! CPU-FLUSH
+ $DB MAIN-RAM $9000 + C! port MAIN-RAM $9001 + C!
+ CYCLES @ 1+ MAIN-CPU CPU-RUN ;
+: TEST-AHEAD-READ ( -- )
+ SYNC-FRESH $81 $51 RUN-OUT 4 $50 RUN-OUT 5 $50 RUN-OUT $51 RUN-IN
+ CONTROL VCTL-RAW-PENDING 4 S" real OUT and status IN all notified" CHECK
+ BC CRTC>CURSOR-ON + @ FALSE S" CPU ahead cursor not applied early" CHECK
+ CRT CRTC>CURSOR-Y + @ 5 S" CPU ahead front survives subsequent prehooks" CHECK
+ R.A @ 2 AND 0 S" future CPU read cannot see undelivered Vblank status" CHECK
+ $50 RUN-IN CONTROL VCTL-RAW-PENDING 4 S" effect-free IN50 does not allocate slot" CHECK
+ 14000 REACH BC CRTC>CURSOR-Y + @ 5 S" backend eventually receives cursor parameters" CHECK
+ BC CRTC-STATUS-PEEK 2 AND 2 S" later old-timeline Vblank status remains observable" CHECK
+ $51 RUN-IN R.A @ 2 AND 2 S" caught-up prehook synchronizes backend status before real IN" CHECK
+ CRT CRTC-STATUS-PEEK 2 AND 0 S" front status cleared by actual read" CHECK
+ BC CRTC-STATUS-PEEK 2 AND 2 S" backend readclear waits for its marker" CHECK
+ CONTROL VCTL-RAW-PENDING 1 S" status readclear has one queued raw record" CHECK
+ 18000 REACH BC CRTC-STATUS-PEEK 2 AND 0 S" backend status cleared by recorded read" CHECK
+ CYCLES @ 0> TRUE S" normal CPU cycles preserved" CHECK ;
+: DMA-SETUP ( -- ) 10 $44 $68 R-OUT 20 0 $64 R-OUT 30 $40 $64 R-OUT 40 4 $65 R-OUT 50 $80 $65 R-OUT 50 REACH ;
+: TEST-DMA-READ-SYNC ( -- )
+ SYNC-FRESH DMA-SETUP BD D-STEP
+ DMAC D-COUNT@ 4 S" front count initially before backend transfer" CHECK
+ $64 RUN-IN R.A @ 1 S" real DMA IN sees advanced backend address via pre-sync" CHECK
+ DMAC D-COUNT@ 3 S" full count progress synchronized" CHECK
+ DMAC D-FLIP@ 1 S" CPU read advances only front shared phase immediately" CHECK
+ BD D-FLIP@ 0 S" backend shared phase remains queued" CHECK
+ $65 RUN-IN R.A @ $80 S" next CPU port uses high shared phase without copying it backward" CHECK
+ DMAC D-FLIP@ 0 S" front completes shared pair" CHECK
+ 10000 REACH BD D-FLIP@ 0 S" backend replay completes same pair" CHECK
+ BD D-COUNT@ 3 S" replaying read does not restore old count" CHECK
+ 0 $68 RUN-OUT 20000 REACH BD D-FLIP@ 0 S" real mode write resets backend phase" CHECK ;
+: TEST-TC-READ ( -- )
+ SYNC-FRESH DMA-SETUP 5 0 DO BD D-STEP LOOP
+ $68 RUN-IN R.A @ 4 S" real status IN sees backend terminal count after catchup sync" CHECK
+ DMAC D-COUNT@ $3FFF S" terminal count progress copied to front" CHECK
+ BACKSTATE VBK>LAST-RESULT + @ $80 S" backend readclear has not yet replayed" CHECK
+ 3000 REACH BACKSTATE VBK>LAST-RESULT + @ 4 S" backend status read returns and clears its own TC" CHECK
+ $68 RUN-IN R.A @ 0 S" next caught-up status read observes TC cleared" CHECK ;
+: EXTRA-EVENT ( at payload -- ) 2DROP ;
+: TEST-OTHER-QUEUE ( -- )
+ SYNC-FRESH 1000000 E-SAMPLE 7 ['] EXTRA-EVENT 0 E-ADD DROP
+ 500000 24 CONTROL VCTL-RATE! DROP
+ 2 BC CRTC-STATUS-SET
+ E-COUNT @ 3 S" unrelated queue and future timing both exist" CHECK
+ $51 RUN-IN R.A @ 2 AND 2 S" unrelated events do not permanently block front synchronization" CHECK
+ CONTROL VCTL>SYNC-AT + @ 7 MAIN-HZ T>NS S" successful sync marker recorded" CHECK
+ CONTROL VCTL-RAW-PENDING 1 S" only actual VIDEO raw operation counted" CHECK ;
+: TEST-CANCELED-GAP ( -- )
+ SYNC-FRESH 100 $81 $51 R-OUT RAW-ID @ CONTROL VCTL-CANCEL DROP
+ CONTROL VCTL-DIVERGED? TRUE S" cancel records missing front operation" CHECK
+ 200 $43 $51 R-OUT 300 REACH
+ CONTROL VCTL>REPLAY-LAST-AT + @ 200 S" later operation successfully replayed" CHECK
+ CONTROL VCTL-RAW-PENDING 0 S" no raw pending does not prove no gap" CHECK
+ 500 CONTROL VCTL-SYNC? FALSE S" missing raw100 not hidden by successful raw200" CHECK
+ CRT CRTC>CURSOR-ON + @ TRUE S" diverged prehook preserves front cursor" CHECK
+ BC CRTC>CURSOR-ON + @ FALSE S" backend did not invent canceled command" CHECK
+ BACKSTATE CONTROL VCTL-FRONT! CONTROL VCTL-DIVERGED? FALSE S" explicit rebind resets divergence diagnostic" CHECK
+ 500 CONTROL VCTL-SYNC? TRUE S" explicit reconciliation allows copy" CHECK
+ CRT CRTC>CURSOR-ON + @ FALSE S" reconciliation copies actual backend state" CHECK ;
+: FILL-RAW ( -- ) VCTL-CAPACITY 0 DO I $30 RUN-OUT LOOP ;
+: FAIL-OUT ( -- ) $AA $30 RUN-OUT ;
+: FAIL-READ ( -- ) $51 RUN-IN ;
+: TEST-POSTFAIL ( -- )
+ SYNC-FRESH FILL-RAW
+ ['] FAIL-OUT CATCH VCTL-FULL-ERROR S" real postwrite full error propagated" CHECK
+ CONTROL VCTL-DIVERGED? TRUE S" failed postwrite records divergence" CHECK
+ CONTROL VCTL>COUNT + @ 16 S" failed write registration retains old slots" CHECK
+ CPU-RUNNING @ FALSE S" failed real OUT clears CPU guard" CHECK
+ SYNC-FRESH FILL-RAW 2 CRT CRTC-STATUS-SET
+ ['] FAIL-READ CATCH VCTL-FULL-ERROR S" real postread full error propagated" CHECK
+ CRT CRTC-STATUS-PEEK 2 AND 0 S" already committed front readclear not rolled back" CHECK
+ CONTROL VCTL-DIVERGED? TRUE S" failed postread records divergence" CHECK
+ CONTROL VCTL>COUNT + @ 16 S" failed read registration retains old slots" CHECK
+ CPU-RUNNING @ FALSE S" failed real IN clears CPU guard" CHECK ;
+: REWIND-OUT ( -- ) MAIN-CPU CPU-SELECT 0 CYCLES ! CPU-FLUSH $81 $51 RUN-OUT ;
+: SUB-ACCESS ( -- ) $51 0 1000 VCTL-MAIN-ACCESS ;
+: BAD-EPOCH-OUT ( -- ) $81 $51 RUN-OUT ;
+: COPY-500 ( -- ) 500 CONTROL VCTL-SYNC? DROP ;
+: TEST-PREGUARD ( -- )
+ SYNC-FRESH 10000 REACH CRT SAVED-FRONT /CRTC MOVE
+ ['] REWIND-OUT CATCH VCTL-ARGUMENT-ERROR S" access before global NOW rejected before device write" CHECK
+ CRT /CRTC SAVED-FRONT /CRTC COMPARE 0 S" prehook rejection preserves front CRTC" CHECK
+ CONTROL VCTL-DIVERGED? FALSE S" no post-access side effect means no divergence" CHECK
+ SYNC-FRESH SUB-CPU CPU-SELECT TRUE CPU-RUNNING ! ['] SUB-ACCESS CATCH FALSE CPU-RUNNING !
+ -8803 S" SUB cannot invoke MAIN prehook" CHECK
+ CONTROL VCTL>COUNT + @ 0 S" rejected SUB creates no record" CHECK
+ SYNC-FRESH BACKSTATE VBK-RESET CRT SAVED-FRONT /CRTC MOVE
+ ['] BAD-EPOCH-OUT CATCH VCTL-BINDING-ERROR S" stale binding rejected before actual write" CHECK
+ CRT /CRTC SAVED-FRONT /CRTC COMPARE 0 S" stale bind cannot modify front" CHECK
+ SYNC-FRESH BD BREAK-DMA CRT SAVED-FRONT /CRTC MOVE
+ ['] COPY-500 CATCH -8890 S" bad second backend validated before copying first context" CHECK
+ CRT /CRTC SAVED-FRONT /CRTC COMPARE 0 S" failed sync never partially copies CRTC" CHECK
+ BACKSTATE VBK>DMA + FIX-DMA ;
+: RESET-MACHINE ( -- )
+ CONTROL VCTL-STOP HARDWARE BACKSTATE VBK-RESET BACK-TEXT BACKSTATE VBK-CRTC@ SURFACE VCLOCK VC-INIT ;
+: TEST-RESET ( -- )
+ SYNC-FRESH $81 $51 RUN-OUT RAW-ID @ OLD-GEN !
+ ['] RESET-MACHINE SCHED-RESET
+ E-COUNT @ 0 S" reset removes all old video callbacks" CHECK
+ VCLOCK CONTROL VCTL-INIT TIMING VCLOCK VC-START BACKSTATE CONTROL VCTL-FRONT!
+ ATTACH-FRONT-IO CONTROL VCTL-MAIN-ATTACH
+ CONTROL VCTL-DIVERGED? FALSE S" machine reset and rebind restore clean epoch" CHECK
+ $81 $51 RUN-OUT 3000 REACH BC CRTC>CURSOR-ON + @ TRUE S" real access works after reset" CHECK
+ CONTROL VCTL>BACKEND-GEN + @ BACKSTATE VBK>GENERATION + @ S" reset backend bind generation current" CHECK
+ CONTROL VCTL>BIND-CLOCK-GEN + @ VCLOCK VC>GENERATION + @ S" reset clock bind generation current" CHECK ;
+TEST-AHEAD-READ TEST-DMA-READ-SYNC TEST-TC-READ TEST-OTHER-QUEUE TEST-CANCELED-GAP
+TEST-POSTFAIL TEST-PREGUARD TEST-RESET TEST-END BYE

@@ -109,7 +109,29 @@ rawとtimingを別eventへ分けないため、登録が片方だけ成功する
 
 取消し/CLEARは登録を除くだけで、frontの確定済み操作を取り消さない。rawを取消してもFRONT-LAST-ATを巻き戻したりREPLAY-LAST-ATを偽って進めたりしないため、pendingが0という理由だけでfront/backendが同期済みだとは扱えない。途中のraw取消し後に通常実行へ戻る場合は、明示reset/rebind等で両面を整える必要がある。frontへの同期は次2618の範囲であり、この段階で自動修復を保証しない。
 
-VCTL-MAIN-ATTACHは分離binding時にはVIDEO I/Oのfront CRTC/DMAとの一致を検査する。既存write observerは、bindingがあれば全対象OUTをVCTL-PORTへ送り、なければ従来のtiming通知動作を維持する。この段階ではpre-access/read observerを追加しておらず、CPU INやbackend→front同期を含む完成したfront/back I/O接続は2618で行う。描画frame sinkは2619で接続する。
+VCTL-MAIN-ATTACHは分離binding時にはVIDEO I/Oのfront CRTC/DMAとの一致を検査する。write observerは、bindingがあれば全対象OUTをVCTL-PORTへ送り、なければ従来のtiming通知動作を維持する。2618で下記のpre-access/read observerとfront同期を接続した。描画frame sinkは2619で接続する。
+
+## アクセス前同期と読出し通知（2618）
+
+VIDEO I/Oは両機器contextとMAIN出所を検査し、I/O markerを取得してから、実機器アクセスの前に`MAIN-VIDEO-ACCESS-HOOK ( port direction now -- )`を呼ぶ。directionはIN=0/OUT=1。実readの後には`MAIN-VIDEO-READ-HOOK ( value port now -- )`を呼び、元byteをCPUへ返す。両方とも初期値はno-opで、従来のWRITE-HOOKの署名・順序は維持する。
+
+VCTL-MAIN-ATTACHは3つのhookを接続し、DETACH/VIDEO ports resetは全て解除する。通常の非分離controlではpre/read hookは通知・同期を追加せず、旧APIの動作を保持する。分離bindingではIN51/60..68をraw通知する。IN50は副作用がないため、pre-syncはするがslotを使わない。CRTC status clear、DMA TC clear、DMA共有read byte phaseは他のraw操作と同じclass1順でbackendへ適用する。
+
+`VCTL-SYNC? ( at control -- flag )`は現在のbindingを検査し、以下を全て満たす場合だけbackend CRTC/DMAとOUT30ラッチをfrontへコピーしてTRUEを返す。
+
+- clockとVBKの両世代が明示bindに一致し、clockはactive、schedulerは準備済み、control callback外。
+- atは非負でglobal SCHED-NOWおよびFRONT-LAST-AT以上。逆行は機器アクセス前にエラー。
+- 同世代のVIDEO raw pendingが0。
+- FRONT-LAST-AT <= SCHED-NOW、REPLAY-LAST-AT >= FRONT-LAST-AT。
+- DIVERGEDがFALSE。
+
+同期時はfront/backendの両contextを全て検査してからコピーし、二番目context不正でCRTCだけが変わる経路を作らない。成功markerはSYNC-ATに保存する。条件未成立ならFALSEを返し、frontを保持する。queue全体のE-COUNTは使わないため、別機器eventや将来の非raw rate通知が残っているだけで同期不能にはならない。世代不一致・未準備・停止・不正contextはFALSEで隠さず元エラーを伝える。
+
+CPU先行中はfrontに後続の書込や共有F-Lが既にあるため、backendの古い状態を上書きしない。queueが追い付くと、次の実IN前にDMA転送後のaddress/count/TCやVblankのstatus Eを読み取れるようになる。コピーは配送済みbackendの現在状態を使い、CPU markerまで未配送frameを先行実行することはない。したがって既に実行したINの返却値、または1命令内で跨ぐ未配送eventを遡及修正する保証は加えない。readclear自体は記録したmarker順にbackendへ届く。
+
+`VCTL-DIVERGED? ( control -- flag )`はfrontの操作欠落を診断する。raw取消/CLEAR、raw適用失敗、実postwrite/read hookでの通知登録失敗でTRUEとなり、INITまたは明示FRONT!の再bindだけで解除する。raw100を取消してraw200が成功した場合も、marker比較だけで欠落を隠して同期しない。DIVERGED中のprehookはfrontを保ち、後続操作成功だけでは自動修復しない。callerがSTOP/reset等で両面を整えてから再bindする。
+
+prehook失敗は実deviceアクセス前なのでfrontのwrite/readclearは起こらない。posthook失敗では既に完了したfrontの操作を保持し、DIVERGEDを立てて元エラーを伝える。VCTL-PORT単体の登録失敗原子性は維持し、この追加診断は実posthook側で行う。一般CPU exception後の命令途中resumeを安全だと保証する機能ではない。
 
 ## 検証
 
@@ -120,6 +142,7 @@ VCTL-MAIN-ATTACHは分離binding時にはVIDEO I/Oのfront CRTC/DMAとの一致�
 .\.work\sigma-fixed\bin\sigma.exe tests/crtc/control-pool.fs
 .\.work\sigma-fixed\bin\sigma.exe tests/crtc/control-io.fs
 .\.work\sigma-fixed\bin\sigma.exe tests/crtc/control-raw.fs
+.\.work\sigma-fixed\bin\sigma.exe tests/crtc/control-sync.fs
 .\.work\sigma-fixed\bin\sigma.exe tests/crtc/clock.fs
 ```
 
@@ -130,3 +153,5 @@ pool 118 checks成功。snapshotコピーと入力VT変更、旧geometryのmarke
 control-io 6065 checks成功。実OUTのRESET/P1/P3と実IN40を接続し、旧geometryではlow・pending geometryではhighとなるmarkerで、IRQ未配送のまま正しいbit5を読む。旧edgeの維持、START/MASKの周期保持、partial RESET中のmonitor rate、同時刻serial選択、取消/世代除外、6000時刻の期待geometry選択とquery完全非破壊、再attach/DETACH/別clock fallback、MAIN/SUB guard、pool満杯時のpostwrite失敗を検査する。実ROM・実機波形・pixel描画・DMA転送はこの試験に含めない。
 
 control-raw 77 checks成功。同slot raw+P3 geometry、clock/TEXT/row-DMA link検査、front先行cursor/mask不混入、backend DMAの途中STEPと後続raw byte書込、IN共有F-L、2世代のstale計数/query除外、REBASE失敗時のVBK/clock復元とfront保持、壊れたbackend検査時のslot/guard解放、取消/満杯時のmarker診断、分離bindingの既存write observerを人工列で確認した。実CPU pre/read hook、front sync、frame描画はこの追加試験に含めない。
+
+control-sync 65 checks成功。実CPU OUT/INでfront先行保持、status返値の遡及不可とcatch-up後のstatus E、DMA進行後count/address・共有F-L・TC clear、別機器/非raw timing queue共存、取消100→成功200の欠落保持、postwrite/postread満杯とCPU guard復旧、逆行/SUB/世代/二番目context不正のpre拒否、machine reset後の世代再bindを検証する。frame転送は人工DMA-STEPで、周期描画の実装完了を意味しない。

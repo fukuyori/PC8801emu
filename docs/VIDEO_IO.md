@@ -50,6 +50,12 @@ MAIN-VIDEO-RESETは借用CRTC/DMAのsoftware resetだけで、後続timingイベ
 
 ## 検証
 
+### アクセス前・読出しobserver
+
+`MAIN-VIDEO-ACCESS-HOOK ( port direction now-ns -- )`は、機器context検査とmarker取得後、実read/writeの直前に呼ぶ。direction=0はIN、1はOUT。`MAIN-VIDEO-READ-HOOK ( value port now-ns -- )`はread完了後に呼び、CPUへ返すbyteは保持する。両hookは初期値no-opで、PORTS-RESETで解除する。既存WRITE-HOOKのpostwrite契約は維持する。
+
+[VIDEO control](VIDEO_CONTROL.md)の分離bindingではprehookが配送済みbackendからfrontへの安全な同期を検査し、readhookがIN51/60..68のclear/F-L副作用を通知する。prehookの例外は機器アクセス前、readhookの例外はreadの副作用後であり、その状態を巻き戻さない。MAIN出所・低8bit port・CYCLES markerの扱いは既存handlerと共通。別のMAIN-PORT40-HOOKには触れない。
+
 ```powershell
 .\.work\sigma-fixed\bin\sigma.exe --version
 .\.work\sigma-fixed\bin\sigma.exe tests/crtc/io.fs
