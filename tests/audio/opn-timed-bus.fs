@@ -31,7 +31,7 @@ VARIABLE TB-CALLS VARIABLE TB-SEEN-TIME VARIABLE TB-SEEN-VALUE
 : TB-THROW-OUTPUT ( value now opn -- ) TB-OUTPUT -9195 THROW ;
 : TEST-TB-COLD ( -- )
  TB-B /OTB ERASE TB-B2 /OTB ERASE TB-FRESH
- /OTB 96 S" binding plus private phase work" CHECK TB-B OTB-GENERATION@ 0 S" initial generation" CHECK
+ /OTB 192 S" binding plus journal metadata and phase work" CHECK TB-B OTB-GENERATION@ 0 S" initial generation" CHECK
  TB-B OTB-OPN@ TB-O S" bound bus" CHECK TB-B OTB-TIMER@ TB-T S" bound timer" CHECK TB-B OTB-PHASE@ TB-P S" real provider bound" CHECK
  TB-O TB-T TB-P TB-B OTB-INIT TB-B OTB-GENERATION@ 1 S" rebind increments generation" CHECK TB-CLEAN ;
 : TEST-TB-STATUS ( -- )
@@ -147,5 +147,151 @@ VARIABLE TB-CALLS VARIABLE TB-SEEN-TIME VARIABLE TB-SEEN-VALUE
  ['] TB-BAD-INIT CATCH -8840 S" generation does not wrap" CHECK TB-SAME
  0 TB-B OTB>GENERATION + ! ;
 
+CREATE TJ-RECORDS 64 CELLS ALLOT
+VARIABLE TJ-RESERVES VARIABLE TJ-PUBLISHES VARIABLE TJ-ABORTS
+VARIABLE TJ-RESERVE-MODE VARIABLE TJ-PUBLISH-MODE VARIABLE TJ-ABORT-MODE VARIABLE TJ-COMMITTED
+: TJ-RESERVE { bus -- token error }
+ bus OTB-JOURNAL-OPERATION@ TJ-RECORDS TJ-RESERVES @ 4 * CELLS + !
+ bus OTB-JOURNAL-VALUE@ TJ-RECORDS TJ-RESERVES @ 4 * 1+ CELLS + !
+ bus OTB-JOURNAL-ADDRESS@ TJ-RECORDS TJ-RESERVES @ 4 * 2 + CELLS + !
+ bus OTB-JOURNAL-CLOCK@ TJ-RECORDS TJ-RESERVES @ 4 * 3 + CELLS + !
+ 1 TJ-RESERVES +!
+ bus OTB-JOURNAL-PHASE@ OTB-J-RESERVING S" reserve phase visible" CHECK
+ bus OTB-JOURNAL-OWNER@ 111 S" fixed journal owner visible" CHECK
+ bus OTB>GUARD + @ 1 S" reserve under bus guard" CHECK
+ TJ-RESERVE-MODE @ CASE
+  1 OF 0 -7774 ENDOF
+  2 OF -7775 THROW ENDOF
+  3 OF 0 0 ENDOF
+  4 OF 17 -7776 ENDOF
+  5 OF 0 0 0 0 bus OTB-JOURNAL! 0 0 ENDOF
+  17 0 ROT
+ ENDCASE ;
+: TJ-PUBLISH { bus -- }
+ 1 TJ-PUBLISHES +!
+ bus OTB-JOURNAL-PHASE@ OTB-J-RAW-STARTED S" publish after raw started" CHECK
+ bus OTB-JOURNAL-TOKEN@ 17 S" publish gets reserved token" CHECK
+ bus OTB-JOURNAL-CLOCK@ bus OTB-OPN@ OPN>NOW + @ S" raw NOW committed before publish" CHECK
+ TJ-PUBLISH-MODE @ 1 = IF -7777 THROW THEN
+ TRUE TJ-COMMITTED !
+ TJ-PUBLISH-MODE @ 2 = IF -7778 THROW THEN ;
+: TJ-ABORT { bus -- }
+ 1 TJ-ABORTS +!
+ bus OTB-JOURNAL-PHASE@ OTB-J-RESERVED S" abort only before raw started" CHECK
+ bus OTB-JOURNAL-TOKEN@ 17 S" abort gets reservation token" CHECK
+ TJ-ABORT-MODE @ IF -7779 THROW THEN ;
+: TJ-BIND ( -- ) 111 ['] TJ-RESERVE ['] TJ-PUBLISH ['] TJ-ABORT TB-B OTB-JOURNAL! ;
+: TJ-RESET ( -- )
+ TB-FRESH 0 TJ-RESERVES ! 0 TJ-PUBLISHES ! 0 TJ-ABORTS !
+ 0 TJ-RESERVE-MODE ! 0 TJ-PUBLISH-MODE ! 0 TJ-ABORT-MODE ! 0 TJ-COMMITTED ! TJ-BIND ;
+: TJ-IDLE ( -- )
+ TB-B OTB-JOURNAL-PHASE@ OTB-J-IDLE S" successful envelope cleared" CHECK
+ TB-B OTB-JOURNAL-TOKEN@ 0 S" successful token cleared" CHECK
+ TB-B OTB-POISONED? FALSE S" no journal poison" CHECK TB-CLEAN ;
+: TJ-DATA ( -- ) 165 5 TB-B OTB-DATA! ;
+: TJ-ADDRESS ( -- ) 47 5 TB-B OTB-ADDRESS! ;
+: TJ-DISABLE ( -- ) 0 0 0 0 TB-B OTB-JOURNAL! ;
+: TJ-OTHER-OWNER ( -- ) 112 ['] TJ-RESERVE ['] TJ-PUBLISH ['] TJ-ABORT TB-B OTB-JOURNAL! ;
+: TJ-BAD-BIND ( -- ) 111 0 ['] TJ-PUBLISH ['] TJ-ABORT TB-B OTB-JOURNAL! ;
+: TJ-FAILED-MUTATE ( -- ) 6 TB-B OTB-STATUS@ DROP ;
+: TEST-TJ-SUCCESS ( -- )
+ TJ-RESET TJ-BIND
+ 47 5 TB-B OTB-ADDRESS! TJ-IDLE TJ-RESERVES @ 1 S" address reserves once" CHECK
+ TJ-PUBLISHES @ 1 S" address publishes once" CHECK TB-O OPN-PRESCALE@ 2 S" address scale committed" CHECK
+ TJ-DATA TJ-IDLE TJ-PUBLISHES @ 2 S" data publishes once" CHECK
+ 6 TB-B OTB-WARM-RESET TJ-IDLE TJ-PUBLISHES @ 3 S" warm publishes once" CHECK
+ 7 TB-B OTB-STATUS@ DROP 8 TB-B OTB-DATA@ DROP 9 TB-B OTB-ADVANCE
+ TJ-RESERVES @ 3 S" reads and advance create no raw journal" CHECK
+ TJ-ABORTS @ 0 S" success never aborts" CHECK
+ TJ-RECORDS @ OTB-J-ADDRESS S" address operation metadata" CHECK
+ TJ-RECORDS CELL+ @ 47 S" address value metadata" CHECK
+ TJ-RECORDS 2 CELLS + @ 0 S" address has no selected-address field" CHECK
+ TJ-RECORDS 3 CELLS + @ 5 S" original address clock metadata" CHECK
+ TJ-RECORDS 4 CELLS + @ OTB-J-DATA S" data operation metadata" CHECK
+ TJ-RECORDS 5 CELLS + @ 165 S" data value metadata" CHECK
+ TJ-RECORDS 6 CELLS + @ 47 S" data selected address metadata" CHECK
+ TJ-RECORDS 8 CELLS + @ OTB-J-WARM S" warm operation metadata" CHECK
+ TJ-RECORDS 9 CELLS + @ 0 S" warm zero value metadata" CHECK
+ TJ-RECORDS 10 CELLS + @ 0 S" warm zero address metadata" CHECK
+ TJ-RECORDS 11 CELLS + @ 6 S" original warm clock metadata" CHECK
+ 511 10 TB-B OTB-ADDRESS! TJ-RECORDS 13 CELLS + @ 255 S" address metadata normalized to byte" CHECK
+ -1 10 TB-B OTB-DATA! TJ-RECORDS 17 CELLS + @ 255 S" data metadata normalized to byte" CHECK ;
+: TEST-TJ-REJECT ( -- )
+ TJ-RESET 1 TJ-RESERVE-MODE ! TB-SAVE
+ ['] TJ-ADDRESS CATCH -7774 S" ordinary reservation rejection preserves error" CHECK TB-SAME TJ-IDLE
+ TJ-PUBLISHES @ 0 S" rejected reservation never publishes" CHECK TJ-ABORTS @ 0 S" rejected reservation owns no token" CHECK
+ TJ-RESET TB-SAVE ['] TJ-OTHER-OWNER CATCH -9153 S" another source owner rejected" CHECK TB-SAME
+ ['] TJ-DISABLE CATCH -9153 S" live owner cannot detach without controller queue reset" CHECK TB-SAME
+ ['] TJ-BAD-BIND CATCH -9153 S" partial hook set rejected" CHECK TB-SAME ;
+: TJ-POISON-CHECK { expected -- }
+ TB-SAVE
+ TB-B OTB-POISONED? TRUE S" unexpected callback error poisons chain" CHECK
+ TB-B OTB-ERROR@ expected S" original error diagnostic retained" CHECK
+ ['] TJ-FAILED-MUTATE CATCH -9152 S" poisoned bus rejects reads/mutation" CHECK
+ ['] TJ-DISABLE CATCH -9152 S" poisoned bus cannot detach observer" CHECK
+ TB-SAME TB-CLEAN ;
+: TEST-TJ-RESERVE-FAULTS ( -- )
+ TJ-RESET 2 TJ-RESERVE-MODE ! ['] TJ-ADDRESS CATCH -7775 S" reserve throw preserved" CHECK
+ -7775 TJ-POISON-CHECK TB-B OTB-JOURNAL-PHASE@ OTB-J-RESERVING S" uncertain reservation phase retained" CHECK
+ TB-B OTB-JOURNAL-CLOCK@ 5 S" failed reserve original CLK retained" CHECK TB-O OPN-ADDRESS@ 0 S" reserve throw before raw" CHECK
+ TJ-RESET 3 TJ-RESERVE-MODE ! ['] TJ-ADDRESS CATCH -9154 S" zero success token contract rejected" CHECK -9154 TJ-POISON-CHECK
+ TJ-RESET 4 TJ-RESERVE-MODE ! ['] TJ-ADDRESS CATCH -9154 S" both token and error contract rejected" CHECK -9154 TJ-POISON-CHECK
+ TB-B OTB-JOURNAL-TOKEN@ 17 S" malformed return token retained for diagnosis" CHECK
+ TJ-RESET 5 TJ-RESERVE-MODE ! ['] TJ-ADDRESS CATCH -9151 S" hook cannot reenter journal setter" CHECK -9151 TJ-POISON-CHECK ;
+: TEST-TJ-PUBLISH-FAULTS ( -- )
+ TJ-RESET 1 TJ-PUBLISH-MODE ! ['] TJ-ADDRESS CATCH -7777 S" publish throw before its external commit preserved" CHECK
+ -7777 TJ-POISON-CHECK TB-O OPN-ADDRESS@ 47 S" front raw address already committed" CHECK
+ TB-B OTB-JOURNAL-PHASE@ OTB-J-RAW-STARTED S" failed publish not falsely marked returned" CHECK
+ TJ-ABORTS @ 0 S" raw-started reservation must not abort" CHECK
+ TJ-RESET 2 TJ-PUBLISH-MODE ! ['] TJ-ADDRESS CATCH -7778 S" publish throw after external commit preserved" CHECK
+ -7778 TJ-POISON-CHECK TJ-COMMITTED @ TRUE S" external publish side effect retained" CHECK
+ TB-B OTB-JOURNAL-TOKEN@ 17 S" uncertain published token retained" CHECK ;
+: TJ-TIMER-OVER ( -- ) 0 TIME-MAX 10 - TB-B OTB-ADDRESS! ;
+: TJ-SETUP-OVER ( -- )
+ TB-FRESH 255 36 TIME-MAX 300 - TB-W 3 37 TIME-MAX 300 - TB-W 133 39 TIME-MAX 300 - TB-W
+ 0 TJ-RESERVES ! 0 TJ-PUBLISHES ! 0 TJ-ABORTS ! 0 TJ-RESERVE-MODE ! 0 TJ-PUBLISH-MODE ! 0 TJ-ABORT-MODE ! TJ-BIND ;
+: TEST-TJ-ABORT ( -- )
+ TJ-SETUP-OVER ['] TJ-TIMER-OVER CATCH -8840 S" preRAW timer partial failure preserves cause" CHECK
+ TJ-ABORTS @ 1 S" preRAW failure cancels reserved slot" CHECK TJ-PUBLISHES @ 0 S" no raw publish on timer failure" CHECK TJ-IDLE
+ TB-O OPN>STATUS + @ 1 S" completed expiry kept after abort" CHECK
+ TJ-SETUP-OVER 1 TJ-ABORT-MODE ! ['] TJ-TIMER-OVER CATCH -8840 S" abort error does not replace original timer cause" CHECK
+ -8840 TJ-POISON-CHECK TB-B OTB-JOURNAL-PHASE@ OTB-J-RESERVED S" failed abort retains pending phase" CHECK
+ TB-B OTB-JOURNAL-TOKEN@ 17 S" failed abort retains token" CHECK ;
+: TJ-RAW-OVER ( -- ) 1 TIME-MAX 300 - TB-B OTB-DATA! ;
+: TEST-TJ-RAW-FAULT ( -- )
+ TJ-RESET 39 0 TB-B OTB-ADDRESS! 0 TJ-RESERVES ! 0 TJ-PUBLISHES !
+ ['] TJ-RAW-OVER CATCH -8840 S" mode start overflow after RAW_STARTED preserved" CHECK
+ -8840 TJ-POISON-CHECK TB-B OTB-JOURNAL-PHASE@ OTB-J-RAW-STARTED S" partial raw phase retained" CHECK
+ TJ-ABORTS @ 0 S" started raw cannot cancel reservation" CHECK ;
+: TJ-GPIO { value now opn -- }
+ value now opn TB-OUTPUT
+ TB-B OTB-JOURNAL-PHASE@ OTB-J-PUBLISHED S" GPIO only after successful publish" CHECK
+ TJ-COMMITTED @ TRUE S" GPIO sees committed journal" CHECK
+ TB-B OTB-JOURNAL-VALUE@ value S" original value retained during GPIO" CHECK
+ TB-B OTB-JOURNAL-ADDRESS@ 14 S" selected address retained during GPIO" CHECK -7780 THROW ;
+: TEST-TJ-GPIO-FAULT ( -- )
+ TB-FRESH 64 7 0 TB-W 14 0 TB-B OTB-ADDRESS!
+ ['] TJ-GPIO 0 TB-B OTB-OUTPUTS!
+ 0 TJ-RESERVES ! 0 TJ-PUBLISHES ! 0 TJ-ABORTS ! 0 TJ-RESERVE-MODE ! 0 TJ-PUBLISH-MODE ! 0 TJ-ABORT-MODE ! 0 TJ-COMMITTED ! TJ-BIND
+ ['] TJ-DATA CATCH -7780 S" afterpublish GPIO exception preserved" CHECK -7780 TJ-POISON-CHECK
+ TB-B OTB-JOURNAL-PHASE@ OTB-J-PUBLISHED S" successful publish phase retained after GPIO failure" CHECK
+ TB-B OTB-JOURNAL-TOKEN@ 17 S" committed record not discarded on GPIO throw" CHECK
+ 14 TB-O OPN-SSG-REG@ 165 S" raw data committed" CHECK TJ-ABORTS @ 0 S" no published-record abort" CHECK ;
+CREATE TJ-ALIAS /OTB /OPN + ALLOT
+CREATE TJ-ALIAS-SAVE /OTB /OPN + ALLOT
+: TJ-EXTENDED-ALIAS ( -- ) TJ-ALIAS 96 + TB-T TB-P TJ-ALIAS OTB-INIT ;
+: TEST-TJ-EXTENDED-LAYOUT ( -- )
+ TB-FRESH TJ-ALIAS /OTB /OPN + ERASE
+ TB-FM TJ-ALIAS 96 + OPN-INIT
+ TJ-ALIAS TJ-ALIAS-SAVE /OTB /OPN + MOVE
+ ['] TJ-EXTENDED-ALIAS CATCH -9150 S" new OTB tail overlap rejects old96 assumption" CHECK
+ TJ-ALIAS /OTB /OPN + TJ-ALIAS-SAVE /OTB /OPN + COMPARE 0 S" extended alias rejected before erase" CHECK ;
+: TJ-READ-THROW ( -- ) 5 TB-B OTB-DATA@ DROP ;
+: TEST-TJ-NONRAW-ERROR ( -- )
+ TJ-RESET ['] TB-THROW-INPUT 0 TB-B OTB-INPUTS! 14 0 TB-B OTB-ADDRESS!
+ ['] TJ-READ-THROW CATCH -9195 S" input GPIO error keeps original code" CHECK
+ TJ-RESERVES @ 1 S" read failure did not reserve another raw record" CHECK
+ TB-B OTB-POISONED? FALSE S" nonraw input error is not publication poison" CHECK TJ-IDLE ;
 TEST-TB-COLD TEST-TB-BIND-ORDER TEST-TB-STATUS TEST-TB-PRESCALE TEST-TB-GPIO-THROW TEST-TB-WARM TEST-TB-REENTRY TEST-TB-RANGE TEST-TB-TIME-UNITS
+TEST-TJ-SUCCESS TEST-TJ-REJECT TEST-TJ-RESERVE-FAULTS TEST-TJ-PUBLISH-FAULTS TEST-TJ-ABORT TEST-TJ-RAW-FAULT TEST-TJ-GPIO-FAULT TEST-TJ-EXTENDED-LAYOUT TEST-TJ-NONRAW-ERROR
 TEST-END BYE

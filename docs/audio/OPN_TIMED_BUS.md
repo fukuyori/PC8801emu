@@ -8,7 +8,7 @@ front FM contextはraw register・共有latch・通常KEY/CSM shadowの保持用
 
 `PC88-OPN-TIMED-BUS` vocabulary。callerは別領域のFM、OPN、OPT、OPHを用意する。coldの順は `fm timer OPT-INIT` → `fm opn OPN-INIT` → `phase OPH-INIT` → `opn timer phase bus OTB-INIT`。GPIOはbind前の原OPN setter、またはbind後のOTB setterで設定できる。
 
-`/OTB`=96byte（固定Sigmaの8byte CELL）。6CELLのself mark/OPN pointer/timer pointer/phase pointer/guard/generationに、非公開WORK phase48byteを続ける。WORKはpublic呼出終了時に常に0へ清掃する。
+`/OTB`=192byte（固定Sigmaの8byte CELL、2674で拡張）。先頭6CELLのself mark/OPN pointer/timer pointer/phase pointer/guard/generation、journal hook/metadata12CELL、非公開WORK phase48byteを持つ。WORKはpublic呼出終了時に常に0へ清掃する。2630の旧96byte領域は使用せず、新しい/OTBでcallerが再確保する。raw保存状態の旧配置との互換は対象外。/OPN=104byteは変更しない。
 
 | API | 意味 |
 | --- | --- |
@@ -20,6 +20,7 @@ front FM contextはraw register・共有latch・通常KEY/CSM shadowの保持用
 | `OTB-WARM-RESET ( now bus -- )` | 先行期限を処理し、timer/FM warm resetとbus-only SSG/status clear。address/prescale/BUSY/callback/phaseを保持 |
 | `OTB-ADVANCE ( now bus -- )` | sourceを進めOPN NOWもnowへcommit。GPIO callbackは呼ばない |
 | `OTB-INPUTS! / OTB-OUTPUTS! ( port-a-xt port-b-xt bus -- )` | component整合と再入guardを検査し、既存callback setterへ委譲。時計・registerを進めずcallbackも実行しない |
+| `OTB-JOURNAL! ( owner reserve-xt publish-xt abort-xt bus -- )` | journal内部接点を登録。[予約/公開/取消契約](OPN_JOURNAL_HOOKS.md)。初期状態は未設定 |
 | `OTB-OPN@ / OTB-TIMER@ / OTB-PHASE@ / OTB-GENERATION@` | `( bus -- value )`、pure診断getter |
 
 実OPH contextは必須で、elapsed/dividerや無操作providerへのfallbackはない。OPNとOPTは同じFMを借用し、各context/bus/FM領域は非重複。全3scaleが一致し、bind時NOWが一致し、provider ticks>=timerのlast ticksを要求する。sample処理済みの同時刻はbindしない。front timer observerが非0、timer guard active等の不整合も拒否する。
@@ -54,7 +55,7 @@ DATA0x24..27はOPT-WRITEがadvance→FM-WRITE→timer-modeを所有する。先�
 
 全I/O/WARM/ADVANCEをbus guard下でCATCHし、元errorを保ってguardとWORKを清掃する。GPIO callbackから同じbusの変更/I/O/再bind/再設定は-9151で変更前拒否、pure getterは可。callback stackは原busと同じくinput `( now opn -- byte )`、output `( value now opn -- )`。外部作用はrollbackできない。自動retry/resetはせず、callerが状態を調べ、callback修復やsource再初期化・再bindを明示的に行う。命令途中resumeの安全性をこのmoduleから保証しない。
 
-新errorは-9150（bus/binding不整合）、-9151（再入）。componentの-9011、-9103、-9141/-9142、-8840等は由来を保って伝播する。ポインタが有効な割当領域であることはcallerの責任。
+新errorは-9150（bus/binding不整合）、-9151（再入）。2674で-9152（journal poison）、-9153（hook登録不正/owner排他）、-9154（reserve返値契約違反）を追加した。componentの-9011、-9103、-9141/-9142、-8840等は由来を保って伝播する。ポインタが有効な割当領域であることはcallerの責任。
 
 ## 原OPN APIの保全
 
@@ -78,3 +79,11 @@ python scripts/check-opn-timed-bus.py --sigma ./.work/sigma-fixed/bin/sigma.exe
 canonical SHA256は `3f2b43cc39437c6b288db3891285cae2e600b29cb04cd8d09cd8bbbae966f7bb`。`.work/opn-timed-bus/result.json` に固定ymfm SHA、実compiler/command、Sigma版/hash、全入力source/生成物hashと未実施範囲を記録する。Zig0.17.1/C++14 O2、標準Pythonのみ。原本10fileはsnapshot verifyし、変更しない。生成物は同じ.work配下だけに置く。
 
 backend journal/PIC、MAIN実接続、PCM/実機/Linux/macOSは未検証で、今回のfront単独の成功として記録する。
+
+## 2674：journal hook追加
+
+ADDRESS/DATA/WARMだけに、phase予測→reserve→先行timer→RAW_STARTED→raw commit→publish→PUBLISHED→GPIOの内部接点を追加した。STATUS/DATA read/ADVANCEにraw journalを作らない。予約の通常拒否では実componentを進めず、hookの予期しないthrowや公開後のGPIOthrowは元errorと予約metadataを保持してpoisonにする。hook未設定時のGPIOthrowは従来契約を維持する。詳細とcallback stackは [OPN_JOURNAL_HOOKS.md](OPN_JOURNAL_HOOKS.md)。
+
+固定Sigma0.15.3の単体は、2630由来685項目を保持した上で **1701 checks, 0 failures**。hook未設定の原本比較は再実行し、上記 **26881行/860192整数exact、2回再現、11負例** とcanonical hashが同一だった。比較器の/OTB確保はsymbolicなので変更不要。これはhook接続そのものをnative ymfmと比較した結果ではなく、旧bus意味論の回帰である。
+
+/OTBを使う既存source/test/scriptを検索し、呼出側は全てsymbolic確保であることを確認した。固定値96の単体期待と本書の現行sizeを更新した。controllerのslot予約/E配送は2675/2676、backend driverは2664、PICは2632であり、このhookだけでは予約イベントは生成しない。
