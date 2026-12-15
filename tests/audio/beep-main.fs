@@ -1,0 +1,98 @@
+INCLUDE ./../../src/audio/beep-main.fs
+INCLUDE ./../support/assert.fs
+ONLY FORTH ALSO Z80 ALSO PC88-CPU ALSO PC88-IO ALSO PC88-TIME ALSO PC88-EVENTS ALSO PC88-SCHED
+ALSO PC88-RTC ALSO PC88-RTC-CALENDAR ALSO PC88-RTC-CLOCK ALSO PC88-RTC-IO
+ALSO PC88-BEEP ALSO PC88-BEEP-MAIN ALSO PC88-TEST DEFINITIONS DECIMAL
+CREATE BB /BEEP ALLOT CREATE BB2 /BEEP ALLOT CREATE BB-SAVED /BEEP ALLOT
+CREATE RR /RTC ALLOT CREATE CC /RTC-CLOCK ALLOT
+VARIABLE PRIOR-COUNT VARIABLE PRIOR-OLD VARIABLE PRIOR-NEW VARIABLE PRIOR-AT
+: PRIOR { old new at -- } 1 PRIOR-COUNT +! old PRIOR-OLD ! new PRIOR-NEW ! at PRIOR-AT ! ;
+: PRIOR-FAIL ( old new at -- ) 2DROP DROP -999 THROW ;
+: HARDWARE ( -- )
+ MAIN-RAM 65536 ERASE SUB-RAM 65536 ERASE
+ MAIN-RAM MAIN-CPU CPU-INIT SUB-RAM SUB-CPU CPU-INIT
+ IO-RESET MAIN-IO-ATTACH SUB-IO-ATTACH
+ RR RTC-INIT 0 0 RR RTC-UNIX-SEED 0 RR CC RTC-CLOCK-INIT
+ MAIN-RTC-PORTS-RESET CC MAIN-RTC-ATTACH
+ 0 PRIOR-COUNT ! ['] PRIOR IS MAIN-PORT40-HOOK BB BEEP-INIT BB2 BEEP-INIT ;
+: FRESH ( -- ) E-RESET MAIN-BEEP-PORTS-RESET HARDWARE SCHED-INIT BB MAIN-BEEP-ATTACH ;
+: WRITE40 { value ticks -- }
+ MAIN-CPU CPU-SELECT ticks CYCLES ! value $AB40 PORT-OUT CPU-FLUSH ;
+: REACH { ns -- }
+ MAIN-CPU CPU-SELECT ns MAIN-HZ NS>T-CEIL CYCLES ! CPU-FLUSH
+ SUB-CPU CPU-SELECT ns SUB-HZ NS>T-CEIL CYCLES ! CPU-FLUSH ns SCHED-RUN ;
+: TEST-QUEUE ( -- )
+ FRESH BB BB-SAVED /BEEP MOVE
+ $20 7 WRITE40 $00 20 WRITE40 $20 30 WRITE40
+ E-COUNT @ 3 S" three immutable gate notifications" CHECK
+ BB /BEEP BB-SAVED /BEEP COMPARE 0 S" CPU side does not apply future gate" CHECK
+ 7 MAIN-HZ T>NS MAIN-BEEP-SAMPLE -1 S" query uses first pending gate" CHECK
+ 20 MAIN-HZ T>NS MAIN-BEEP-SAMPLE 0 S" query uses pending OFF" CHECK
+ 30 MAIN-HZ T>NS MAIN-BEEP-SAMPLE -1 S" query restarts at latest ON" CHECK
+ BB /BEEP BB-SAVED /BEEP COMPARE 0 S" preview does not commit backend" CHECK
+ PRIOR-COUNT @ 3 S" chained observer sees all writes" CHECK
+ PRIOR-NEW @ 32 S" observer new byte" CHECK
+ PRIOR-AT @ 30 MAIN-HZ T>NS S" observer original marker" CHECK
+ 10000 REACH E-COUNT @ 0 S" scheduler drains all gates" CHECK
+ BB BEEP-GATE@ TRUE S" backend latest gate" CHECK
+ BB BEEP>ORIGIN + @ 30 MAIN-HZ T>NS S" immutable ON origin" CHECK
+ MAIN-BEEP-LAST-AT @ 30 MAIN-HZ T>NS S" occurrence diagnosis" CHECK
+ MAIN-BEEP-LAST-APPLIED @ SCHED-NOW @ S" delivery diagnosis" CHECK ;
+: TEST-REAL-CPU ( -- )
+ FRESH $3E MAIN-RAM C! $20 MAIN-RAM 1+ C! $D3 MAIN-RAM 2 + C! $40 MAIN-RAM 3 + C!
+ 18 MAIN-CPU CPU-RUN
+ E-COUNT @ 1 S" real OUT queues exactly once" CHECK
+ 0 E-ENTRY E-TIME + @ 14 MAIN-HZ T>NS S" OUT marker is instruction start plus seven T" CHECK
+ BB BEEP-GATE@ FALSE S" real OUT does not apply before shared now" CHECK
+ 10000 REACH BB BEEP-GATE@ TRUE S" real OUT delivery" CHECK ;
+: BAD-REBIND ( -- ) BB2 MAIN-BEEP-ATTACH ;
+: BAD-RESET ( -- ) MAIN-BEEP-PORTS-RESET ;
+: BAD-SUB ( -- )
+ SUB-CPU CPU-SELECT TRUE CPU-RUNNING ! 0 32 0 ['] MAIN-BEEP-HOOK CATCH
+ >R 2DROP DROP FALSE CPU-RUNNING ! R> THROW ;
+: FULL-WRITE ( -- ) $20 1000 WRITE40 ;
+: THROW-WRITE ( -- ) $20 7 WRITE40 ;
+: BB-NOOP ( at payload -- ) 2DROP ;
+: TEST-ERRORS ( -- )
+ FRESH $20 7 WRITE40
+ ['] BAD-REBIND CATCH BEEP-BINDING-ERROR S" rebind cannot steal pending target" CHECK
+ ['] BAD-RESET CATCH BEEP-BINDING-ERROR S" detach cannot invalidate pending target" CHECK
+ ['] BAD-SUB CATCH -8803 S" SUB cannot call MAIN hook" CHECK
+ E-COUNT @ 1 S" rejected calls do not add gates" CHECK
+ FRESH E-CAPACITY 0 DO 100000 E-DEVICE-DUE 9 ['] BB-NOOP 0 SCHED-EVENT DROP LOOP
+ ['] FULL-WRITE CATCH E-FULL-ERROR S" full queue propagates after port commit" CHECK
+ MAIN-PORT40-LATCH @ 32 S" RTC latch remains committed after notification failure" CHECK
+ BB BEEP-GATE@ FALSE S" backend unchanged by failed registration" CHECK
+ MAIN-BEEP-BUSY @ FALSE S" hook guard restored" CHECK
+ FRESH ['] PRIOR-FAIL IS MAIN-PORT40-HOOK BB MAIN-BEEP-ATTACH
+ ['] THROW-WRITE CATCH -999 S" chained callback exception propagated" CHECK
+ E-COUNT @ 1 S" queued gate survives downstream observer exception" CHECK
+ MAIN-BEEP-BUSY @ FALSE S" downstream exception clears hook guard" CHECK
+ 10000 REACH BB BEEP-GATE@ TRUE S" committed gate can be delivered after repairing caller" CHECK ;
+: TEST-ATTACH ( -- )
+ FRESH BB MAIN-BEEP-ATTACH
+ ['] MAIN-PORT40-HOOK DEFER@ ['] MAIN-BEEP-HOOK = TRUE S" same attach does not chain itself" CHECK
+ MAIN-RTC-PORTS-RESET CC MAIN-RTC-ATTACH BB MAIN-BEEP-ATTACH
+ $20 7 WRITE40 10000 REACH BB BEEP-GATE@ TRUE S" RTC IO reset can reattach observer" CHECK
+ E-RESET MAIN-BEEP-PORTS-RESET
+ MAIN-BEEP-BORROWED @ 0 S" reset unbinds target" CHECK
+ ['] MAIN-PORT40-HOOK DEFER@ ['] MAIN-BEEP-HOOK <> TRUE S" reset restores previous observer" CHECK ;
+: RESET-HARDWARE ( -- ) MAIN-BEEP-PORTS-RESET HARDWARE BB MAIN-BEEP-ATTACH ;
+: PRIOR-REENTER ( old new at -- ) 2DROP DROP BB MAIN-BEEP-ATTACH ;
+: TEST-LIFETIME ( -- )
+ FRESH $20 7 WRITE40 $00 7 WRITE40
+ 7 MAIN-HZ T>NS MAIN-BEEP-SAMPLE 0 S" equal-time serial order selects final OFF" CHECK
+ SCHED-STOP 10000 REACH
+ E-COUNT @ 2 S" stopped scheduler retains notifications" CHECK
+ SCHED-CONTINUE 10000 SCHED-RUN E-COUNT @ 0 S" continue delivers retained values" CHECK
+ BB BEEP-GATE@ FALSE S" equal-time gates delivered in serial order" CHECK
+ FRESH $20 7 WRITE40
+ ['] RESET-HARDWARE SCHED-RESET E-COUNT @ 0 S" machine reset clears old gate notifications" CHECK
+ BB BEEP-GATE@ FALSE S" reset rebuilds OFF baseline" CHECK
+ 10000 REACH BB BEEP-GATE@ FALSE S" discarded old ON cannot reach new machine" CHECK
+ FRESH ['] PRIOR-REENTER IS MAIN-PORT40-HOOK BB MAIN-BEEP-ATTACH
+ ['] THROW-WRITE CATCH BEEP-REENTRY-ERROR S" observer cannot rebind recursively" CHECK
+ MAIN-BEEP-BUSY @ FALSE S" reentry rejection restores hook guard" CHECK
+ E-COUNT @ 1 S" reentry failure keeps already queued gate" CHECK ;
+TEST-QUEUE TEST-REAL-CPU TEST-ERRORS TEST-ATTACH TEST-LIFETIME
+TEST-END BYE
