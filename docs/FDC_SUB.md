@@ -1,6 +1,6 @@
 # SUB FDC port・level IRQ接続
 
-2686の`src/fdc-sub.fs`は標準PC80S31のFA IN（MSR）、FB IN/OUT（FIFO）と、FDC level→SUB IRQを接続する。clock8MHz/SUB4MHz、固定ACK00の出典と所有API方針は[FDC_SUB_DESIGN](FDC_SUB_DESIGN.md)。新規Forth glueは独自MIT。F8 motorは2439、TCは2442、非同期READY pollは2687であり、この段階では実装していない。
+2686の`src/fdc-sub.fs`は標準PC80S31のFA IN（MSR）、FB IN/OUT（FIFO）と、FDC level→SUB IRQを接続する。2694で非同期READY pollの単体所有とHALT中IRQ配送を追加した。pollとport/coordinatorの同居は2695、統合例外境界は2696へ残す（親2687）。clock8MHz/SUB4MHz、固定ACK00の出典と所有API方針は[FDC_SUB_DESIGN](FDC_SUB_DESIGN.md)。新規Forth glueは独自MIT。F8 motorは2439、TCは2442であり、この段階では実装していない。
 
 `PC88-FDC-SUB` vocabularyを使用する。callerは有効なFDC/IRQ/Senseを構築・Sense BINDし、CPUとIOを初期化する。標準`SUB-MEMORY-MAP`が設定する`SUB-FIXED-ACK`が必要。人工CPU fixtureは同じxtを明示設定できる。POWER-ONだけのcallback0/BUS-BYTE FFやforeign ACKを00扱いして上書きしない。
 
@@ -42,7 +42,7 @@ IRQ INITはobserverも0に戻すので、同じmemory addressでも通常operati
 
 slotがまだ自xtのものだけ保存値（初版は0）へ戻す。既に0ならIO-RESET等で外れた状態として保持する。ACKがforeignならCPU lineも触らない。ACKが標準でもrangeが記録と違えばforeignとして保持する。DETACHはACKを一切変更せず、FDC内部service/理由/clockもresetしない。既存CPU INTにはowner registryがないため、他sourceが同じrangeを書いた事実までは検出できない。SUB INTを同時に他sourceが制御しないcaller契約を継続する。
 
-state −9220、引数 −9221、所有 −9222、adapter再入 −9223、CPUとの時刻不整合 −9224を予約する（元componentのエラーもそのまま返す）。port/coordinatorはCATCHでown guardを解除し、core/Sense/IRQの既commit状態をrollbackしない。例外後の命令自動retry/resumeは保証しない。明示SYNC/reset等の診断経路を用いる。
+state −9220、引数 −9221、所有 −9222、adapter再入 −9223、CPUとの時刻不整合 −9224、poll lifetime/identity −9225を予約する（元componentのエラーもそのまま返す）。port/coordinatorはCATCHでown guardを解除し、core/Sense/IRQの既commit状態をrollbackしない。例外後の命令自動retry/resumeは保証しない。明示SYNC/reset等の診断経路を用いる。
 
 ATTACH/DETACHは借用lifetime境界なので`SCHED-IDLE`も要求する。CPU実行中は従来どおり先に−8803で拒否し、scheduler callback中のbind/detachは`SCHED-STATE-ERROR`（−8841）で状態変更前に拒否する。IRQ observer/SYNCはscheduler callback中も合法で、RESET/READYのCPU-inline coordinatorにはこのlifetime用idle条件を追加しない。
 
@@ -58,4 +58,33 @@ ATTACH/DETACHは借用lifetime境界なので`SCHED-IDLE`も要求する。CPU�
 - IO-RESET再attach、IRQ INIT後staleとdetachによる整理、foreignに置換されたport/observer/ACK/rangeの保持、正常detachで自portのみ解除しPPI/F8を触らない。
 - 実SCHED-STEPが配送したcallbackからATTACH/DETACHの両方を拒否し、全CPU選択/context/RAM/table/core/Sense/IRQを保持。同じcallback内のservice raise→observer→SUB line同期は成功し、scheduler復帰後のidle DETACHは成功する。
 
-既存9本FDC 656204＋SUB 770＝656974 checks、repo rootと`tests/disk`両cwdで失敗0・再定義警告なし。runtimeとしての非同期poll eventはまだ登録しない。したがってport/coordinatorへ到達しないHALT中のREADY IRQ配送は未接続で、2687で別に検証する。F8、実seek/media、実SUB ROM boot IRQ受入が成功したという報告ではない。実ROM診断では未実装F8のtrap境界を維持し、一般IOの未登録OUT無視をmotor実装成功と扱わない。
+2686時点では既存9本FDC 656204＋SUB 770＝656974 checks、repo rootと`tests/disk`両cwdで失敗0・再定義警告なしを確認した。当時未接続だったHALT中の非同期READY IRQは、下記2694で単体検証した。F8、実seek/media、実SUB ROM boot IRQ受入が成功したという報告ではない。実ROM診断では未実装F8のtrap境界を維持し、一般IOの未登録OUT無視をmotor実装成功と扱わない。
+
+## 2694: 非同期pollの単体所有
+
+2694は2695の同居処理より先に実装した段階であり、**poll active中はport/coordinator/再ATTACH/DETACHを−9225で変更前に拒否する**。一度STOPしてから操作する。裸のIRQ clock APIでactive pollのNEXT/時刻を変更しないcaller契約を置く。通常のport通信と非同期pollが同居できる完成状態とは呼ばない。IRQ observer/SYNCはpoll callback中も合法なまま。
+
+| API | 契約 |
+| --- | --- |
+| `SUB-FDC-POLL-START ( -- )` | CPU/scheduler idle、正常binding、SCHED-READYを検査し、IRQ NEXTの1件を予約。過去のNEXTは事前拒否。NEXT−1はactive/disarmed状態としてevent0件 |
+| `SUB-FDC-POLL-STOP ( -- )` | CPU/scheduler idleで自分のeventをproof後cancelし、ID0/deadline−1/inactiveへ。chip phase・pending・lineをresetしない |
+| `SUB-FDC-POLL-ACTIVE? ( -- flag )` | pollを稼働させているか。disarmed coreではtrueでもevent0件 |
+| `SUB-FDC-POLL-ID@ ( -- id )` | 現在のimmutable予約ID、なければ0 |
+| `SUB-FDC-POLL-TIME@ ( -- ns )` | 予約deadline、なければ−1 |
+| `SUB-FDC-POLL-ERROR@ ( -- error )` | 所有済みcallbackのadvance/rearmで最後に起きた元error。正常START時に0へ |
+
+FDC pollはclass0/device5（project policy）を使い、queue内に高々1件。eventのserial ID/time/class/device/xt/payloadと、core NEXTの一致を検査する。STOPは保存IDのrecordだけをcancelし、他deviceのrecordを触らない。NEXTだけを見てforeign callbackを実行したり、見つからない古いIDをcancel成功扱いにしない。
+
+timer callbackはSCHED-RUNNING・CPU非実行、現在SCHED-LAST-IDとPOP recordの同じidentityを**FDC state変更前**に検査する。別eventからの偽装/古いcallbackは新しい予約のactive/ID/deadline/元errorを変更せず拒否する。一方、SCHED-LAST-IDとE-POPPED serialが保存IDに一致し、queueに同IDが残っていない場合は、自分のeventが実際にPOPされた証拠とする。そのeventのpayload/time/class/device等のproofが壊れていれば、保存ID/deadlineを残してinactive・元error記録・SCHED-STOPとし、失われた予約の診断情報を保持する。FDC clock/reasonは変更しない。保持IDがある限り再STARTも拒否する。
+
+正常proof後にPOP済み所有をID0へ解放し、IRQ ADVANCE→新NEXTを1件予約する。callback中はadapter guardを保持し、CPU境界へのlevel反映は既存observerが担当する。
+
+所有proof後のadvance/rearmでthrowしたら、既commitの理由・line・clock NEXTを残し、ID0/inactive・元errorを記録してSCHED-STOPし、guardを解除して元errorを返す。暗黙replayしない。実自POP後に外部破損が判明した場合の保持ID整理や、global RESETを先に行った場合の明示復旧は2696の診断経路で扱い、正常cancelと誤記しない。serialまでforeign値へ変わり実自POPの証拠を満たさない呼出しは、別eventの偽装と区別できないため現在の予約を変更せず拒否する。
+
+標準reset手順は引き続きidleでSTOP→DETACH→global SCHED-RESET。STOP/CONTINUEとpoll/port同居、queue-full・observer throw・外部cancel等の統合境界は後続である。
+
+`tests/disk/fdc-sub-poll.fs`の303 checksでは、START/STOPとdisarmed、immutable全6fieldとNEXTのproof、別event保持、active中8操作のclean reject、別POP eventからの偽装拒否を確認した。EI/HALT中に人工READY入力を100usでsampleし、port読出しなしにSUBがIM0/00でHALTを抜けて後続LDを実行する。ACK ownerとMAIN IRQ range/ACKは保持し、次poll1124000nsの新serial1件を予約する。event serial上限を人工注入したrearm失敗は、確定済みREADY reason/NEXT保持・元error・SCHED停止・guard cleanupを確認する注入fixtureであり、自然時間にserial上限まで動かした試験ではない。
+
+queued recordのpayload/time/class/deviceを各々改変して実SCHED-STEPでPOPさせる負例では、queueからの消失、保存ID/deadline保持、clock未変更、元error・SCHED停止、STOP/再START拒否を確認した。試験末尾だけ、queued callbackが0件であることを明示assertしてからraw診断fieldを片付ける。これは後続2696の正式復旧APIの代用を公開したものではない。
+
+固定Sigma版/hashは前記と同じ。既存656974＋poll303＝657277 checks、repo rootと`tests/disk`両cwdで成功。2694で私有ROM・seek/media・F8へ進めた検証はない。
