@@ -1,0 +1,92 @@
+\ uPD3301 command/register facts implemented as a new caller-owned state machine.
+\ MIT; see LICENSE. No MAME/QUASI88 source translation or source text included.
+\ References and deliberate differences: docs/CRTC.md (fixed MAME/QUASI88).
+BASE @ DECIMAL
+VOCABULARY PC88-CRTC
+ALSO PC88-CRTC DEFINITIONS
+-8880 CONSTANT CRTC-STATE-ERROR
+-8881 CONSTANT CRTC-INDEX-ERROR
+$3301 CONSTANT CRTC-MAGIC
+0 CONSTANT CRTC>MAGIC
+1 CELLS CONSTANT CRTC>COMMAND
+2 CELLS CONSTANT CRTC>COUNT
+3 CELLS CONSTANT CRTC>EXPECTED
+4 CELLS CONSTANT CRTC>STATUS
+5 CELLS CONSTANT CRTC>MASK
+6 CELLS CONSTANT CRTC>REVERSE
+7 CELLS CONSTANT CRTC>CURSOR-ON
+8 CELLS CONSTANT CRTC>CURSOR-X
+9 CELLS CONSTANT CRTC>CURSOR-Y
+10 CELLS CONSTANT CRTC>IGNORED-DATA
+11 CELLS CONSTANT CRTC>UNKNOWN-COMMANDS
+12 CELLS CONSTANT CRTC>FORMAT
+13 CELLS CONSTANT /CRTC
+$10 CONSTANT CRTC-VE
+$08 CONSTANT CRTC-U
+$04 CONSTANT CRTC-N
+$02 CONSTANT CRTC-E
+$01 CONSTANT CRTC-LP
+: CRTC-CHECK ( context -- context )
+ DUP 0= IF CRTC-STATE-ERROR THROW THEN
+ DUP CRTC>MAGIC + @ CRTC-MAGIC <> IF CRTC-STATE-ERROR THROW THEN ;
+: CRTC-INIT ( context -- )
+ DUP 0= IF CRTC-STATE-ERROR THROW THEN
+ DUP /CRTC ERASE CRTC-MAGIC SWAP CRTC>MAGIC + ! ;
+: CRTC-PARAM@ ( index context -- byte )
+ CRTC-CHECK { index context -- }
+ index 0 5 WITHIN 0= IF CRTC-INDEX-ERROR THROW THEN
+ context CRTC>FORMAT + index + C@ ;
+: CRTC-STATUS-PEEK ( context -- byte ) CRTC-CHECK CRTC>STATUS + @ ;
+: CRTC-STATUS@ ( context -- byte )
+ CRTC-CHECK CRTC>STATUS + DUP @ SWAP DUP @ $F0 AND SWAP ! ;
+: CRTC-DATA@ ( context -- byte ) CRTC-CHECK DROP 0 ; \ Light pen not implemented.
+: CRTC-STATUS-SET ( bits context -- ) \ Future device event flags, not an I/O register write.
+ CRTC-CHECK CRTC>STATUS + SWAP $0F AND OVER @ OR SWAP ! ;
+: CRTC-COMMAND! ( byte context -- )
+ CRTC-CHECK { byte context -- }
+ byte 255 AND TO byte
+ byte context CRTC>COMMAND + ! 0 context CRTC>COUNT + ! 0 context CRTC>EXPECTED + !
+ byte $E0 AND CASE
+  $00 OF
+   5 context CRTC>EXPECTED + !
+   context CRTC>STATUS + DUP @ $E9 AND $80 OR SWAP !
+  ENDOF
+  $20 OF
+   byte 1 AND 0<> context CRTC>REVERSE + !
+   context CRTC>STATUS + DUP @ $F1 AND $90 OR SWAP !
+  ENDOF
+  $40 OF
+   byte 3 AND context CRTC>MASK + !
+   byte 1 AND 0= IF $80 context CRTC>STATUS + ! THEN
+  ENDOF
+  $60 OF context CRTC>STATUS + DUP @ $FE AND SWAP ! ENDOF
+  $80 OF 2 context CRTC>EXPECTED + ! byte 1 AND 0<> context CRTC>CURSOR-ON + ! ENDOF
+  $A0 OF context CRTC>STATUS + DUP @ $F9 AND SWAP ! ENDOF
+  $C0 OF context CRTC>STATUS + DUP @ $F9 AND SWAP ! ENDOF
+  1 context CRTC>UNKNOWN-COMMANDS + +!
+ ENDCASE ;
+: CRTC-DATA! ( byte context -- )
+ CRTC-CHECK { byte context | index -- }
+ context CRTC>COUNT + @ TO index
+ index context CRTC>EXPECTED + @ >= IF 1 context CRTC>IGNORED-DATA + +! EXIT THEN
+ byte 255 AND TO byte
+ context CRTC>COMMAND + @ $E0 AND 0= IF
+  byte context CRTC>FORMAT + index + C!
+ ELSE
+  index 0= IF byte $7F AND context CRTC>CURSOR-X + !
+  ELSE byte $3F AND context CRTC>CURSOR-Y + ! THEN
+ THEN
+ 1 context CRTC>COUNT + +! ;
+: CRTC-COLUMNS ( context -- n ) 0 SWAP CRTC-PARAM@ $7F AND 2 + ;
+: CRTC-ROWS ( context -- n ) 1 SWAP CRTC-PARAM@ $3F AND 1+ ;
+: CRTC-SCANLINES ( context -- n ) 2 SWAP CRTC-PARAM@ $1F AND 1+ ;
+: CRTC-VBLANK-ROWS ( context -- n ) 3 SWAP CRTC-PARAM@ 5 RSHIFT 1+ ;
+: CRTC-HBLANK-COLUMNS ( context -- n ) 3 SWAP CRTC-PARAM@ $1F AND 2 + ;
+: CRTC-DMA-CHAR? ( context -- flag ) 0 SWAP CRTC-PARAM@ $80 AND 0<> ;
+: CRTC-SKIP? ( context -- flag ) 2 SWAP CRTC-PARAM@ $80 AND 0<> ;
+: CRTC-CURSOR-MODE ( context -- n ) 2 SWAP CRTC-PARAM@ 5 RSHIFT 3 AND ;
+: CRTC-BLINK-COUNT ( context -- n ) 1 SWAP CRTC-PARAM@ 6 RSHIFT 1+ 16 * ;
+: CRTC-ATTRIBUTE-MODE ( context -- n ) 4 SWAP CRTC-PARAM@ 5 RSHIFT ;
+: CRTC-ATTRIBUTE-SLOTS ( context -- n ) 4 SWAP CRTC-PARAM@ $1F AND 1+ ;
+PREVIOUS DEFINITIONS
+BASE !

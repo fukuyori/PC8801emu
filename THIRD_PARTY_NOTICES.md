@@ -46,4 +46,8 @@ MAME・QUASI88は仕様の参照先です。参照しただけでコードを取
 
 `src/irq.fs`は固定MAME `922fe7634458e210f17941c021cf597fa391323e`の`src/mame/nec/pc8001.cpp`（Curt Coder, Angelo Salese）と`src/devices/machine/i8214.cpp`（Curt Coder）の制御を、正規化したPC-88用状態へForthで移したBSD-3-Clause派生物です。著作権表示と条件全文は`LICENSES/BSD-3-Clause-MAME.txt`に保持します。割込番号の反転をlogical source番号へ統一し、caller-owned配置・診断API・引数検証を追加しました。MAMEの`int_dis_hack`を含む採用方針とQUASI88との差異は [IRQ](docs/IRQ.md) を参照。原本の実行コードをネイティブ部品としてリンクしません。
 
+## uPD3301 CRTCの仕様参照
+
+`src/crtc.fs`は、固定MAME `922fe7634458e210f17941c021cf597fa391323e`の`src/devices/video/upd3301.{cpp,h}`と固定QUASI88 `b74475c0ad245b2f45cbd1737f9223f175dc3152`の`src/pc88/crtcdmac.c`を照合し、コマンド・bit定義と採用する互換動作から独自に構成したForth状態機械です。MAMEの対象ファイルはBSD-3-Clause、copyright-holders: Curt Coder, Angelo Salese。QUASI88は差異の照合用です。原本のコード・コメントの転載や逐語翻訳をせず、caller-owned配置・parser/APIは新規MITコードです。status bit7、破壊読出し、ME=0等は参照実装由来の初版方針で、実機確認済みとはしません。[CRTC](docs/CRTC.md)に採用範囲を記録します。
+
 ROM・フォントROM・ゲーム・市販ディスクイメージは本プロジェクトのライセンス対象ではなく、リポジトリと配布物に含めません。
