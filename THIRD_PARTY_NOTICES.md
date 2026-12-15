@@ -76,7 +76,9 @@ release rate（RR*4+2へkeyscaleを加算し最大63）、releaseの線形増分
 
 DOUT/TPの解析的な半周期波形は32768Hz source tickと正確なns原点から累積toggleを計算します。TEST raw代入とREAD pulseは半ns精度の解析式で合成し、event cacheと位相を保つTEST離脱を追加しました。zero-delay timerをcommand直後に処理し、TEST代入とpulseが同時なら代入を先にする採用順序です。実機やMAMEの全同時刻orderingの保証とはしません。
 
-TESTにはraw40bit一括carry・wrap、独立normal保持と元expiryへのcatch-up再開を追加しました。timer enable/expiryの意味は固定MAME `schedule.cpp`（BSD-3-Clause、Aaron Giles）を参照しましたが、そのスケジューラコードは取り込んでいません。独立逐次oracle・巨大時刻・分割/一括実行を試験しました。物理ポート接続と本体600Hzとの統合は後続です。
+TESTにはraw40bit一括carry・wrap、独立normal保持と元expiryへのcatch-up再開を追加しました。timer enable/expiryの意味は固定MAME `schedule.cpp`（BSD-3-Clause、Aaron Giles）を参照しましたが、そのスケジューラコードは取り込んでいません。独立逐次oracle・巨大時刻・分割/一括実行を試験しました。
+
+`src/rtc-io.fs`は固定MAME `pc8001.cpp::port10_w`と`pc8801.cpp::port40_r/w`のbit割当て・STB先CLK後という接続の事実を参照し、既存Forth APIへ結線した独自MITコードです。原本コード・コメントの転載や逐語翻訳はありません。MAINのport-cycle時刻・借用clock・設定可能な静的入力とhookを接続し、本体600Hz sourceとの独立性を人工試験しました。[RTCポート接続](docs/RTC_IO.md)に未接続peripheralとcallback例外の契約を記録します。
 
 ## ANK文字パターンの形式参照
 
