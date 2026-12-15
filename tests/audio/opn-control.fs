@@ -1,0 +1,122 @@
+INCLUDE ./../../src/audio/opn-control.fs
+INCLUDE ./../support/assert.fs
+ONLY FORTH ALSO Z80 ALSO PC88-CPU ALSO PC88-TIME ALSO PC88-EVENTS ALSO PC88-SCHED
+ALSO PC88-FM ALSO PC88-OPN ALSO PC88-OPN-TIMER ALSO PC88-OPN-PHASE
+ALSO PC88-OPN-TIMED-BUS ALSO PC88-OPN-BACKEND ALSO PC88-OPN-CONTROL ALSO PC88-TEST DEFINITIONS DECIMAL
+CREATE CF /FM ALLOT CREATE CO /OPN ALLOT CREATE CT /OPT ALLOT CREATE CP /OPH ALLOT CREATE CB /OTB ALLOT
+CREATE C-ALT /OC ALLOT CREATE CK /OB ALLOT CREATE CC /OC ALLOT CREATE CC-SAVED /OC ALLOT
+CREATE CB-SAVED /OTB ALLOT CREATE CK-SAVED /OB ALLOT
+CREATE CQ-SAVED E-CAPACITY /EVENT * ALLOT
+VARIABLE CSLOT VARIABLE CERROR VARIABLE CSERIAL VARIABLE CCOUNT VARIABLE CFIRE VARIABLE C-BEFORE-SERIAL
+: C-NO-DISPATCH ( at payload -- ) 2DROP 1 CFIRE +! ;
+: C-FRESH ( -- )
+ E-RESET MAIN-RAM MAIN-CPU CPU-INIT SUB-RAM SUB-CPU CPU-INIT SCHED-INIT
+ CF CT OPT-INIT CF CO OPN-INIT CP OPH-INIT CB /OTB ERASE CO CT CP CB OTB-INIT
+ CK /OB ERASE 0 0 CK OB-INIT CC /OC ERASE CB CK CC OC-INIT 0 CFIRE ! ;
+: C-SAVE ( -- ) CC CC-SAVED /OC MOVE CB CB-SAVED /OTB MOVE CK CK-SAVED /OB MOVE
+ E-QUEUE CQ-SAVED E-CAPACITY /EVENT * MOVE E-COUNT @ CCOUNT ! E-LAST-SERIAL @ CSERIAL ! ;
+: C-SAME ( -- )
+ CC /OC CC-SAVED /OC COMPARE 0 S" control unchanged" CHECK
+ CB /OTB CB-SAVED /OTB COMPARE 0 S" front unchanged" CHECK CK /OB CK-SAVED /OB COMPARE 0 S" backend unchanged" CHECK
+ E-QUEUE E-CAPACITY /EVENT * CQ-SAVED E-CAPACITY /EVENT * COMPARE 0 S" event bytes unchanged" CHECK
+ E-COUNT @ CCOUNT @ S" queue count unchanged" CHECK E-LAST-SERIAL @ CSERIAL @ S" event serial unchanged" CHECK ;
+: C-RESERVE ( -- token error ) OB-ADDRESS 45 0 0 ['] C-NO-DISPATCH CC OC-RESERVE ;
+: C-GET ( -- ) C-RESERVE CERROR ! CSLOT ! ;
+: C-PUBLISH ( -- ) CSLOT @ CC OC-PUBLISH ;
+: C-ABORT ( -- ) CSLOT @ CC OC-ABORT ;
+: C-CANCEL ( -- ) CC OC-CANCEL ;
+: C-COLD-INIT ( -- ) CB CK CC OC-INIT ;
+: C-CLEAN ( -- ) CC OC>GUARD + @ 0 S" core guard cleared" CHECK ;
+: TEST-C-COLD ( -- )
+ C-FRESH /OC 2816 S" context extent" CHECK /OC-SLOT 168 S" slot extent" CHECK
+ CC OC-READY? TRUE S" core ready without front hook attachment" CHECK
+ CB OTB-JOURNAL-OWNER@ 0 S" no incomplete hooks bound" CHECK CC OC-USED 0 S" cold all slots free" CHECK
+ CC OC-SEQUENCE@ 0 S" cold sequence zero" CHECK
+ 16 0 DO I CC OC-SLOT OCS>STATE + @ OC-FREE S" every cold slot free" CHECK LOOP
+ C-SAVE CC OC-FRONT@ DROP CC OC-BACKEND@ DROP CC OC-GENERATION@ DROP CC OC-SEQUENCE@ DROP CC OC-USED DROP
+ CC OC-READY? DROP CC OC-POISONED? DROP CC OC-ERROR@ DROP C-SAME ;
+: TEST-C-RESERVE ( -- )
+ C-FRESH C-GET CERROR @ 0 S" core reserve succeeds" CHECK CSLOT @ 0<> TRUE S" reserve token nonzero" CHECK
+ CSLOT @ OCS>STATE + @ OC-RESERVED S" slot reserved" CHECK E-COUNT @ 1 S" scheduler slot reserved before raw" CHECK
+ CSLOT @ OCS>EVENT + @ E-QUEUE E-SERIAL + @ S" immutable event ID captured" CHECK
+ CSLOT @ OCS>RECORD + OBR>OWNER + @ CK S" record backend owner distinct from controller" CHECK
+ CSLOT @ OCS>RECORD + OBR>VALUE + @ 45 S" raw value captured" CHECK
+ CSLOT @ OCS>RECORD + OBR>SEQUENCE + @ 1 S" proposed sequence1" CHECK
+ CC OC-SEQUENCE@ 0 S" reservation does not consume sequence" CHECK
+ C-RESERVE OC-STATE-ERROR S" only one unpublished reservation at a time" CHECK 0 S" rejected second token zero" CHECK
+ C-PUBLISH CC OC-SEQUENCE@ 1 S" publish consumes sequence once" CHECK CSLOT @ OCS>STATE + @ OC-COMMITTED S" committed slot" CHECK
+ CFIRE @ 0 S" reservation/publication do not dispatch" CHECK
+ C-CANCEL E-COUNT @ 0 S" cancel removes scheduled record" CHECK CC OC-USED 0 S" canceled slots free" CHECK
+ CC OC-READY? FALSE S" cancel leaves stopped" CHECK
+ ['] C-RESERVE CATCH OC-STATE-ERROR S" stopped core rejects future reservations" CHECK C-CLEAN ;
+: TEST-C-ABORT ( -- )
+ C-FRESH C-GET C-ABORT E-COUNT @ 0 S" abort confirms scheduler cancellation" CHECK CC OC-USED 0 S" abort releases slot" CHECK
+ CC OC-SEQUENCE@ 0 S" abort preserves sequence" CHECK CC OC-READY? TRUE S" abort alone keeps ready" CHECK
+ C-GET C-PUBLISH CSLOT @ OCS>SEQUENCE + @ 1 S" replacement after abort still sequence1" CHECK
+ ['] C-ABORT CATCH OC-PAYLOAD-ERROR S" cannot abort committed record" CHECK CC OC-POISONED? TRUE S" invalid abort poisons" CHECK C-CLEAN ;
+: TEST-C-CAPACITY ( -- )
+ C-FRESH OC-CAPACITY 0 DO C-GET CERROR @ 0 S" ring reserve" CHECK C-PUBLISH LOOP
+ CC OC-USED OC-CAPACITY S" all ring slots occupied" CHECK E-COUNT @ OC-CAPACITY S" all have independent E slot" CHECK
+ C-SAVE C-RESERVE E-FULL-ERROR S" full ring returns ordinary error" CHECK 0 S" ring full token zero" CHECK C-SAME
+ CC OC-POISONED? FALSE S" ring full not poison" CHECK C-CANCEL
+ C-FRESH E-CAPACITY 0 DO 1000 E-SAMPLE 99 ['] C-NO-DISPATCH 0 SCHED-EVENT DROP LOOP
+ C-SAVE C-RESERVE E-FULL-ERROR S" full shared queue ordinary rejection" CHECK 0 S" full queue token zero" CHECK C-SAME
+ CC OC-USED 0 S" failed E reservation releases provisional ring slot" CHECK
+ C-FRESH E-LAST-SERIAL @ C-BEFORE-SERIAL ! TIME-MAX E-LAST-SERIAL ! C-SAVE C-RESERVE E-SERIAL-ERROR S" serial exhaustion ordinary rejection" CHECK 0 S" serial token zero" CHECK C-SAME C-BEFORE-SERIAL @ E-LAST-SERIAL ! ;
+: TEST-C-CANCEL-PROOF ( -- )
+ C-FRESH C-GET CSLOT @ OCS>EVENT + @ E-CANCEL TRUE S" fixture removes event outside controller" CHECK
+ ['] C-CANCEL CATCH OC-PAYLOAD-ERROR S" unknown cancel false cannot release slot" CHECK
+ CC OC-POISONED? TRUE S" unknown missing event poisons" CHECK CC OC-READY? FALSE S" failed cancel stopped" CHECK
+ CC OC-USED 1 S" uncertain slot retained" CHECK CSLOT @ OCS>EVENT + @ 0<> TRUE S" uncertain event diagnostic retained" CHECK C-CLEAN
+ C-FRESH C-GET 123 E-QUEUE E-PAYLOAD + !
+ ['] C-CANCEL CATCH OC-PAYLOAD-ERROR S" mismatched event identity not canceled" CHECK E-COUNT @ 1 S" unrelated tampered event retained" CHECK
+ CC OC-USED 1 S" tampered slot retained" CHECK ;
+: TEST-C-PUBLISH-PROOF ( -- )
+ C-FRESH C-GET 999 CSLOT @ OCS>GENERATION + !
+ ['] C-PUBLISH CATCH OC-PAYLOAD-ERROR S" stale slot generation rejected" CHECK CC OC-POISONED? TRUE S" stale publish poisons" CHECK
+ CC OC-SEQUENCE@ 0 S" stale publish never commits" CHECK C-CLEAN ;
+: TEST-C-INIT-BOUNDARY ( -- )
+ C-FRESH C-GET ['] C-COLD-INIT CATCH OC-STATE-ERROR S" constructor cannot forget pending events" CHECK
+ C-CANCEL ['] C-COLD-INIT CATCH OC-STATE-ERROR S" same source generation cannot reset sequence" CHECK
+ CF CT OPT-INIT CF CO OPN-INIT CP OPH-INIT CO CT CP CB OTB-INIT 0 1 CK OB-INIT
+ CB CK CC OC-INIT CC OC-GENERATION@ 1 S" new cold source identities permit new control generation" CHECK
+ C-FRESH 1 CF FM-MODIFIED + ! C-SAVE ['] C-COLD-INIT CATCH OC-STATE-ERROR S" same generation rejected even with dirty source" CHECK C-SAME ;
+: TEST-C-ORDER-AND-REENTRY ( -- )
+ C-FRESH 0 SCHED-LAST-AT ! E-SAMPLE SCHED-LAST-CLASS ! C-SAVE
+ C-RESERVE SCHED-ORDER-ERROR S" no past-class CPU reservation" CHECK 0 S" order rejection token zero" CHECK C-SAME
+ C-FRESH 1 CC OC>GUARD + ! ['] C-RESERVE CATCH OC-REENTRY-ERROR S" core reentry rejected" CHECK
+ 0 CC OC>GUARD + ! C-CLEAN ;
+: C-ALT-INIT ( -- ) CB CK C-ALT OC-INIT ;
+: C-ALIAS-INIT ( -- ) CB CK CB OC-INIT ;
+: C-BAD-RESERVE ( -- token error ) OB-ADDRESS 256 0 0 ['] C-NO-DISPATCH CC OC-RESERVE ;
+: TEST-C-COLD-REJECT ( -- )
+ C-FRESH C-ALT /OC ERASE 1 CF FM-MODIFIED + !
+ ['] C-ALT-INIT CATCH OC-STATE-ERROR S" actual cold dirty default7 required" CHECK
+ 7 CF FM-MODIFIED + ! 0 CF FM-OPERATORS + FM-OP-EG-ATTEN + !
+ ['] C-ALT-INIT CATCH OC-STATE-ERROR S" actual cold attenuation1023 required" CHECK
+ C-FRESH C-ALT /OC ERASE 1 CO OPN>BUSY-END + ! ['] C-ALT-INIT CATCH OC-STATE-ERROR S" noncold BUSY rejected" CHECK
+ C-FRESH C-SAVE ['] C-ALIAS-INIT CATCH OC-ARGUMENT-ERROR S" typed self marker cannot bypass overlap check" CHECK C-SAME
+ C-FRESH C-ALT /OC ERASE MAIN-CPU CPU-SELECT 1 CYCLES ! CPU-FLUSH
+ ['] C-ALT-INIT CATCH OC-STATE-ERROR S" actual CPU markers must both be cold" CHECK ;
+: TEST-C-SOURCE-INPUTS ( -- )
+ C-FRESH C-SAVE C-BAD-RESERVE OC-ARGUMENT-ERROR S" byte invalid ordinary rejection" CHECK 0 S" invalid token zero" CHECK C-SAME
+ 1 CB OTB>GENERATION + ! C-SAVE C-RESERVE OC-STATE-ERROR S" changed source generation rejected" CHECK 0 S" changed source token zero" CHECK C-SAME
+ C-FRESH OB-ADDRESS 1 0 72 ['] C-NO-DISPATCH CC OC-RESERVE CERROR ! CSLOT !
+ CERROR @ 0 S" original72 marker reserved" CHECK CSLOT @ OCS>STAMP + @ 18028 S" event stamp floors original marker" CHECK
+ CSLOT @ OCS>RECORD + OBR>CLOCK + @ 72 S" record preserves72 rather than reverse-floor71" CHECK C-ABORT
+ C-GET 9 CSLOT @ OCS>RECORD + OBR>SEQUENCE + !
+ ['] C-PUBLISH CATCH OC-PAYLOAD-ERROR S" changed record sequence rejected before commit" CHECK CC OC-POISONED? TRUE S" changed immutable payload poisons" CHECK ;
+: TEST-C-CANCEL-OTHERS ( -- )
+ C-FRESH C-GET C-PUBLISH C-GET C-PUBLISH
+ 1000 E-SAMPLE 99 ['] C-NO-DISPATCH 123 SCHED-EVENT DROP
+ C-CANCEL E-COUNT @ 1 S" cancel retains unrelated device event" CHECK
+ E-QUEUE E-PAYLOAD + @ 123 S" unrelated payload intact" CHECK
+ CC OC-SEQUENCE@ 2 S" stopped cancel does not rewind published sequence" CHECK
+ C-FRESH C-GET C-PUBLISH ['] C-PUBLISH CATCH OC-PAYLOAD-ERROR S" double publish rejected" CHECK
+ CC OC-SEQUENCE@ 1 S" double publish cannot advance sequence" CHECK
+ CC OC-ERROR-EVENT@ CSLOT @ OCS>EVENT + @ S" fault identifies pending scheduler record" CHECK ;
+: TEST-C-RAW-COLD ( -- )
+ C-FRESH C-ALT /OC ERASE 1 CF 48 + C!
+ ['] C-ALT-INIT CATCH OC-STATE-ERROR S" noncold raw register rejected before binding" CHECK ;
+TEST-C-COLD TEST-C-RESERVE TEST-C-ABORT TEST-C-CAPACITY TEST-C-CANCEL-PROOF TEST-C-PUBLISH-PROOF
+TEST-C-INIT-BOUNDARY TEST-C-ORDER-AND-REENTRY TEST-C-COLD-REJECT TEST-C-SOURCE-INPUTS TEST-C-CANCEL-OTHERS TEST-C-RAW-COLD TEST-END BYE

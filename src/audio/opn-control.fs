@@ -1,0 +1,212 @@
+\ OPN immutable slot core. Independent MIT; no front hooks attached here.
+[UNDEFINED] PC88-OPN-TIMED-BUS [IF] INCLUDE ./opn-timed-bus.fs [THEN]
+[UNDEFINED] PC88-OPN-BACKEND [IF] INCLUDE ./opn-backend.fs [THEN]
+[UNDEFINED] PC88-SCHED [IF] INCLUDE ./../scheduler.fs [THEN]
+BASE @ DECIMAL
+VOCABULARY PC88-OPN-CONTROL
+ALSO Z80 ALSO PC88-CPU ALSO PC88-TIME ALSO PC88-EVENTS ALSO PC88-SCHED
+ALSO PC88-FM ALSO PC88-OPN ALSO PC88-OPN-TIMER ALSO PC88-OPN-PHASE
+ALSO PC88-OPN-TIMED-BUS ALSO PC88-OPN-BACKEND ALSO PC88-OPN-CONTROL DEFINITIONS
+-9165 CONSTANT OC-STATE-ERROR
+-9166 CONSTANT OC-ARGUMENT-ERROR
+-9167 CONSTANT OC-POISON-ERROR
+-9168 CONSTANT OC-REENTRY-ERROR
+-9169 CONSTANT OC-PAYLOAD-ERROR
+16 CONSTANT OC-CAPACITY
+0 CONSTANT OC>MARK
+1 CELLS CONSTANT OC>FRONT
+2 CELLS CONSTANT OC>BACKEND
+3 CELLS CONSTANT OC>GENERATION
+4 CELLS CONSTANT OC>FRONT-GEN
+5 CELLS CONSTANT OC>BACKEND-EPOCH
+6 CELLS CONSTANT OC>BACKEND-GEN
+7 CELLS CONSTANT OC>SEQUENCE
+8 CELLS CONSTANT OC>READY
+9 CELLS CONSTANT OC>GUARD
+10 CELLS CONSTANT OC>POISON
+11 CELLS CONSTANT OC>ERROR
+12 CELLS CONSTANT OC>ERROR-CLOCK
+13 CELLS CONSTANT OC>ERROR-SEQUENCE
+14 CELLS CONSTANT OC>ERROR-EVENT
+15 CELLS CONSTANT OC>ACTIVE-SLOT
+16 CELLS CONSTANT OC>SLOTS
+0 CONSTANT OCS>OWNER
+1 CELLS CONSTANT OCS>GENERATION
+2 CELLS CONSTANT OCS>FRONT-GEN
+3 CELLS CONSTANT OCS>BACKEND-EPOCH
+4 CELLS CONSTANT OCS>BACKEND-GEN
+5 CELLS CONSTANT OCS>STATE
+6 CELLS CONSTANT OCS>EVENT
+7 CELLS CONSTANT OCS>POPPED
+8 CELLS CONSTANT OCS>STAMP
+9 CELLS CONSTANT OCS>CLOCK
+10 CELLS CONSTANT OCS>SEQUENCE
+11 CELLS CONSTANT OCS>DISPATCH
+12 CELLS CONSTANT OCS>RECORD
+OCS>RECORD /OB-RECORD + CONSTANT /OC-SLOT
+OC>SLOTS OC-CAPACITY /OC-SLOT * + CONSTANT /OC
+0 CONSTANT OC-FREE
+1 CONSTANT OC-RESERVED
+2 CONSTANT OC-COMMITTED
+3 CONSTANT OC-APPLYING
+4 CONSTANT OC-FAULT
+: OC-CHECK ( control -- control )
+ DUP 0= IF OC-STATE-ERROR THROW THEN DUP OC>MARK + @ OVER <> IF OC-STATE-ERROR THROW THEN ;
+: OC-FRONT@ ( control -- front ) OC-CHECK OC>FRONT + @ ;
+: OC-BACKEND@ ( control -- backend ) OC-CHECK OC>BACKEND + @ ;
+: OC-GENERATION@ ( control -- generation ) OC-CHECK OC>GENERATION + @ ;
+: OC-SEQUENCE@ ( control -- seq ) OC-CHECK OC>SEQUENCE + @ ;
+: OC-READY? ( control -- flag ) OC-CHECK OC>READY + @ 0<> ;
+: OC-POISONED? ( control -- flag ) OC-CHECK OC>POISON + @ 0<> ;
+: OC-ERROR@ ( control -- error ) OC-CHECK OC>ERROR + @ ;
+: OC-ERROR-CLOCK@ ( control -- clock ) OC-CHECK OC>ERROR-CLOCK + @ ;
+: OC-ERROR-SEQUENCE@ ( control -- sequence ) OC-CHECK OC>ERROR-SEQUENCE + @ ;
+: OC-ERROR-EVENT@ ( control -- id ) OC-CHECK OC>ERROR-EVENT + @ ;
+: OC-SLOT { index control -- slot }
+ control OC-CHECK DROP index 0 OC-CAPACITY WITHIN 0= IF OC-ARGUMENT-ERROR THROW THEN
+ control OC>SLOTS + index /OC-SLOT * + ;
+: OC-USED { control | count -- count }
+ 0 TO count OC-CAPACITY 0 DO I control OC-SLOT OCS>STATE + @ IF count 1+ TO count THEN LOOP count ;
+: OC-MUTABLE { control -- }
+ control OC-CHECK DROP control OC>GUARD + @ IF OC-REENTRY-ERROR THROW THEN
+ control OC>POISON + @ IF OC-POISON-ERROR THROW THEN
+ control OC>READY + @ 0= IF OC-STATE-ERROR THROW THEN ;
+: OC-SOURCE-CHECK { control | front backend -- }
+ control OC-FRONT@ TO front control OC-BACKEND@ TO backend
+ front OTB-CHECK DROP backend OB-MUTABLE
+ front OTB-POISONED? IF OTB-POISON-ERROR THROW THEN
+ front OTB-GENERATION@ control OC>FRONT-GEN + @ <>
+ backend OB-EPOCH@ control OC>BACKEND-EPOCH + @ <> OR
+ backend OB-GENERATION@ control OC>BACKEND-GEN + @ <> OR
+ front OTB-JOURNAL-OWNER@ DUP 0<> SWAP control <> AND OR
+ IF OC-STATE-ERROR THROW THEN ;
+: OC-COLD-FM { fm | op value -- }
+ FM-MODIFIED 0 DO fm I + C@ IF OC-STATE-ERROR THROW THEN LOOP
+ fm FM-MODIFIED + @ 7 <> IF OC-STATE-ERROR THROW THEN
+ 3 /FM-CHANNEL * 0 DO fm FM-CHANNELS + I + C@ IF OC-STATE-ERROR THROW THEN LOOP
+ 12 0 DO fm FM-OPERATORS + I /FM-OPERATOR * + TO op
+  16 0 DO I 2 = IF 1023 ELSE I 3 = IF FM-EG-RELEASE ELSE 0 THEN THEN TO value
+   op I CELLS + @ value <> IF OC-STATE-ERROR THROW THEN
+  LOOP
+ LOOP ;
+: OC-COLD-COMPONENTS { opn timer phase fm -- }
+ opn OPN-CHECK DROP timer OPT-CHECK DROP phase OPH-CHECK DROP fm OC-COLD-FM
+ opn OPN-ADDRESS@ opn OPN>NOW + @ OR opn OPN>BUSY-END + @ OR opn OPN>STATUS + @ OR
+ opn OPN-PRESCALE@ 6 <> OR timer OPT-NOW@ OR timer OPT-STATUS@ OR timer OPT-IRQ@ OR
+ timer OPT-LAST-FM-TICKS@ OR timer OPT-SCALE@ 6 <> OR
+ timer OPT>GUARD + @ OR timer OPT>IRQ-XT + @ OR
+ 0 timer OPT-DEADLINE@ -1 <> OR 1 timer OPT-DEADLINE@ -1 <> OR
+ phase OPH-NOW@ OR phase OPH-TICKS@ OR phase OPH-INDEX@ OR phase OPH-NEXT-SAMPLE@ OR
+ phase OPH-SCALE@ 6 <> OR IF OC-STATE-ERROR THROW THEN
+ 16 0 DO I opn OPN-SSG-REG@ IF OC-STATE-ERROR THROW THEN LOOP ;
+: OC-INIT { front backend control | generation fm opn timer phase -- }
+ SCHED-IDLE SCHED-READY @ 0= SCHED-NOW @ 0<> OR IF OC-STATE-ERROR THROW THEN
+ SCHED-TIMES OR IF OC-STATE-ERROR THROW THEN
+ control 0= IF OC-STATE-ERROR THROW THEN
+ front OTB-MUTABLE DROP backend OB-MUTABLE
+ front OTB-JOURNAL-OWNER@ IF OC-STATE-ERROR THROW THEN
+ backend OB-SEQUENCE@ backend OB-NOW@ OR IF OC-STATE-ERROR THROW THEN
+ front OTB-OPN@ TO opn front OTB-TIMER@ TO timer front OTB-PHASE@ TO phase opn OPN>FM + @ TO fm
+ control /OC front /OTB OB-OVERLAP? control /OC backend /OB OB-OVERLAP? OR
+ control /OC opn /OPN OB-OVERLAP? OR control /OC timer /OPT OB-OVERLAP? OR
+ control /OC phase /OPH OB-OVERLAP? OR control /OC fm /FM OB-OVERLAP? OR
+ backend /OB front /OTB OB-OVERLAP? OR backend /OB opn /OPN OB-OVERLAP? OR
+ backend /OB timer /OPT OB-OVERLAP? OR backend /OB phase /OPH OB-OVERLAP? OR
+ backend /OB fm /FM OB-OVERLAP? OR IF OC-ARGUMENT-ERROR THROW THEN
+ 0 TO generation
+ control OC>MARK + @ control = IF
+  control OC>GUARD + @ IF OC-REENTRY-ERROR THROW THEN
+  control OC-USED IF OC-STATE-ERROR THROW THEN
+  control OC-GENERATION@ DUP 0< OVER TIME-MAX = OR IF DROP TIME-RANGE-ERROR THROW THEN 1+ TO generation
+  front OTB-GENERATION@ control OC>FRONT-GEN + @ <= IF OC-STATE-ERROR THROW THEN
+  backend OB-EPOCH@ control OC>BACKEND-EPOCH + @ <
+  backend OB-EPOCH@ control OC>BACKEND-EPOCH + @ =
+  backend OB-GENERATION@ control OC>BACKEND-GEN + @ <= AND OR IF OC-STATE-ERROR THROW THEN
+ THEN
+ opn timer phase fm OC-COLD-COMPONENTS
+ backend OB-OPN@ backend OB-TIMER@ backend OB-PHASE@ backend OB-FM@ OC-COLD-COMPONENTS
+ control /OC ERASE control control OC>MARK + ! front control OC>FRONT + ! backend control OC>BACKEND + !
+ generation control OC>GENERATION + ! front OTB-GENERATION@ control OC>FRONT-GEN + !
+ backend OB-EPOCH@ control OC>BACKEND-EPOCH + ! backend OB-GENERATION@ control OC>BACKEND-GEN + !
+ TRUE control OC>READY + ! ;
+: OC-FAULT! { error slot control -- }
+ TRUE control OC>POISON + ! error control OC>ERROR + !
+ slot control OC>SLOTS + U>= slot control /OC + /OC-SLOT - U<= AND
+ slot control OC>SLOTS + - /OC-SLOT MOD 0= AND IF slot OCS>CLOCK + @ control OC>ERROR-CLOCK + !
+  slot OCS>SEQUENCE + @ control OC>ERROR-SEQUENCE + ! slot OCS>EVENT + @ control OC>ERROR-EVENT + ! THEN ;
+: OC-SLOT-CHECK { slot control -- }
+ control OC-CHECK DROP
+ slot control OC>SLOTS + U< slot control /OC + U>= OR IF OC-PAYLOAD-ERROR THROW THEN
+ slot control OC>SLOTS + - /OC-SLOT MOD IF OC-PAYLOAD-ERROR THROW THEN
+ slot OCS>OWNER + @ control <> slot OCS>GENERATION + @ control OC-GENERATION@ <> OR
+ slot OCS>FRONT-GEN + @ control OC>FRONT-GEN + @ <> OR
+ slot OCS>BACKEND-EPOCH + @ control OC>BACKEND-EPOCH + @ <> OR
+ slot OCS>BACKEND-GEN + @ control OC>BACKEND-GEN + @ <> OR IF OC-PAYLOAD-ERROR THROW THEN ;
+: OC-RECORD-CHECK { slot control | record -- }
+ slot OCS>RECORD + TO record
+ record OBR>OWNER + @ control OC-BACKEND@ <>
+ record OBR>EPOCH + @ slot OCS>BACKEND-EPOCH + @ <> OR
+ record OBR>GENERATION + @ slot OCS>BACKEND-GEN + @ <> OR
+ record OBR>SEQUENCE + @ slot OCS>SEQUENCE + @ <> OR
+ record OBR>CLOCK + @ slot OCS>CLOCK + @ <> OR
+ record OBR>STAMP + @ slot OCS>STAMP + @ <> OR
+ IF OC-PAYLOAD-ERROR THROW THEN ;
+: OC-EVENT-PROOF { slot | id entry -- }
+ slot OCS>EVENT + @ TO id id 0<= IF OC-PAYLOAD-ERROR THROW THEN
+ E-COUNT @ 0 ?DO I E-ENTRY TO entry entry E-SERIAL + @ id = IF
+  entry E-PAYLOAD + @ slot <> entry E-XT + @ slot OCS>DISPATCH + @ <> OR
+  entry E-TIME + @ slot OCS>STAMP + @ <> OR entry E-CLASS + @ E-CPU-NOTIFY <> OR
+  entry E-DEVICE + @ 0<> OR IF OC-PAYLOAD-ERROR THROW THEN UNLOOP EXIT
+ THEN LOOP OC-PAYLOAD-ERROR THROW ;
+: OC-CANCEL-SLOT { slot -- }
+ slot OC-EVENT-PROOF slot OCS>EVENT + @ E-CANCEL 0= IF OC-PAYLOAD-ERROR THROW THEN
+ slot /OC-SLOT ERASE ;
+: (OC-RESERVE) { operation value address at dispatch control | slot stamp sequence record backend -- token }
+ operation OB-ADDRESS OB-WARM 1+ WITHIN 0= value 0 256 WITHIN 0= OR
+ address 0 256 WITHIN 0= OR dispatch 0= OR IF OC-ARGUMENT-ERROR THROW THEN
+ operation OB-DATA <> address 0<> AND operation OB-WARM = value 0<> AND OR IF OC-ARGUMENT-ERROR THROW THEN
+ control OC-SOURCE-CHECK at MAIN-HZ T>NS TO stamp
+ control OC-SEQUENCE@ TIME-MAX = IF TIME-RANGE-ERROR THROW THEN control OC-SEQUENCE@ 1+ TO sequence
+ 0 TO slot OC-CAPACITY 0 DO I control OC-SLOT DUP OCS>STATE + @ OC-RESERVED = IF DROP OC-STATE-ERROR THROW THEN
+  OCS>STATE + @ 0= slot 0= AND IF I control OC-SLOT TO slot THEN LOOP
+ slot 0= IF E-FULL-ERROR THROW THEN
+ slot /OC-SLOT ERASE control slot OCS>OWNER + ! control OC-GENERATION@ slot OCS>GENERATION + !
+ control OC>FRONT-GEN + @ slot OCS>FRONT-GEN + ! control OC>BACKEND-EPOCH + @ slot OCS>BACKEND-EPOCH + !
+ control OC>BACKEND-GEN + @ slot OCS>BACKEND-GEN + ! OC-RESERVED slot OCS>STATE + !
+ stamp slot OCS>STAMP + ! at slot OCS>CLOCK + ! sequence slot OCS>SEQUENCE + ! dispatch slot OCS>DISPATCH + !
+ slot OCS>RECORD + TO record control OC-BACKEND@ TO backend
+ backend OB-EPOCH@ record OBR>EPOCH + ! backend OB-GENERATION@ record OBR>GENERATION + !
+ sequence record OBR>SEQUENCE + ! operation record OBR>OPERATION + ! value record OBR>VALUE + !
+ address record OBR>ADDRESS + ! at record OBR>CLOCK + ! stamp record OBR>STAMP + ! backend record OBR>OWNER + !
+ stamp E-CPU-NOTIFY 0 dispatch slot ['] SCHED-EVENT CATCH DUP IF
+  >R 2DROP 2DROP DROP slot /OC-SLOT ERASE R> THROW
+ THEN DROP slot OCS>EVENT + ! slot ;
+: OC-RESERVE { operation value address at dispatch control | error -- token error }
+ control OC-MUTABLE 1 control OC>GUARD + !
+ operation value address at dispatch control ['] (OC-RESERVE) CATCH TO error
+ 0 control OC>GUARD + ! error IF 2DROP 2DROP 2DROP 0 error ELSE 0 THEN ;
+: (OC-PUBLISH) { slot control -- }
+ control OC-SOURCE-CHECK slot control OC-SLOT-CHECK slot control OC-RECORD-CHECK
+ slot OCS>STATE + @ OC-RESERVED <> slot OCS>SEQUENCE + @ control OC-SEQUENCE@ 1+ <> OR
+ IF OC-PAYLOAD-ERROR THROW THEN slot OC-EVENT-PROOF
+ OC-COMMITTED slot OCS>STATE + ! slot OCS>SEQUENCE + @ control OC>SEQUENCE + ! ;
+: OC-PUBLISH { slot control | error -- }
+ control OC-MUTABLE 1 control OC>GUARD + ! slot control ['] (OC-PUBLISH) CATCH TO error
+ 0 control OC>GUARD + ! error IF 2DROP error slot control OC-FAULT! error THROW THEN ;
+: (OC-ABORT) { slot control -- }
+ slot control OC-SLOT-CHECK slot OCS>STATE + @ OC-RESERVED <> IF OC-PAYLOAD-ERROR THROW THEN slot OC-CANCEL-SLOT ;
+: OC-ABORT { slot control | error -- }
+ control OC-MUTABLE 1 control OC>GUARD + ! slot control ['] (OC-ABORT) CATCH TO error
+ 0 control OC>GUARD + ! error IF 2DROP error slot control OC-FAULT! error THROW THEN ;
+: (OC-CANCEL) { control | slot -- }
+ OC-CAPACITY 0 DO I control OC-SLOT TO slot slot OCS>STATE + @ IF
+  slot control OC>ACTIVE-SLOT + ! slot control OC-SLOT-CHECK slot OC-EVENT-PROOF
+ THEN LOOP
+ OC-CAPACITY 0 DO I control OC-SLOT TO slot slot OCS>STATE + @ IF slot OC-CANCEL-SLOT THEN LOOP ;
+: OC-CANCEL { control | error -- }
+ SCHED-IDLE control OC-CHECK DROP control OC>GUARD + @ IF OC-REENTRY-ERROR THROW THEN
+ FALSE control OC>READY + ! 1 control OC>GUARD + ! control ['] (OC-CANCEL) CATCH TO error
+ 0 control OC>GUARD + ! error IF DROP error control OC>ACTIVE-SLOT + @ control OC-FAULT! error THROW THEN
+ 0 control OC>ACTIVE-SLOT + ! ;
+PREVIOUS PREVIOUS PREVIOUS PREVIOUS PREVIOUS PREVIOUS PREVIOUS PREVIOUS PREVIOUS PREVIOUS PREVIOUS PREVIOUS DEFINITIONS
+BASE !
