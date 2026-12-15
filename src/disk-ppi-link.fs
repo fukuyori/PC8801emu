@@ -10,6 +10,7 @@ ALSO Z80 ALSO PC88-CPU ALSO PC88-PPI ALSO PC88-TIME ALSO PC88-EVENTS ALSO PC88-S
 -9091 CONSTANT DISK-PPI-ARGUMENT-ERROR
 -9092 CONSTANT DISK-PPI-LIFETIME-ERROR
 -9093 CONSTANT DISK-PPI-OBSERVER-ERROR
+-9094 CONSTANT DISK-PPI-REENTRY-ERROR
 $D18825 CONSTANT DISK-PPI-MAGIC
 0 CONSTANT DPL>MARK
 1 CELLS CONSTANT DPL>MAIN
@@ -76,10 +77,27 @@ VARIABLE DISK-PPI-BOUND 0 DISK-PPI-BOUND !
  THEN
  link /DISK-PPI-LINK ERASE DISK-PPI-MAGIC link DPL>MARK + !
  main link DPL>MAIN + ! sub link DPL>SUB + ! link (DISK-PPI-BASELINE) ;
-\ Source mutation wrappers/origin support are the following task, 2613.
-\ Until then the exclusive observer rejects unscoped direct core mutation.
-: (DISK-PPI-OBSERVE) ( value mask port ppi -- )
- 2DROP 2DROP DISK-PPI-STATE-ERROR THROW ;
+: DISK-PPI-BOUND-CHECK { link -- }
+ link DISK-PPI-CHECK DROP DISK-PPI-BOUND @ link <> IF DISK-PPI-STATE-ERROR THROW THEN ;
+: (DISK-PPI-DELIVER) { occurrence payload | value mask port side link -- }
+ DISK-PPI-BOUND @ DISK-PPI-CHECK TO link
+ payload DISK-PPI-UNPACK TO side TO port TO mask TO value
+ value mask port side occurrence SCHED-NOW @ link DISK-PPI-STORE ;
+: DISK-PPI-CPU-SIDE { context -- side }
+ context MAIN-CPU = IF 0 EXIT THEN context SUB-CPU = IF 1 EXIT THEN
+ DISK-PPI-ARGUMENT-ERROR THROW ;
+: DISK-PPI-POST { value mask port cycles context link | payload -- id }
+ link DISK-PPI-BOUND-CHECK
+ context DISK-PPI-CPU-SIDE { side -- }
+ value mask port side DISK-PPI-PACK TO payload
+ cycles context ['] (DISK-PPI-DELIVER) payload SCHED-NOTIFY ;
+: (DISK-PPI-OBSERVE) { value mask port ppi | link context -- }
+ DISK-PPI-BOUND @ DISK-PPI-CHECK TO link
+ link DPL>ORIGIN + @ 0= IF DISK-PPI-STATE-ERROR THROW THEN
+ link DPL>CPU + @ TO context
+ context DISK-PPI-CPU-SIDE link DISK-PPI-CORE ppi <>
+ IF DISK-PPI-STATE-ERROR THROW THEN
+ value mask port link DPL>CYCLES + @ context link DISK-PPI-POST DROP ;
 : DISK-PPI-OWNER-CHECK { link -- }
  2 0 DO I link DISK-PPI-CORE DUP PPI-IDLE
   PPI>OBSERVER + @ DUP IF ['] (DISK-PPI-OBSERVE) <> IF DISK-PPI-OBSERVER-ERROR THROW THEN ELSE DROP THEN
@@ -95,19 +113,49 @@ VARIABLE DISK-PPI-BOUND 0 DISK-PPI-BOUND !
  THEN
  link DISK-PPI-BOUND !
  2 0 DO ['] (DISK-PPI-OBSERVE) I link DISK-PPI-CORE PPI-OBSERVE! LOOP ;
-: DISK-PPI-BOUND-CHECK { link -- }
- link DISK-PPI-CHECK DROP DISK-PPI-BOUND @ link <> IF DISK-PPI-STATE-ERROR THROW THEN ;
-: (DISK-PPI-DELIVER) { occurrence payload | value mask port side link -- }
- DISK-PPI-BOUND @ DISK-PPI-CHECK TO link
- payload DISK-PPI-UNPACK TO side TO port TO mask TO value
- value mask port side occurrence SCHED-NOW @ link DISK-PPI-STORE ;
-: DISK-PPI-CPU-SIDE { context -- side }
- context MAIN-CPU = IF 0 EXIT THEN context SUB-CPU = IF 1 EXIT THEN
- DISK-PPI-ARGUMENT-ERROR THROW ;
-: DISK-PPI-POST { value mask port cycles context link | payload -- id }
+: DISK-PPI-ORIGIN-BEGIN { cycles context link | side -- }
  link DISK-PPI-BOUND-CHECK
- context DISK-PPI-CPU-SIDE { side -- }
- value mask port side DISK-PPI-PACK TO payload
- cycles context ['] (DISK-PPI-DELIVER) payload SCHED-NOTIFY ;
+ link DPL>ORIGIN + @ IF DISK-PPI-REENTRY-ERROR THROW THEN
+ context DISK-PPI-CPU-SIDE TO side context CPU-CHECK DROP
+ CPU-RUNNING @ IF ACTIVE-CPU @ context <> IF SCHED-STATE-ERROR THROW THEN THEN
+ SCHED-READY @ 0= IF SCHED-STATE-ERROR THROW THEN
+ cycles side IF SUB-HZ ELSE MAIN-HZ THEN T>NS E-CPU-NOTIFY side SCHED-ORDER-CHECK
+ link DISK-PPI-OWNER-CHECK
+ \ Binding is exclusive: a removed observer must not silently lose notifications.
+ 2 0 DO I link DISK-PPI-CORE PPI>OBSERVER + @ ['] (DISK-PPI-OBSERVE) <>
+  IF DISK-PPI-OBSERVER-ERROR THROW THEN LOOP
+ cycles link DPL>CYCLES + ! context link DPL>CPU + ! TRUE link DPL>ORIGIN + ! ;
+: DISK-PPI-RECEIVE { port side link -- value }
+ port 2 = IF 2 ELSE port 1 XOR THEN side 1 XOR link DISK-PPI-MAILBOX@ DROP ;
+: (DISK-PPI-READ) { reg link | side ppi value mask -- byte }
+ link DPL>CPU + @ DISK-PPI-CPU-SIDE TO side side link DISK-PPI-CORE TO ppi
+ reg 2 < IF
+  reg ppi PPI-GROUP-MODE 0= reg ppi PPI-PORT-INPUT? AND IF
+   reg side link DISK-PPI-RECEIVE EXIT
+  THEN reg ppi PPI-READ EXIT
+ THEN
+ reg ppi PPI-READ TO value
+ reg 2 = IF
+  ppi PPI-PC-FREE-MASK 2 ppi PPI-DRIVE-MASK INVERT AND 255 AND TO mask
+  value mask INVERT AND 2 side link DISK-PPI-RECEIVE mask AND OR TO value
+ THEN value ;
+: DISK-PPI-READ { reg cycles context link | error -- byte }
+ link DISK-PPI-BOUND-CHECK reg PPI-REGISTER-CHECK
+ cycles context link DISK-PPI-ORIGIN-BEGIN
+ reg link ['] (DISK-PPI-READ) CATCH DUP IF >R 2DROP R> THEN TO error
+ FALSE link DPL>ORIGIN + ! error THROW ;
+: (DISK-PPI-WRITE) { byte reg link -- }
+ byte reg link DPL>CPU + @ DISK-PPI-CPU-SIDE link DISK-PPI-CORE PPI-WRITE ;
+: DISK-PPI-WRITE { byte reg cycles context link | error -- }
+ link DISK-PPI-BOUND-CHECK reg PPI-REGISTER-CHECK
+ cycles context link DISK-PPI-ORIGIN-BEGIN
+ byte reg link ['] (DISK-PPI-WRITE) CATCH DUP IF >R 2DROP DROP R> THEN TO error
+ FALSE link DPL>ORIGIN + ! error THROW ;
+: DISK-PPI-RESYNC { link -- }
+ link DISK-PPI-BOUND-CHECK DISK-PPI-BIND-BOUNDARY
+ SCHED-RUNNING @ E-COUNT @ 0<> OR
+ SCHED-READY @ SCHED-STOPPED @ 0= AND OR link DPL>ORIGIN + @ OR
+ IF DISK-PPI-LIFETIME-ERROR THROW THEN
+ link DISK-PPI-OWNER-CHECK link (DISK-PPI-BASELINE) ;
 PREVIOUS PREVIOUS PREVIOUS PREVIOUS PREVIOUS PREVIOUS PREVIOUS DEFINITIONS
 BASE !

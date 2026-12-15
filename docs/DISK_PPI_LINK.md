@@ -1,6 +1,6 @@
 # ディスクPPI接続：参照仕様と初版adapter方針
 
-これは2429の設計と接続実装の記録。2604で方針を決定し、2612で`src/disk-ppi-link.fs`のmailbox基盤を実装した。CPU read/write wrapperとoriginは2613、実CPUのport登録は2611の後続範囲。以下の「API案」はまだ実装していない候補を表す。8255 coreのmode0/1/2検証は[PPI.md](PPI.md)、CPU時刻は[TIME.md](TIME.md)、配送は[NOTIFICATIONS.md](NOTIFICATIONS.md)を参照する。
+これは2429の設計と接続実装の記録。2604で方針を決定し、2612で`src/disk-ppi-link.fs`のmailbox基盤、2613でCPU read/write wrapperとoriginを実装した。実CPUのport登録は2611の後続範囲。8255 coreのmode0/1/2検証は[PPI.md](PPI.md)、CPU時刻は[TIME.md](TIME.md)、配送は[NOTIFICATIONS.md](NOTIFICATIONS.md)を参照する。
 
 ## 調査対象と出典
 
@@ -71,7 +71,7 @@ MAINは`CYCLES @ MAIN-HZ T>NS`、SUBは`CYCLES @ SUB-HZ T>NS`。元はCPU port h
 
 ## API案・所有権・失敗
 
-以下は設計時のAPI候補。READ/WRITE/ATTACHは後続範囲で、実装済み基盤の正確なwordと制約は直後の節に示す。
+以下は設計時のAPI候補。ATTACHは後続範囲で、実装済みwordと制約は直後の節に示す。
 
 | 候補API | 契約案 |
 | --- | --- |
@@ -82,7 +82,7 @@ MAINは`CYCLES @ MAIN-HZ T>NS`、SUBは`CYCLES @ SUB-HZ T>NS`。元はCPU port h
 | `DISK-PPI-ATTACH ( link -- )` | 単一マシンのMAIN/SUB各FC〜FF IN/OUTを登録し、2PPIのobserverをlink専用に設定。chip・CPU時刻・mailboxはresetしない |
 | mailbox診断getter | 配送済み値/mask・発生/適用時刻を読み、core pinとは区別する |
 
-### 実装済み基盤（2612）
+### 実装済みAPI（2612・2613）
 
 `PC88-DISK-PPI-LINK` vocabulary。`/DISK-PPI-LINK`は30cells、64bit Sigmaで240bytes。最初に両PPIとCPUを初期化し、schedulerのcold windowでlinkを構築・bindする。
 
@@ -96,18 +96,25 @@ MAINは`CYCLES @ MAIN-HZ T>NS`、SUBは`CYCLES @ SUB-HZ T>NS`。元はCPU port h
 | `DISK-PPI-POST` | `( value mask port cycles source-cpu link -- id )`、値を1cellへsnapshotして`SCHED-NOTIFY`へ登録。source CPUは既存MAIN/SUBだけ。両CPUは先にCPU-INIT済み、schedulerもreadyが必要 |
 | `DISK-PPI-MAILBOX@` | `( port source-side link -- value mask )`、**source側**を指定した配送済みmailbox。Cのvalue/maskは右shift済み下位4bit |
 | `DISK-PPI-TIMES@` | `( port source-side link -- occurrence-ns applied-ns )`、同じmailboxの診断時刻 |
+| `DISK-PPI-READ` | `( reg cycles source-cpu link -- byte )`、CPU originを設定し、上記mailbox read adapterを実行。mode1/2の入力readでcoreがCを通知した場合も自動POST |
+| `DISK-PPI-WRITE` | `( byte reg cycles source-cpu link -- )`、同じoriginでcore write/BSR/modeを実行し、observerから自動POST |
+| `DISK-PPI-RESYNC` | `( link -- )`、CPU/scheduler非実行・queue空・scheduler停止またはnot readyのときだけ、現在のdriveから全baselineを再構築。coreやCPUをresetせず、observerも変更しない |
 
-配送はsource-side/portで6mailboxを更新するだけで、PPI coreは変更しない。CPU受信側の逆port検索・C read合成は2613で追加する。実装済みPOSTは検証や後続source observer接続の低水準入口であり、CPU port接続が済んだという意味ではない。
+配送はsource-side/portで6mailboxを更新するだけで、PPI coreは変更しない。READは受信側と反対sideの逆A/B portを検索し、Cはfree inputだけを合成する。実装済みPOSTは検証やsource observerの低水準入口。実CPU port handlerを登録したという意味ではない。
 
-現段階の排他observerは、originのない直接core mutationに−9090を返すguardとして予約する。CPU READ/WRITE wrapperが未接続なので、bindしたPPIへ直接WRITE/READ消費を行って自動通知できる状態ではない。coreでcommitしてからguard例外になることがある。2613でorigin対応observerへ置き換えるまでは、POSTによる人工通知と診断viewを使う。
+排他observerは有効なREAD/WRITE wrapperのoriginを使い、そのsource CPUと実際の通知PPIが対応することを確認して自動POSTする。wrapperはsource CPU・実行中CPUの一致・reg・時刻・scheduler readyと既配送料順・observer所有をcore操作前に検査する。source originは常にCATCH後に解除し、正常readの戻りbyteも保持する。同じlinkへのwrapper再入は−9094。originのない直接core mutationから通知が発生すると−9090で拒否するが、既にcoreのwrite/read消費がcommit済みの場合がある。bindしたPPIのmutatorへ直接アクセスしてwrapperを迂回しない。
 
-状態/nullは−9090、不正引数は−9091、cold/bind寿命違反は−9092、observer所有権違反は−9093。cold検査はCPU非実行・scheduler not ready・queue空を確認する。既存schedulerにはRESET世代を照合するAPIがないため、これだけで本当にSCHED-RESET initializer内かを証明することはできない。初回起動またはqueue清掃済みmachine reset内だけでINIT/別linkへのBINDを行うのはcaller契約。同じbound領域を再INITする場合は借用MAIN/SUB pointerの変更も拒否する。別領域へ置き換えるcold bindは、先に旧PPIのobserverを解放する。
+状態/nullは−9090、不正引数は−9091、cold/bind寿命違反は−9092、observer所有権違反は−9093、origin再入は−9094。不正regはcoreの−9041、時刻・queue・scheduler origin/順序は既存エラーを伝える。cold検査はCPU非実行・scheduler not ready・queue空を確認する。既存schedulerにはRESET世代を照合するAPIがないため、これだけで本当にSCHED-RESET initializer内かを証明することはできない。初回起動またはqueue清掃済みmachine reset内だけでINIT/別linkへのBINDを行うのはcaller契約。同じbound領域を再INITする場合は借用MAIN/SUB pointerの変更も拒否する。別領域へ置き換えるcold bindは、先に旧PPIのobserverを解放する。
 
 ```powershell
 .\.work\sigma-fixed\bin\sigma.exe tests/disk/ppi-link.fs
 ```
 
-固定Sigma0.15.3、SHA256 `46f3a203f252163f7cc81562cc7e7cca529bb10a5241c2b5246f39a2d5f16c82`で1573485 checksが成功。全393216組のside/port/value/maskのpack/decode、baselineと標準91Hの実drive取得、時刻7TのMAIN/SUB並替え、1750/1752ns発生と2000ns適用、payload不変、Cの全byte shift、mode1/2 core全bytes不変、STOP/CONTINUE、reset清掃、bind排他と保留中rebind拒否、old observer解放を検査する。リポジトリ直下と`tests`から実行する。
+固定Sigma0.15.3、SHA256 `46f3a203f252163f7cc81562cc7e7cca529bb10a5241c2b5246f39a2d5f16c82`で1576232 checksが成功。全393216組のside/port/value/maskのpack/decode、baselineと標準91Hの実drive取得、時刻7TのMAIN/SUB並替え、1750/1752ns発生と2000ns適用、payload不変、Cの全byte shift、mode1/2 core全bytes不変、STOP/CONTINUE、reset清掃、bind排他と保留中rebind拒否、old observer解放を検査する。リポジトリ直下と`tests`から実行する。
+
+2613では全4方向A/Bと両方向Cの全byte、配送前に旧値を読むこと、output同士のlocal read、全128 controlのC free-input合成を追加した。mode1/2入力latchはcold fixtureで人工seedし、scoped read消費→C通知を検査する。配送によるSTB/ACK低下・架空入力捕捉は生じない。
+
+queue満杯時のwrite commit保持、read消費保持、mode通知3件のうち先行2件だけが登録済みになる境界、両guard解除、unscoped変更拒否も検査した。RESYNCはpendingがあれば拒否し、停止→callerによるqueue清掃→再同期で現在drive値と時刻−1を得る。一般の復旧には他機器イベントもまとめて扱うmachine resetを優先し、RESYNC自身はglobal queueを消去しない。人工長時間の両CPU操作は共通nsから各CPUのceil Tへ換算し、周波数の異なるCPUの同じ累積Tを同時刻と扱わない。
 
 MAIN/SUB handlerはそれぞれ`port AND FFH - FCH`でregを得て、呼出し時のCYCLESと正しいsource CPUを渡す。CPU実行中に別CPUを発生元として指定する操作を先に拒否する。readもmode1/2なら通知し得るのでwriteと同じorigin管理を必要とする。core observerはlinkが独占し、直接のcore mutator呼出しでorigin契約を迂回しない。単一のMAIN/SUB I/O登録先を使うため、同時に複数マシンをbindするAPIとはしない。
 
@@ -125,4 +132,4 @@ linkと両PPIは保留イベントより長く生存させる。初版は単一b
 - real Z80 IN/OUTのMAIN/SUB CYCLES marker、高位port bit、時刻0・同時刻・遅配・WAIT・先行INの限界。
 - immutable payload、複数保留、queue満杯・callback例外、停止/続行、reset後の古い通知不在、2CPU context/RAM非混在。
 
-実ROM通信・ディスク起動は未実施。現在の基盤試験でCPU readadapter・自動source通知・実port接続が完成したとはしない。
+実ROM通信・ディスク起動は未実施。現在のadapter試験で実CPU port接続が完成したとはしない。
