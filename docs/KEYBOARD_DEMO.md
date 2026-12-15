@@ -1,6 +1,6 @@
 # US物理入力の確認demo
 
-基本キーは2667で利用者の実操作を確認済み。2691で特殊キー対応、2698でGRAPHをF8へ移すデモへ更新した。現行は93scan/90targetで、左右Shift/Ctrl、F8 GRAPH、機能キー、かな/Capsの保持を表示する。追加特殊キーの実操作は2697で確認する。人工試験、native能力照会、実キー操作を区別する。ROMやBASIC文字出力の確認画面ではない。
+基本キーは2667、F8 GRAPHとF8+Aは2699で利用者の実操作ログを確認済み。2691で特殊キー対応、2698でGRAPHをF8へ移すデモへ更新した。現行は93scan/90targetで、左右Shift/Ctrl、F8 GRAPH、機能キー、かな/Capsの保持を表示する。残りの追加特殊キーは2700で確認する。人工試験、native能力照会、実キー操作を区別する。ROMやBASIC文字出力の確認画面ではない。
 
 ## 現行の特殊キー確認手順
 
@@ -31,15 +31,25 @@ F8のRAW scanは65、Shiftは225/229、Ctrlは224/228。各scanにkind1/2の対�
 
 かな/CapsのAGGは物理upではなくvirtual ON/OFFを示すため、physical source count0でもvirtual held1が正常にあり得る。最後に両方OFFへ戻した場合はID69/87もheld0となる。snapshotは既知のかな/Capsを保持し、失われたtoggle回数を復元したとは扱わない。終了直前の入力はXの後に処理される保証がないので、releaseを済ませてから閉じる。
 
-利用者報告で左右AltがChatGPTの操作と衝突したため、2698でGRAPH用の割当を外した。これはエミュレータの入力mapの変更で、ホスト側のAlt操作を無効にするものではない。F8の実キー操作は、この手順の結果を受け取るまで未確認とする。
+利用者報告で左右AltがChatGPTの操作と衝突したため、2698でGRAPH用の割当を外した。これはエミュレータの入力mapの変更で、ホスト側のAlt操作を無効にするものではない。F8単独とF8+Aの実キー操作は、下記2699のログで確認した。
 
 現行の期待能力照会は`KEY SUPPORT mapped=93 supported=93 unsupported=0`。unsupportedがある場合はscan/targetを記録し、文字入力で代用しない。最終summaryのfailed/host-busy/native-busy、CLEANUPのowner/binding/open/cleanup-error/last-errorが0、RUNNER EXIT code0を確認する。自動runnerの末尾`physical-key-input=not-verified`は実操作を自動判定しないという意味で、利用者の確認結果は別に記録する。
+
+## 2699の利用者によるF8実操作ログ（2026-12-15 20:22 JST）
+
+利用者が`pwsh -File scripts/show-keyboard.ps1 -LogPath .work/keyboard-f8-user.log`を実行し、入力記録と終了summaryを提示した。同じ保存ログもメインが照合した。固定Sigma0.15.3/SHA256は後述と一致し、mapped93/supported93/unsupported0だった。
+
+F8(scan65)の単独press/releaseでID68 row8/bit4がON/OFFした。続くF8保持中にA(scan4、ID17)がpress/releaseし、その後F8がreleaseした。raw6/aggregate6、GRAPHはpress2/release2、Aは各1、graph-max-sources1。全90targetが最後held0となり、F8を離した後のGRAPH保持やAの取り残しはなかった。
+
+reason=closed、frames665、submitted666/painted666、elapsed34089ms、exit0。dropped log/FAILED/host busy/native busyはすべて0、CLEANUPのowner/binding/open/cleanup-error/last-errorもすべて0だった。runner末尾のphysical-key-input=not-verifiedは自動判定の範囲を示す固定表示で、利用者が行った入力の受領を打ち消すものではない。
+
+この結果はF8単独/F8+Aのnative入力と終了処理の確認である。画面色の目視結果は明示的には報告されていない。Shift/Ctrl最大sourceはともに0で、かな/Capsや他の追加特殊キーの操作もこのログにはないため、2700で別に確認する。次の実操作では`.work/keyboard-special-rest-user.log`など別のLogPathを指定し、このF8証拠を上書きしない。
 
 ## 2698のF8変更後の実行証拠
 
 固定Sigma0.15.3でkeyboard全10試験8964 checks、人工demo127 checksが成功した。demoは46raw→34virtual edge、Shift/Ctrl最大source2、GRAPH最大source1を確認した。人工Alt両側のpress/releaseではGRAPH/CTRLが変化せず、F8単独とF8+AでだけGRAPHのON/OFFを記録する。かな/Capsなど他の割当は維持した。
 
-CheckOnlyはwindow-open0/mapped93/targets90、exit0。native30frames/16msは4.580秒、mapped93/supported93/unsupported0、submitted31/painted31、cleanup/error全0で正常終了した。raw0なのでF8の実キー操作・視認の証明ではない。ログはGit除外の`.work/keyboard-f8-check-only.log`と`.work/keyboard-f8-native-root.log`へ保存した。F8の実操作は2697で結果を受け取ってから記録する。
+CheckOnlyはwindow-open0/mapped93/targets90、exit0。native30frames/16msは4.580秒、mapped93/supported93/unsupported0、submitted31/painted31、cleanup/error全0で正常終了した。raw0なのでF8の実キー操作・視認の証明ではない。ログはGit除外の`.work/keyboard-f8-check-only.log`と`.work/keyboard-f8-native-root.log`へ保存した。その後の実操作結果は上記2699に記録した。
 
 ## 2691当時の実行証拠（Alt割当の旧版）
 
