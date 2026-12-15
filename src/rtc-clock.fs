@@ -1,8 +1,7 @@
 \ Virtual RTC normal clock. Timing policy from fixed MAME upd1990a.cpp.
 \ BSD-3-Clause, copyright holders: Curt Coder, hap; conditions in
 \ LICENSES/BSD-3-Clause-RTC.txt. Gregorian helpers are this project's model.
-\ TEST raw40/carry and normal timer resume are supported. TEST READ DOUT
-\ pulse/raw event composition is completed by the following integration task.
+\ TEST raw40/carry, normal timer resume and TEST READ pulse composition.
 [UNDEFINED] PC88-RTC-CALENDAR [IF] INCLUDE ./rtc-calendar.fs [THEN]
 BASE @ DECIMAL
 VOCABULARY PC88-RTC-CLOCK
@@ -22,7 +21,10 @@ RTC-CLOCK>TP-ORIGIN CELL+ CONSTANT RTC-CLOCK>TP-BASE
 RTC-CLOCK>TP-BASE CELL+ CONSTANT RTC-CLOCK>TP-VALUE
 RTC-CLOCK>TP-VALUE CELL+ CONSTANT RTC-CLOCK>TEST-ORIGIN
 RTC-CLOCK>TEST-ORIGIN CELL+ CONSTANT RTC-CLOCK>TEST-DONE
-RTC-CLOCK>TEST-DONE CELL+ CONSTANT /RTC-CLOCK
+RTC-CLOCK>TEST-DONE CELL+ CONSTANT RTC-CLOCK>TEST-LAST
+RTC-CLOCK>TEST-LAST CELL+ CONSTANT RTC-CLOCK>TEST-VALUE
+RTC-CLOCK>TEST-VALUE CELL+ CONSTANT RTC-CLOCK>TEST-VALID
+RTC-CLOCK>TEST-VALID CELL+ CONSTANT /RTC-CLOCK
 : RTC-NS>TICKS ( ns -- ticks )
  DUP 0< IF RTC-CLOCK-TIME-ERROR THROW THEN
  1000000000 /MOD 32768 * SWAP 32768 * 1000000000 / + ;
@@ -51,6 +53,12 @@ RTC-CLOCK>TEST-DONE CELL+ CONSTANT /RTC-CLOCK
 : RTC-CLOCK-TP-START { period now clock -- }
  clock RTC-CLOCK-TP@ clock RTC-CLOCK>TP-BASE + !
  now clock RTC-CLOCK>TP-ORIGIN + ! period clock RTC-CLOCK>TP-PERIOD + ! ;
+: RTC-CLOCK-DATA-REBASE { now clock | period parity -- }
+ clock RTC-CLOCK>DATA-PERIOD + @ TO period
+ period IF
+  now clock RTC-CLOCK>DATA-ORIGIN + @ - RTC-NS>TICKS period / 1+ 1 AND TO parity
+  clock RTC-CLOCK-DATA@ parity XOR clock RTC-CLOCK>DATA-BASE + !
+ THEN ;
 : RTC-CLOCK-COPY-TIME { source target -- }
  source RTC>TIME + target RTC>TIME + RTC-SERIAL-BYTES MOVE
  source RTC-YEAR@ target RTC>YEAR + ! ;
@@ -65,9 +73,35 @@ RTC-CLOCK>TEST-DONE CELL+ CONSTANT /RTC-CLOCK
   count clock RTC-CLOCK>TEST-DONE + @ - TO delta
   core RTC-HELD? 0= delta 0> AND IF
    core RTC-CLOCK-RAW40@ TO before
-   before delta + 1- 32 RSHIFT 255 AND 0= 1 AND core RTC>DOUT + !
+   before delta + 1- 32 RSHIFT 255 AND 0= 1 AND
+   DUP clock RTC-CLOCK>TEST-VALUE + ! core RTC>DOUT + !
+   count 1- clock RTC-CLOCK>TEST-LAST + ! TRUE clock RTC-CLOCK>TEST-VALID + !
    before delta + core RTC-CLOCK-RAW40!
   THEN count clock RTC-CLOCK>TEST-DONE + !
+ THEN ;
+\ A TEST period is exactly 976562.5ns. Store its last time as integer ns plus
+\ one half-ns bit, avoiding overflow from an absolute ns*2 or ns*32768.
+: RTC-CLOCK-TEST-LAST-TIME { clock | index -- ns half }
+ clock RTC-CLOCK>TEST-LAST + @ TO index
+ index 2 / 1953125 * index 1 AND 976562 * + clock RTC-CLOCK>TEST-ORIGIN + @ +
+ index 1 AND ;
+: RTC-CLOCK-PULSES-THROUGH { ns half origin | delta remainder pairs -- count }
+ ns origin - TO delta delta 0< IF 0 EXIT THEN
+ delta 1953125 /MOD TO pairs TO remainder
+ pairs 2 * 1+
+ remainder 976562 > remainder 976562 = half AND OR IF 1+ THEN ;
+: RTC-CLOCK-TEST-DATA { now clock | core ns half before total -- }
+ clock RTC-CLOCK-CORE TO core
+ core RTC-TEST? clock RTC-CLOCK>TEST-VALID + @ AND
+ clock RTC-CLOCK>DATA-PERIOD + @ 32 = AND IF
+  clock RTC-CLOCK-TEST-LAST-TIME TO half TO ns
+  ns half clock RTC-CLOCK>DATA-ORIGIN + @ RTC-CLOCK-PULSES-THROUGH TO before
+  \ Coincident events execute TEST assignment first, then the pulse toggle.
+  ns clock RTC-CLOCK>DATA-ORIGIN + @ >=
+  clock RTC-CLOCK>TEST-ORIGIN + @ clock RTC-CLOCK>DATA-ORIGIN + @ - 1953125 MOD 0= AND
+  IF before 1- TO before THEN
+  now 0 clock RTC-CLOCK>DATA-ORIGIN + @ RTC-CLOCK-PULSES-THROUGH TO total
+  clock RTC-CLOCK>TEST-VALUE + @ total before - 1 AND XOR core RTC>DOUT + !
  THEN ;
 \ Call only after an explicit valid raw seed; no host wall clock is consulted.
 : RTC-CLOCK-INIT { now rtc clock | ticks -- }
@@ -93,7 +127,8 @@ RTC-CLOCK>TEST-DONE CELL+ CONSTANT /RTC-CLOCK
    normal core RTC-CLOCK-COPY-TIME
    next count 32768 * + clock RTC-CLOCK>NEXT + !
   THEN
- THEN now clock RTC-CLOCK-WAVES now clock RTC-CLOCK-TEST-ADVANCE now clock RTC-CLOCK>NOW + ! ;
+ THEN now clock RTC-CLOCK-WAVES now clock RTC-CLOCK-TEST-ADVANCE
+ now clock RTC-CLOCK-TEST-DATA now clock RTC-CLOCK>NOW + ! ;
 : RTC-CLOCK-DATA-AT ( now clock -- bit ) DUP >R RTC-CLOCK-ADVANCE R> RTC-CLOCK-DATA@ ;
 : RTC-CLOCK-TP-AT ( now clock -- bit ) DUP >R RTC-CLOCK-ADVANCE R> RTC-CLOCK-TP@ ;
 : RTC-CLOCK-CONTROL! { value now clock -- }
@@ -142,8 +177,12 @@ RTC-CLOCK>TEST-DONE CELL+ CONSTANT /RTC-CLOCK
  core RTC-HELD? TO held core RTC-TEST? TO test
  state core RTC-STB!
  rising IF
+  FALSE clock RTC-CLOCK>TEST-VALID + !
   core RTC-COMMAND@ 2 = IF core clock RTC-CLOCK-NORMAL RTC-CLOCK-COPY-TIME THEN
   held core RTC-HELD? 0= AND core RTC-TEST? 0= AND IF now clock RTC-CLOCK-RELEASE THEN
+  \ A TP command can leave the TEST READ data timer enabled. Keep its origin,
+  \ but rebase the bit after TEST assignments so future toggles retain it.
+  test core RTC-TEST? 0= AND IF now clock RTC-CLOCK-DATA-REBASE THEN
   now test clock RTC-CLOCK-COMMAND-WAVES
   core RTC-COMMAND@ 7 = IF
    now clock RTC-CLOCK>TEST-ORIGIN + ! 0 clock RTC-CLOCK>TEST-DONE + !

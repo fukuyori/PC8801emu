@@ -1,12 +1,12 @@
 # RTCの仮想時間コンテキスト
 
-`src/rtc-clock.fs` はcallerのRTCを借用し、仮想nsから正常な秒進行、TIME_SETのhold再開、DOUT/TP波形、TESTのraw counter進行を処理する。ホスト時計は読まない。TEST READにおけるraw出力と512Hz pulseの最終合成は後続タスク2569で追加し、この段階ではTEST出力全体の完成とはしない。
+`src/rtc-clock.fs` はcallerのRTCを借用し、仮想nsから正常な秒進行、TIME_SETのhold再開、DOUT/TP波形、TESTのraw counter進行とREAD pulseとの合成を処理する。ホスト時計は読まない。固定MAMEを基準にした互換モデルであり、実チップのTEST動作を測定したものではない。
 
 タイミング方針は[固定MAME upd1990a.cpp](https://github.com/mamedev/mame/blob/922fe7634458e210f17941c021cf597fa391323e/src/devices/machine/upd1990a.cpp#L136)に基づくBSD-3-Clause派生物。copyright-holders: Curt Coder, hap。条件全文は `LICENSES/BSD-3-Clause-RTC.txt`。caller-ownedな時刻context、独立normalカレンダー、整数ns/tick変換、事前検証と診断APIを追加した。
 
 ## APIと所有権
 
-`PC88-RTC-CLOCK` vocabularyを使用する。callerは既存 `/RTC` と別の `/RTC-CLOCK` bytesを確保する。現段階の `/RTC-CLOCK` は192bytes。先にRTCを初期化して正常時刻をseedし、その後clockを初期化する。
+`PC88-RTC-CLOCK` vocabularyを使用する。callerは既存 `/RTC` と別の `/RTC-CLOCK` bytesを確保する。現段階の `/RTC-CLOCK` は216bytes。先にRTCを初期化して正常時刻をseedし、その後clockを初期化する。
 
 | API | スタックと動作 |
 | --- | --- |
@@ -76,9 +76,13 @@ MAMEの `adjust(zero)` は本プロジェクトでは「command適用直後、�
 | TP4 / TP5 / TP6 | 既存pulseとphaseを保持 | 64 / 256 / 2048Hzを新phaseで開始 |
 | TEST | pulseを停止。TEST tickがraw最上位byteから出力を設定 | 現在のtimer/phaseを保持 |
 
-ADVANCEはnormal calendarの検査・成功後の更新、DOUT、TP、TEST raw、nowの順。command wrapperはold modeでADVANCEした後にcore STBを適用し、波形phaseを更新してzero-eventを処理する。old waveformのedgeとcommandが同じnsならold edgeを先に処理する。TEST離脱の失敗予測だけはADVANCE前に検査する。
+ADVANCEはnormal calendarの検査・成功後の更新、独立DOUT/TP、TEST raw、TEST DATA合成、nowの順。command wrapperはold modeでADVANCEした後にcore STBを適用し、波形phaseを更新してzero-eventを処理する。old waveformのedgeとcommandが同じnsならold edgeを先に処理する。TEST離脱の失敗予測だけはADVANCE前に検査する。
 
-TEST raw tickはDOUTへ代入し、TEST READのpulseも同じbitをtoggleする。現段階は一括ADVANCE中にraw tickがあればraw側を最後に公開しており、pulseが実際には後になる場合の合成はタスク2569で置換する。TEST READ波形試験は独立pulse generatorの周期・phaseだけを確認し、完成したTEST出力とはしない。TPの電源投入時状態も参照元で未記載とされており、ソフト初期0を実機保証とはしない。
+TEST raw tickはDOUTへ代入し、TEST READの512Hz pulseも同じbitをtoggleする。TEST tickとDOUT half-periodはいずれも1024Hzなので、最後の有効TEST代入値に、そのevent以後のpulse数parityをXORして最終値を求める。同時刻はTEST代入→DOUT toggleを採用する。これはcommand zero-eventを含む本プロジェクトの固定イベント順で、実機の同時刻動作保証ではない。
+
+976562.5nsのevent時刻を整数nsとhalf-ns bitに分けて扱い、巨大な絶対nsを2倍したり32768倍したりしない。TEST eventがないtiny ADVANCEでも最後の有効代入を保持して後続pulseを反映する。READなど新commandで古い代入cacheを無効化し、新しいphase/baseを守る。TEST READからTP commandでTESTを離脱する場合はDOUT timer自体が継続するため、現在の合成bitにbaseを合わせ直し、元のorigin/周期を保持する。SHIFT/SETはtimerを止めてLSBへ移る。TPはraw DATAから独立する。
+
+TPの電源投入時状態も参照元で未記載とされており、ソフト初期0を実機保証とはしない。OE=0、uPD4990A、実機の未確認TEST動作は対象外。
 
 ## 人工時間試験
 
@@ -86,6 +90,9 @@ TEST raw tickはDOUTへ代入し、TEST READのpulseも同じbitをtoggleする�
 <Sigma実行ファイル> tests/rtc/clock.fs
 <Sigma実行ファイル> tests/rtc/waveforms.fs
 <Sigma実行ファイル> tests/rtc/test-mode.fs
+<Sigma実行ファイル> tests/rtc/test-output.fs
 ```
 
-固定Sigma 0.15.3、SHA-256 `46f3a203f252163f7cc81562cc7e7cca529bb10a5241c2b5246f39a2d5f16c82` を使用。clock76件、waveforms77件、TEST raw44件が成功した。TEST試験は40bit wrap・byte carry、加算前high byte出力、held cursor、正常timerの未期限/期限/超過・32Hzrelease優先、未来exitの失敗不変、4096tick分割/一括を含む。波形試験はcommand前/同時/後、全選択周期のedge前後、phase再設定と保持、1999分割/一括と10億秒の既知parityを含む。ホスト時計、600Hz IRQ、TEST raw counterとDOUTの最終競合順序は含まない。
+固定Sigma 0.15.3、SHA-256 `46f3a203f252163f7cc81562cc7e7cca529bb10a5241c2b5246f39a2d5f16c82` を使用。clock76件、waveforms77件、TEST raw44件、TEST output21149件が成功した。出力試験は7 origin×1500sampleを、half-ns順でTEST代入とDATA toggleを逐次処理する独立oracleへ照合する。tiny interval、READ再設定、held/SET/SHIFT/TP exit、同時刻、carry/wrap、24組の巨大時刻整数rational期待値、1e18〜signed cell最大ns、分割/一括の全coreと借用pointer以外の全clock状態一致を含む。最大nsからの正常復帰は2262-04-11 23:47:16を確認した。未来exit失敗時の全state不変も再検証した。
+
+既存calendar60327件、serial93件と合わせたRTC試験は81766件。ホスト時計、600Hz IRQ、物理port時刻との接続、実機TEST波形はこの試験に含まない。

@@ -70,13 +70,13 @@ release rate（RR*4+2へkeyscaleを加算し最大63）、releaseの線形増分
 
 ## MAME由来のuPD1990Aシリアル状態
 
-`src/rtc.fs`は固定MAME `922fe7634458e210f17941c021cf597fa391323e`の`src/devices/machine/upd1990a.cpp/.h`のシリアル状態処理をForthへ移したBSD-3-Clause派生物です。copyright-holders: Curt Coder, hap。条件全文を`LICENSES/BSD-3-Clause-RTC.txt`に保持。caller-ownedな1990-onlyの40bit状態、診断用raw seedと独立year、引数検証を追加しました。TP/test/DOUT pulse/時刻進行と物理ポート接続は後続作業です。[RTC](docs/RTC.md)に採用仕様・差異・確認範囲を記録します。
+`src/rtc.fs`は固定MAME `922fe7634458e210f17941c021cf597fa391323e`の`src/devices/machine/upd1990a.cpp/.h`のシリアル状態処理をForthへ移したBSD-3-Clause派生物です。copyright-holders: Curt Coder, hap。条件全文を`LICENSES/BSD-3-Clause-RTC.txt`に保持。caller-ownedな1990-onlyの40bit状態、診断用raw seedと独立year、引数検証を追加しました。[RTC](docs/RTC.md)に採用仕様・差異・確認範囲を記録します。
 
-`src/rtc-clock.fs`の正常秒進行とTIME_SET後のdivider再開方針も、同固定MAME `upd1990a.cpp`に基づくBSD-3-Clause派生物です。copyright-holders: Curt Coder, hap、条件全文は`LICENSES/BSD-3-Clause-RTC.txt`に保持。caller-ownedな時間context、独立Gregorian normalカレンダー、整数ns/source tick変換、時刻付きpin wrapperと事前検証を追加しました。この段階では正常秒のみで、DOUT/TP波形・TEST raw counter進行は後続です。[RTC時間進行](docs/RTC_CLOCK.md)に参照実装との差異と範囲を記録します。
+`src/rtc-clock.fs`の正常秒進行とTIME_SET後のdivider再開方針、DOUT/TP波形、OE=1 TEST raw40bit加算も、同固定MAME `upd1990a.cpp`に基づくBSD-3-Clause派生物です。copyright-holders: Curt Coder, hap、条件全文は`LICENSES/BSD-3-Clause-RTC.txt`に保持。caller-ownedな時間context、独立Gregorian normalカレンダー、整数ns/source tick変換、時刻付きpin wrapperと事前検証を追加しました。[RTC時間進行](docs/RTC_CLOCK.md)に参照実装との差異と範囲を記録します。
 
-DOUT/TPには解析的な半周期波形とcommandごとの位相制御を追加しました。周期は32768Hz source tickで表し、正確なns原点から累積toggleを計算します。MAMEのzero-delay timerはcommand直後に処理する採用順序で、実機やMAMEの全同時刻orderingの保証とはしません。TEST raw counterとのDOUT統合は後続です。
+DOUT/TPの解析的な半周期波形は32768Hz source tickと正確なns原点から累積toggleを計算します。TEST raw代入とREAD pulseは半ns精度の解析式で合成し、event cacheと位相を保つTEST離脱を追加しました。zero-delay timerをcommand直後に処理し、TEST代入とpulseが同時なら代入を先にする採用順序です。実機やMAMEの全同時刻orderingの保証とはしません。
 
-TESTにはOE=1のraw40bit一括carry・wrap、独立normal保持と元expiryへのcatch-up再開を追加しました。timer enable/expiryの意味は固定MAME `schedule.cpp`（BSD-3-Clause、Aaron Giles）を参照しましたが、そのスケジューラコードは取り込んでいません。READ(TEST)のpulseとraw DOUT代入の最終合成は後続です。
+TESTにはraw40bit一括carry・wrap、独立normal保持と元expiryへのcatch-up再開を追加しました。timer enable/expiryの意味は固定MAME `schedule.cpp`（BSD-3-Clause、Aaron Giles）を参照しましたが、そのスケジューラコードは取り込んでいません。独立逐次oracle・巨大時刻・分割/一括実行を試験しました。物理ポート接続と本体600Hzとの統合は後続です。
 
 ## ANK文字パターンの形式参照
 
