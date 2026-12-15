@@ -74,6 +74,8 @@ release rate（RR*4+2へkeyscaleを加算し最大63）、releaseの線形増分
 
 DOUT/TPには解析的な半周期波形とcommandごとの位相制御を追加しました。周期は32768Hz source tickで表し、正確なns原点から累積toggleを計算します。MAMEのzero-delay timerはcommand直後に処理する採用順序で、実機やMAMEの全同時刻orderingの保証とはしません。TEST raw counterとのDOUT統合は後続です。
 
+TESTにはOE=1のraw40bit一括carry・wrap、独立normal保持と元expiryへのcatch-up再開を追加しました。timer enable/expiryの意味は固定MAME `schedule.cpp`（BSD-3-Clause、Aaron Giles）を参照しましたが、そのスケジューラコードは取り込んでいません。READ(TEST)のpulseとraw DOUT代入の最終合成は後続です。
+
 ## ANK文字パターンの形式参照
 
 `src/characters.fs`は固定MAME `922fe7634458e210f17941c021cf597fa391323e`の`pc8801.cpp`（BSD-3-Clause、Angelo Salese）のmk2sr cgrom領域定義・8×8 layoutと、`pc8001.cpp`（BSD-3-Clause、Curt Coder / Angelo Salese）の行・bit順を参照した独自Forth実装です。原本コード・コメントの転載や逐語翻訳はせず、caller-owned借用source/APIと0/1 byte展開は新規MITコードです。ANK領域はkanji1 offset1000H/800Hを参照し、ROMデータを同梱・複製しません。16×16漢字I/Oとは分けて扱います。[ANK文字パターン](docs/CHARACTERS.md)に形式と検証を記録します。

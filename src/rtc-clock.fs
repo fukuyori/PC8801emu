@@ -1,7 +1,8 @@
 \ Virtual RTC normal clock. Timing policy from fixed MAME upd1990a.cpp.
 \ BSD-3-Clause, copyright holders: Curt Coder, hap; conditions in
 \ LICENSES/BSD-3-Clause-RTC.txt. Gregorian helpers are this project's model.
-\ DOUT/TP are analytic half-period waveforms; TEST raw progression is separate.
+\ TEST raw40/carry and normal timer resume are supported. TEST READ DOUT
+\ pulse/raw event composition is completed by the following integration task.
 [UNDEFINED] PC88-RTC-CALENDAR [IF] INCLUDE ./rtc-calendar.fs [THEN]
 BASE @ DECIMAL
 VOCABULARY PC88-RTC-CLOCK
@@ -19,7 +20,9 @@ RTC-CLOCK>DATA-BASE CELL+ CONSTANT RTC-CLOCK>TP-PERIOD
 RTC-CLOCK>TP-PERIOD CELL+ CONSTANT RTC-CLOCK>TP-ORIGIN
 RTC-CLOCK>TP-ORIGIN CELL+ CONSTANT RTC-CLOCK>TP-BASE
 RTC-CLOCK>TP-BASE CELL+ CONSTANT RTC-CLOCK>TP-VALUE
-RTC-CLOCK>TP-VALUE CELL+ CONSTANT /RTC-CLOCK
+RTC-CLOCK>TP-VALUE CELL+ CONSTANT RTC-CLOCK>TEST-ORIGIN
+RTC-CLOCK>TEST-ORIGIN CELL+ CONSTANT RTC-CLOCK>TEST-DONE
+RTC-CLOCK>TEST-DONE CELL+ CONSTANT /RTC-CLOCK
 : RTC-NS>TICKS ( ns -- ticks )
  DUP 0< IF RTC-CLOCK-TIME-ERROR THROW THEN
  1000000000 /MOD 32768 * SWAP 32768 * 1000000000 / + ;
@@ -51,6 +54,21 @@ RTC-CLOCK>TP-VALUE CELL+ CONSTANT /RTC-CLOCK
 : RTC-CLOCK-COPY-TIME { source target -- }
  source RTC>TIME + target RTC>TIME + RTC-SERIAL-BYTES MOVE
  source RTC-YEAR@ target RTC>YEAR + ! ;
+: RTC-CLOCK-RAW40@ { rtc | raw -- value }
+ 0 TO raw 5 0 DO rtc RTC>TIME + I + C@ I 8 * LSHIFT raw OR TO raw LOOP raw ;
+: RTC-CLOCK-RAW40! { value rtc -- }
+ 5 0 DO value I 8 * RSHIFT 255 AND rtc RTC>TIME + I + C! LOOP ;
+: RTC-CLOCK-TEST-ADVANCE { now clock | core count delta before -- }
+ clock RTC-CLOCK-CORE TO core
+ core RTC-TEST? IF
+  now clock RTC-CLOCK>TEST-ORIGIN + @ - RTC-NS>TICKS 32 / 1+ TO count
+  count clock RTC-CLOCK>TEST-DONE + @ - TO delta
+  core RTC-HELD? 0= delta 0> AND IF
+   core RTC-CLOCK-RAW40@ TO before
+   before delta + 1- 32 RSHIFT 255 AND 0= 1 AND core RTC>DOUT + !
+   before delta + core RTC-CLOCK-RAW40!
+  THEN count clock RTC-CLOCK>TEST-DONE + !
+ THEN ;
 \ Call only after an explicit valid raw seed; no host wall clock is consulted.
 : RTC-CLOCK-INIT { now rtc clock | ticks -- }
  rtc 0= IF RTC-CLOCK-STATE-ERROR THROW THEN
@@ -58,6 +76,7 @@ RTC-CLOCK>TP-VALUE CELL+ CONSTANT /RTC-CLOCK
  rtc RTC-CALENDAR@ 2DROP 2DROP 2DROP DROP
  clock /RTC-CLOCK ERASE rtc clock RTC-CLOCK>CORE + !
  now clock RTC-CLOCK>NOW + ! ticks 32768 + clock RTC-CLOCK>NEXT + !
+ now clock RTC-CLOCK>TEST-ORIGIN + !
  rtc clock RTC-CLOCK-NORMAL RTC-CLOCK-COPY-TIME ;
 : RTC-CLOCK-ADVANCE { now clock | core ticks next count normal -- }
  clock RTC-CLOCK-CORE TO core
@@ -74,7 +93,7 @@ RTC-CLOCK>TP-VALUE CELL+ CONSTANT /RTC-CLOCK
    normal core RTC-CLOCK-COPY-TIME
    next count 32768 * + clock RTC-CLOCK>NEXT + !
   THEN
- THEN now clock RTC-CLOCK-WAVES now clock RTC-CLOCK>NOW + ! ;
+ THEN now clock RTC-CLOCK-WAVES now clock RTC-CLOCK-TEST-ADVANCE now clock RTC-CLOCK>NOW + ! ;
 : RTC-CLOCK-DATA-AT ( now clock -- bit ) DUP >R RTC-CLOCK-ADVANCE R> RTC-CLOCK-DATA@ ;
 : RTC-CLOCK-TP-AT ( now clock -- bit ) DUP >R RTC-CLOCK-ADVANCE R> RTC-CLOCK-TP@ ;
 : RTC-CLOCK-CONTROL! { value now clock -- }
@@ -101,20 +120,38 @@ RTC-CLOCK>TP-VALUE CELL+ CONSTANT /RTC-CLOCK
  ENDCASE
  \ MAME adjust(zero) is processed once before returning from the command.
  now clock RTC-CLOCK-WAVES ;
+: RTC-CLOCK-CHECK-NORMAL { count clock | second minute hour day month year weekday elapsed -- }
+ clock RTC-CLOCK-NORMAL RTC-CALENDAR@
+ TO weekday TO year TO month TO day TO hour TO minute TO second
+ year month day RTC-DATE>DAYS 86400 * hour 3600 * + minute 60 * + second + TO elapsed
+ count RTC-CALENDAR-DAYS 86400 * 1- elapsed - > IF RTC-CALENDAR-RANGE THROW THEN ;
+: RTC-CLOCK-EXIT-CHECK { state now clock | core command ticks next -- }
+ clock RTC-CLOCK-CORE TO core now RTC-NS>TICKS TO ticks
+ now clock RTC-CLOCK-NOW@ < IF RTC-CLOCK-TIME-ERROR THROW THEN
+ core RTC>STB + @ state 0= OR IF EXIT THEN
+ core RTC-TEST? 0= core RTC-HELD? OR IF EXIT THEN
+ core RTC>UNLATCHED + @ TO command
+ command 0= command 4 7 WITHIN OR IF
+  clock RTC-CLOCK>NEXT + @ TO next
+  ticks next >= IF ticks next - 32768 / 1+ clock RTC-CLOCK-CHECK-NORMAL THEN
+ THEN ;
 : RTC-CLOCK-STB! { state now clock | core rising held test -- }
+ state now clock RTC-CLOCK-EXIT-CHECK
  now clock RTC-CLOCK-ADVANCE clock RTC-CLOCK-CORE TO core
  core RTC>STB + @ 0= state 0<> AND TO rising
  core RTC-HELD? TO held core RTC-TEST? TO test
  state core RTC-STB!
  rising IF
   core RTC-COMMAND@ 2 = IF core clock RTC-CLOCK-NORMAL RTC-CLOCK-COPY-TIME THEN
-  held core RTC-HELD? 0= AND IF now clock RTC-CLOCK-RELEASE THEN
-  \ Provisional TEST policy: frozen normal calendar, fresh 1s on leaving TEST.
-  \ TEST raw-counter and reference timer-resume semantics are added separately.
-  test core RTC-TEST? 0= AND IF
-   now RTC-NS>TICKS 32768 + clock RTC-CLOCK>NEXT + !
-  THEN
+  held core RTC-HELD? 0= AND core RTC-TEST? 0= AND IF now clock RTC-CLOCK-RELEASE THEN
   now test clock RTC-CLOCK-COMMAND-WAVES
+  core RTC-COMMAND@ 7 = IF
+   now clock RTC-CLOCK>TEST-ORIGIN + ! 0 clock RTC-CLOCK>TEST-DONE + !
+   now clock RTC-CLOCK-TEST-ADVANCE
+  THEN
+  \ Enabling the normal timer preserves its original expiration. If overdue,
+  \ process all due seconds now. A real TIME_SET release above resets it first.
+  test core RTC-TEST? 0= AND IF now clock RTC-CLOCK-ADVANCE THEN
  THEN ;
 PREVIOUS PREVIOUS PREVIOUS DEFINITIONS
 BASE !
