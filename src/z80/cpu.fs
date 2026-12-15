@@ -1,6 +1,8 @@
 \ Z80 instructions (NMOS), all of them, with the undocumented ones and the flag bits 5 and 3.
 \ Memory is the page table of bus.fs. Every access has its own time inside the instruction, so that a
 \ machine can add wait states ("contention") for the address that is on the bus at that time.
+\ Local MIT extension: compile-time debug bus observer; vendor original is unchanged.
+[UNDEFINED] PC88-Z80-TRACE-BUILD [IF] FALSE CONSTANT PC88-Z80-TRACE-BUILD [THEN]
 
 \ ---- Registers. Pairs are cells holding 16 bits; the high register is the second byte of the cell,
 \ the low one the first (Sigma runs on little-endian hosts only).
@@ -40,6 +42,31 @@ PORTS-RESET
 
 TEXT: +T ( n -- ) CYCLES +!
 TEXT: CONTEND ( address -- address ) DUP 8 RSHIFT CONTEND-PAGES + C@ IF DUP CONTEND-XT @ EXECUTE THEN
+PC88-Z80-TRACE-BUILD [IF]
+\ These debug globals are outside all CPU context ABI regions. Observers are trusted
+\ readers and must not run CPU/bus operations, mutate CYCLES, or change providers.
+-9330 CONSTANT Z80-TRACE-STATE-ERROR
+0 CONSTANT Z80-BUS-M1 1 CONSTANT Z80-BUS-RD 2 CONSTANT Z80-BUS-WR
+3 CONSTANT Z80-BUS-IDLE 4 CONSTANT Z80-BUS-HALT
+VARIABLE Z80-TRACE-KIND VARIABLE Z80-TRACE-ADDRESS VARIABLE Z80-TRACE-BASE VARIABLE Z80-TRACE-START
+VARIABLE Z80-TRACE-BUSY FALSE Z80-TRACE-BUSY !
+DEFER Z80-BUS-OBSERVER \ ( kind address base-t start-t end-t -- )
+: (NO-Z80-BUS-OBSERVER) ( kind address base-t start-t end-t -- ) 2DROP 2DROP DROP ;
+' (NO-Z80-BUS-OBSERVER) IS Z80-BUS-OBSERVER
+: (Z80-TRACE-BEGIN) ( address kind base-t -- address )
+ Z80-TRACE-BUSY @ IF Z80-TRACE-STATE-ERROR THROW THEN
+ Z80-TRACE-BASE ! Z80-TRACE-KIND ! DUP Z80-TRACE-ADDRESS ! CYCLES @ Z80-TRACE-START ! ;
+: (Z80-TRACE-END) { | error -- }
+ TRUE Z80-TRACE-BUSY !
+ Z80-TRACE-KIND @ Z80-TRACE-ADDRESS @ Z80-TRACE-BASE @ Z80-TRACE-START @ CYCLES @
+ ['] Z80-BUS-OBSERVER CATCH DUP IF >R 2DROP 2DROP DROP R> THEN TO error
+ FALSE Z80-TRACE-BUSY ! error THROW ;
+TEXT: OPCODE ( -- byte ) R.PC @ Z80-BUS-M1 4 (Z80-TRACE-BEGIN) CONTEND DUP 1+ 65535 AND R.PC ! 1 R.R +! 4 +T DUP 8 RSHIFT CELLS READ-PAGES + @ ?DUP IF + C@ ELSE 3 IO-READ THEN (Z80-TRACE-END)
+: RD ( address -- byte ) Z80-BUS-RD 3 (Z80-TRACE-BEGIN) CONTEND 3 +T DUP 8 RSHIFT CELLS READ-PAGES + @ ?DUP IF + C@ ELSE 2 IO-READ THEN (Z80-TRACE-END) ;
+: WR ( byte address -- ) Z80-BUS-WR 3 (Z80-TRACE-BEGIN) CONTEND 3 +T DUP 8 RSHIFT CELLS WRITE-PAGES + @ ?DUP IF + C! ELSE 2 IO-WRITE THEN (Z80-TRACE-END) ;
+: IDLE { address n -- }
+ n 0 ?DO address Z80-BUS-IDLE 1 (Z80-TRACE-BEGIN) CONTEND DROP 1 +T (Z80-TRACE-END) LOOP ;
+[ELSE]
 \ Memory-mapped I/O sees in IO-CYCLE the second T-state of the cycle, when the CPU asserts the read or write.
 \ The opcode fetch (M1): 4 T-states, R counts it.
 TEXT: OPCODE ( -- byte ) R.PC @ CONTEND DUP 1+ 65535 AND R.PC ! 1 R.R +! 4 +T DUP 8 RSHIFT CELLS READ-PAGES + @ ?DUP IF + C@ ELSE 3 IO-READ THEN
@@ -47,6 +74,7 @@ TEXT: OPCODE ( -- byte ) R.PC @ CONTEND DUP 1+ 65535 AND R.PC ! 1 R.R +! 4 +T DU
 : WR ( byte address -- ) CONTEND 3 +T DUP 8 RSHIFT CELLS WRITE-PAGES + @ ?DUP IF + C! ELSE 2 IO-WRITE THEN ;
 : IDLE ( address n -- ) \ cycles without memory, with this address on the bus
  OVER 8 RSHIFT CONTEND-PAGES + C@ IF 0 ?DO DUP CONTEND-XT @ EXECUTE 1 +T LOOP DROP ELSE +T DROP THEN ;
+[THEN]
 : IR ( -- address ) \ what the bus holds after an opcode fetch: I and the R of that fetch
  R.I @ 8 LSHIFT R.R @ 1- R-ADJ @ + 127 AND OR R7 @ OR ;
 : IR-IDLE ( n -- ) IR SWAP IDLE ;
@@ -172,10 +200,16 @@ VARIABLE INT-ACK-XT \ local extension: 0 or accepted-INT callback ( -- byte ), C
  R.IM @ IF 56 ELSE BUS-BYTE @ DUP 199 AND 199 <> IF -4590 THROW THEN 56 AND THEN TAKEN ; \ IM 0: only an RST
 \ The NMI: an opcode fetch at PC whose byte is not used, one more T-state, then the pushes
 : TAKE-NMI ( -- ) NEVER NMI-AT ! OPCODE DROP R.PC @ 1-W R.PC ! 0 IFF1 ! 1 IR-IDLE 102 TAKEN ;
+PC88-Z80-TRACE-BUILD [IF]
+\ Debug variant records logical HALT progress; it performs no fake memory READ.
+: HALT-STEPS { limit-t -- } BEGIN R.PC @ Z80-BUS-HALT 4 (Z80-TRACE-BEGIN) CONTEND DROP
+ 4 +T 1 R.R +! (Z80-TRACE-END) CYCLES @ limit-t >= UNTIL ;
+[ELSE]
 : HALT-STEPS ( until -- ) \ a halted CPU fetches at PC and does nothing, 4 T-states at a time, at least once
  R.PC @ DUP 8 RSHIFT CONTEND-PAGES + C@ IF
   SWAP >R BEGIN DUP CONTEND-XT @ EXECUTE 4 +T 1 R.R +! CYCLES @ R@ < 0= UNTIL R> 2DROP
  ELSE DROP CYCLES @ - 3 + 4 / 1 MAX DUP R.R +! 4 * +T THEN ;
+[THEN]
 
 \ ---- Opcode tables
 CREATE MAIN-OPS 256 CELLS ALLOT CREATE CB-OPS 256 CELLS ALLOT CREATE ED-OPS 256 CELLS ALLOT
