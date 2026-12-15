@@ -1,0 +1,104 @@
+\ ZIP container metadata for disk images. New code under MIT; see LICENSE.
+\ Sigma's public ZIP API is the runtime host/container service, not a native
+\ CPU/FDC emulator. API/source baseline: Forth Sigma 0.15.3, fixed revision
+\ 1ebef4af1f6ae4713af9ce15a7d7a2860543969a, src/extension/zip.fs (MIT).
+REQUIRE-EXTENSION
+BASE @ DECIMAL
+VOCABULARY PC88-DISK-IMAGE
+ALSO EXTENSION ALSO PC88-DISK-IMAGE DEFINITIONS
+
+-4650 CONSTANT DISK-ZIP-STATE-ERROR
+-4651 CONSTANT DISK-ZIP-LIMIT-ERROR
+-4652 CONSTANT DISK-ZIP-INDEX-ERROR
+8388608 CONSTANT DISK-ZIP-DEFAULT-LIMIT
+0 CONSTANT DISK-ZIP>MARK
+1 CELLS CONSTANT DISK-ZIP>ARCHIVE-LIMIT
+2 CELLS CONSTANT DISK-ZIP>ENTRY-LIMIT
+3 CELLS CONSTANT DISK-ZIP>HANDLE
+4 CELLS CONSTANT DISK-ZIP>TABLE
+5 CELLS CONSTANT DISK-ZIP>COUNT
+6 CELLS CONSTANT DISK-ZIP>DATA
+7 CELLS CONSTANT DISK-ZIP>DATA-SIZE
+8 CELLS CONSTANT DISK-ZIP-CONTEXT-BYTES
+
+: DISK-ZIP-REQUIRE ( context -- context )
+ DUP DISK-ZIP>MARK + @ OVER <> IF DISK-ZIP-STATE-ERROR THROW THEN ;
+: DISK-ZIP-OPEN? ( context -- flag ) DISK-ZIP-REQUIRE DISK-ZIP>HANDLE + @ 0<> ;
+: DISK-ZIP-REQUIRE-OPEN ( context -- context )
+ DISK-ZIP-REQUIRE DUP DISK-ZIP-OPEN? 0= IF DISK-ZIP-STATE-ERROR THROW THEN ;
+: DISK-ZIP-INIT { context -- }
+ context DISK-ZIP>MARK + @ context = IF
+  context DISK-ZIP>HANDLE + @ context DISK-ZIP>TABLE + @ OR
+  context DISK-ZIP>DATA + @ OR IF DISK-ZIP-STATE-ERROR THROW THEN
+ THEN
+ context DISK-ZIP-CONTEXT-BYTES ERASE context context DISK-ZIP>MARK + !
+ DISK-ZIP-DEFAULT-LIMIT context DISK-ZIP>ARCHIVE-LIMIT + !
+ DISK-ZIP-DEFAULT-LIMIT context DISK-ZIP>ENTRY-LIMIT + ! ;
+: DISK-ZIP-LIMITS! { archive entry context -- }
+ context DISK-ZIP-REQUIRE DROP
+ context DISK-ZIP-OPEN? IF DISK-ZIP-STATE-ERROR THROW THEN
+ archive 22 < entry 688 < OR archive $FFFFFFFE > OR entry $FFFFFFFE > OR
+ IF DISK-ZIP-LIMIT-ERROR THROW THEN
+ archive context DISK-ZIP>ARCHIVE-LIMIT + ! entry context DISK-ZIP>ENTRY-LIMIT + ! ;
+: DISK-ZIP-LIMITS@ ( context -- archive entry )
+ DISK-ZIP-REQUIRE DUP DISK-ZIP>ARCHIVE-LIMIT + @ SWAP DISK-ZIP>ENTRY-LIMIT + @ ;
+: DISK-ZIP-FREE-FIELD ( field -- ior )
+ DUP @ SWAP 0 SWAP ! ?DUP IF FREE ELSE 0 THEN ;
+: DISK-ZIP-CLOSE { context | handle table-error data-error close-error -- }
+ context DISK-ZIP-REQUIRE DROP
+ context DISK-ZIP>TABLE + DISK-ZIP-FREE-FIELD TO table-error
+ context DISK-ZIP>DATA + DISK-ZIP-FREE-FIELD TO data-error
+ 0 context DISK-ZIP>COUNT + ! 0 context DISK-ZIP>DATA-SIZE + !
+ context DISK-ZIP>HANDLE + @ TO handle 0 context DISK-ZIP>HANDLE + !
+ 0 TO close-error handle IF handle ZIP-CLOSE TO close-error THEN
+ table-error THROW data-error THROW close-error THROW ;
+
+\ ZIP-SIZE is an untrusted claim. The archive itself is bounded before ZIP-OPEN
+\ because that public word allocates its directory internally. This assumes a
+\ stable file during preflight/open/read; it is not a defense against concurrent
+\ external replacement. Both limits are resource policy, not D88 format limits.
+: DISK-ZIP-CHECK-SIZE { fid limit -- bytes }
+ fid FILE-SIZE THROW 0<> IF DROP DISK-ZIP-LIMIT-ERROR THROW THEN
+ DUP 22 < OVER limit > OR IF DISK-ZIP-LIMIT-ERROR THROW THEN ;
+: DISK-ZIP-CHECK-ARCHIVE { path length limit | fid failure size close-error -- }
+ path length R/O BIN OPEN-FILE THROW TO fid
+ fid limit ['] DISK-ZIP-CHECK-SIZE CATCH TO failure
+ failure IF 2DROP ELSE TO size THEN
+ fid CLOSE-FILE TO close-error failure THROW close-error THROW ;
+: DISK-ZIP-CANDIDATE? { name length -- flag }
+ length 4 < IF FALSE EXIT THEN
+ name length 4 - + { suffix -- }
+ suffix C@ [CHAR] . = suffix 1+ C@ 32 OR [CHAR] d = AND
+ suffix 2 + C@ [CHAR] 8 = AND suffix 3 + C@ [CHAR] 8 = AND ;
+: DISK-ZIP-OPEN-BODY { path length context | handle entries table count -- }
+ path length context DISK-ZIP>ARCHIVE-LIMIT + @ DISK-ZIP-CHECK-ARCHIVE
+ path length ZIP-OPEN THROW TO handle handle context DISK-ZIP>HANDLE + !
+ handle ZIP-COUNT TO entries 0 TO count
+ entries IF
+  entries CELLS ALLOCATE THROW TO table table context DISK-ZIP>TABLE + !
+  entries 0 DO
+   I handle ZIP-NAME DISK-ZIP-CANDIDATE? IF
+    I table count CELLS + ! count 1+ TO count
+   THEN
+  LOOP
+ THEN count context DISK-ZIP>COUNT + ! ;
+: DISK-ZIP-OPEN { path length context | failure cleanup-error -- }
+ context DISK-ZIP-REQUIRE DROP
+ context DISK-ZIP-OPEN? IF DISK-ZIP-STATE-ERROR THROW THEN
+ path length context ['] DISK-ZIP-OPEN-BODY CATCH TO failure
+ failure IF
+  DROP 2DROP context ['] DISK-ZIP-CLOSE CATCH TO cleanup-error
+  cleanup-error IF DROP THEN failure THROW
+ THEN ;
+: DISK-ZIP-COUNT ( context -- count ) DISK-ZIP-REQUIRE-OPEN DISK-ZIP>COUNT + @ ;
+: DISK-ZIP-ENTRY { index context -- entry }
+ context DISK-ZIP-REQUIRE-OPEN DROP
+ index 0 context DISK-ZIP-COUNT WITHIN 0= IF DISK-ZIP-INDEX-ERROR THROW THEN
+ context DISK-ZIP>TABLE + @ index CELLS + @ ;
+: DISK-ZIP-NAME { index context -- c-addr u }
+ index context DISK-ZIP-ENTRY context DISK-ZIP>HANDLE + @ ZIP-NAME ;
+: DISK-ZIP-SIZE { index context -- bytes }
+ index context DISK-ZIP-ENTRY context DISK-ZIP>HANDLE + @ ZIP-SIZE ;
+
+PREVIOUS PREVIOUS DEFINITIONS
+BASE !
