@@ -99,7 +99,7 @@ def main():
     inputs=[ROOT/'src/audio/fm-envelope.fs',ROOT/'tests/audio/reference/ssgeg-parts.cpp',Path(__file__),ROOT/'vendor/ymfm/manifest.json',forth]
     data={'reference_revision':'7c14828549bcfc0fde5347aa32518eb25386d68b','rows_exact':len(observed),'cycle_rows':336,'linear_rows':2048,'repeat_exact':True,'negative_mutations_rejected':4,'canonical_sha256':hashlib.sha256(json.dumps(observed,separators=(',',':')).encode()).hexdigest(),'sigma_sha256':digest(Path(sigma)),'command':command,'compiler_version':subprocess.check_output([zig,'version'],text=True).strip(),'inputs_sha256':{str(p.relative_to(ROOT)):digest(p) for p in inputs},'full_forth_ssgeg_checked':False,'hardware_checked':False}
     report.write_text(json.dumps(data,indent=2)+'\n',encoding='utf-8',newline='\n')
-    print('2384 primitive rows exact; repeat exact; 4 negatives rejected; full SSG-EG not connected')
+    print('2384 primitive rows exact; repeat exact; 4 negatives rejected; component comparison only')
 
 
 if __name__=='__main__':

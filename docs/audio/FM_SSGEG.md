@@ -70,3 +70,18 @@ python scripts/check-fm-ssgeg-parts.py --sigma ./.work/sigma-fixed/bin/sigma.exe
 固定Sigma0.15.3で37,509 checks成功。全1024減衰×反転2、全1024減衰×17increment×enabled/disabled、全rawmode/4stage/反転2の境界とrestart要求を確認した。通常attack73、D/S45、release116、CSM112 checksも成功した。
 
 原本operator.clockを使う部品oracleで2,384行（cycle336、linear2,048）がForthと完全一致し、2回再現・4負例拒否を確認した。clock側のEG更新を止めてhold/位相だけを見る試験と、native実効rate/増分で4倍線形更新を見る試験を分ける。再attackが必要な連続modeのdecay/sustain・512以上は部品比較から除外し、2555の完全列で扱う。raw保存値の注入は検証専用。報告は `.work/fm-ssgeg-parts/result.json` に実装/検査器/Sigma/native入力hashとともに保存する。これは完全なSSG-EG実行時やnative PCMの一致ではない。
+
+## 2555：実行時への接続
+
+上記の「未接続」「SSG拒否」は2554までの状態。2555で全8modeを通常のFM実行経路へ接続した。SSG cycleを毎FM tick、通常EGのdivider判定より先に処理する。連続modeでdecay/sustainから再attackし、KEY由来のattackとは位相resetと初期反転の設定を分ける。KEY OFFは反転raw減衰を変換して反転を解除する。operatorの出力は反転後の減衰へTLを加え、quiet判定は原本どおりraw減衰に従う。
+
+```powershell
+.\.work\sigma-fixed\bin\sigma.exe tests/audio/fm-ssgeg.fs
+python scripts/check-fm-ssgeg.py --sigma ./.work/sigma-fixed/bin/sigma.exe
+```
+
+新単体93 checks成功。全8modeのKEY ON/OFF・反転減衰補正、4連続modeの再attack・位相reset/保持と反転引継ぎ、出力TL/純粋getter、disable時解除を確認した。旧拒否期待は受理・counter更新・CSM消費の検証へ置換し、attack73/D-S45/release116/operator24/channel80/CSM118/部品37509 checksが成功した。channelの2件減少は、受理したclockで全contextが不変という古い拒否条件を削除したため。CSMはSSG slotと共存する全KEY/live確認を増やした。
+
+18caseの完全列は36,864行・552,960整数がForthと原本で完全一致した。engineのdirty/cadenceを用いてclockし、全15列とoperator raw出力を比較する。Forth側を2回採取して再現を確認し、54負例を拒否した。phase移動・正規化・許容差は0。getter前後の全FM contextも不変を要求する。報告 `.work/fm-ssgeg/result.json` に元参照reportと全runtime source/Sigma hashを保持する。
+
+この結果はFMオペレータ状態・raw出力の比較で、全FM channelのDAC後PCM、SSG-EGとCSMの全組合せ、host音声、実機を同時に確認したものではない。全体の通常/CH3/CSM/native PCM回帰は2556で行う。

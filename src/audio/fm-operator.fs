@@ -38,7 +38,7 @@ ALSO PC88-FM ALSO PC88-FM-PHASE ALSO PC88-FM-ENVELOPE ALSO PC88-FM-TABLES ALSO P
  ch slot fm FM-EG-VALIDATE-OP ch slot fm FM-EG-ATTEN@ 896 > ;
 : FM-OPERATOR-ATTEN@ { ch slot fm -- attenuation }
  ch slot fm FM-EG-VALIDATE-OP
- ch slot fm FM-EG-ATTEN@ ch slot fm FM-TL@ 3 LSHIFT + 1023 MIN ;
+ ch slot fm FM-SSG-ATTEN@ ch slot fm FM-TL@ 3 LSHIFT + 1023 MIN ;
 : FM-OPERATOR-SAMPLE { phase ch slot fm | wave value -- signed14 }
  ch slot fm FM-OPERATOR-QUIET? IF 0 EXIT THEN
  phase FM-WAVE@ TO wave

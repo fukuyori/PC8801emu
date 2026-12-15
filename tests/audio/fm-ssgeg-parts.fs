@@ -45,7 +45,7 @@ CREATE SG /FM ALLOT CREATE SG-SAVED /FM ALLOT
  ['] BAD-INCREMENT CATCH FM-EG-ARGUMENT-ERROR S" increment range" CHECK
  ['] BAD-ATTEN CATCH FM-EG-ARGUMENT-ERROR S" attenuation range" CHECK
  8 3 511 0 SG-INJECT SG SG-SAVED /FM MOVE
- ['] SG-CLOCK CATCH FM-EG-UNSUPPORTED-ERROR S" runtime remains explicitly unsupported until integration" CHECK
- SG /FM SG-SAVED /FM COMPARE 0 S" rejected clock keeps helper state" CHECK ;
+ ['] SG-CLOCK CATCH 0 S" SSG runtime clock now connected" CHECK
+ SG FM-EG-COUNTER@ SG-SAVED FM-EG-COUNTER + @ FM-EG-NEXT-COUNTER S" connected clock advances counter" CHECK ;
 TEST-ATTENUATION TEST-LINEAR TEST-CYCLES TEST-ERRORS
 TEST-END BYE
