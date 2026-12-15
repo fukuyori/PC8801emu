@@ -53,6 +53,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--sigma',required=True)
     parser.add_argument('--zig',default='zig')
+    parser.add_argument('--chip-api',action='store_true',help='Use the public three-channel FM aggregation API')
     args=parser.parse_args()
     build=(ROOT/'.work/fm-ssgeg-pcm').resolve()
     if not build.is_relative_to((ROOT/'.work').resolve()):
@@ -80,7 +81,12 @@ def main():
             label='native' if native else 'state'
             count,width,step=(CSM.DURATION//4,2,4) if native else (CSM.DURATION//72,100,72)
             expected_data=subprocess.check_output([str(executable)]+(['--native'] if native else []),input=data,cwd=ROOT,env=env,timeout=45)
-            source=build/(name+'-'+label+'.fs');source.write_text(CSM.program(events,native=native),encoding='utf-8',newline='\n')
+            text=CSM.program(events,native=native)
+            if args.chip_api:
+                text=text.replace('/src/audio/fm-channel.fs','/src/audio/fm-chip.fs')
+                text=text.replace('ALSO PC88-FM-CHANNEL DEFINITIONS','ALSO PC88-FM-CHANNEL ALSO PC88-FM-CHIP DEFINITIONS')
+                text=text.replace('3 0 DO I CCTX FM-CHANNEL-SAMPLE CHELD +! LOOP','CCTX FM-CHIP-SAMPLE CHELD !')
+            source=build/(name+'-'+label+'.fs');source.write_text(text,encoding='utf-8',newline='\n')
             actual_data=subprocess.check_output([sigma,str(source)],cwd=ROOT,timeout=60)
             expected,actual=CSM.rows(expected_data,count,width,step),CSM.rows(actual_data,count,width,step)
             CSM.compare(expected,actual)
@@ -111,13 +117,15 @@ def main():
     inputs=[ROOT/'src/audio'/name for name in ('fm-state.fs','fm-phase.fs','fm-envelope.fs','fm-operator.fs','fm-channel.fs','fm-tables.fs')]
     inputs += [Path(__file__),ROOT/'scripts/check-fm-csm.py',ROOT/'tests/audio/reference/csm.cpp',
                ROOT/'tests/audio/fm-ssgeg-cases.json',ROOT/'vendor/ymfm/manifest.json']
+    if args.chip_api:
+        inputs.append(ROOT/'src/audio/fm-chip.fs')
     data={'reference_revision':CSM.SHA,'cases':results,'native_frames_exact':sum(row['native']['rows_exact'] for row in results),
           'mixed_state_integers_exact':sum(row.get('state',{}).get('integers_exact',0) for row in results),
           'negative_mutations_rejected':sum(row['native']['negative_mutations_rejected']+row.get('state',{}).get('negative_mutations_rejected',0) for row in results),
           'integer_tolerance':0,'alignment_shift':0,'sigma_sha256':digest(Path(sigma)),'command':command,
           'compiler_version':subprocess.check_output([zig,'version'],text=True).strip(),
           'inputs_sha256':{str(p.relative_to(ROOT)):digest(p) for p in inputs},
-          'timer_expiry_explicitly_injected':True,'runtime_timer_deadline_checked':False,'hardware_checked':False}
+          'chip_api_checked':args.chip_api,'timer_expiry_explicitly_injected':True,'runtime_timer_deadline_checked':False,'hardware_checked':False}
     report.write_text(json.dumps(data,indent=2)+'\n',encoding='utf-8',newline='\n')
     print(f'PASS {data["native_frames_exact"]} native frames / {data["mixed_state_integers_exact"]} mixed state integers exact; {data["negative_mutations_rejected"]} negatives')
 
