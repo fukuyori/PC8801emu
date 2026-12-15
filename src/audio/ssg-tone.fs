@@ -76,14 +76,17 @@ CREATE SSG-AMPLITUDES
    0 TO count I ssg SSG-TONE-STATE@ 1 XOR ssg SSG>STATES + I CELLS + !
   THEN count ssg SSG>COUNTS + I CELLS + !
  LOOP ;
-: SSG-FIXED-OUTPUT { noise channel ssg | mixer volume -- amplitude }
+: SSG-OUTPUT { noise envelope channel ssg | mixer volume -- amplitude }
  channel SSG-CHANNEL-CHECK ssg SSG-CHECK DROP
- noise 0 2 WITHIN 0= IF SSG-ARGUMENT-ERROR THROW THEN
+ noise 0 2 WITHIN envelope 0 32 WITHIN AND 0= IF SSG-ARGUMENT-ERROR THROW THEN
  channel 8 + ssg SSG-REG@ TO volume
- volume 16 AND IF SSG-UNSUPPORTED-ERROR THROW THEN
  7 ssg SSG-REG@ TO mixer
  mixer channel RSHIFT 1 AND channel ssg SSG-TONE-STATE@ OR
  mixer channel 3 + RSHIFT 1 AND noise OR AND 0= IF 0 EXIT THEN
- volume 15 AND 2 * DUP IF 1 OR THEN CELLS SSG-AMPLITUDES + @ ;
+ volume 16 AND IF envelope ELSE volume 15 AND 2 * DUP IF 1 OR THEN THEN
+ CELLS SSG-AMPLITUDES + @ ;
+: SSG-FIXED-OUTPUT { noise channel ssg -- amplitude }
+ channel SSG-CHANNEL-CHECK channel 8 + ssg SSG-REG@ 16 AND
+ IF SSG-UNSUPPORTED-ERROR THROW THEN noise 0 channel ssg SSG-OUTPUT ;
 PREVIOUS DEFINITIONS
 BASE !
