@@ -133,3 +133,5 @@ CSMのTimerA通知・dirty更新とnormal KEYとの合成、prepare後のCSM sou
 `src/disk-ppi-link.fs`は固定MAME `pc80s31k.cpp` のA/B交差・C上位→相手下位というmailbox接続事実を参照した独自MITコードです。原本はBSD-3-Clause、Angelo Salese / Olivier Galibert。原本コード・コメントの転載や逐語翻訳はありません。immutable payload、時刻配送、caller-owned APIは新規実装。[接続仕様](docs/DISK_PPI_LINK.md)にmode0互換範囲と未接続APIを記録します。
 
 FM SSG-EGの反転減衰、hold/alternate境界、位相reset/restart要求と4倍線形減衰の内部部品も固定ymfm `ymfm_fm.ipp` の `clock_ssg_eg_state` / `clock_envelope` / `envelope_attenuation` から `fm-envelope.fs` へ移したBSD-3-Clause派生です。Copyright (c) 2021, Aaron Giles。既存全文通知を保持。API/配置・部品oracleは独自MIT、完全clock接続は次工程です。[SSG-EG](docs/audio/FM_SSGEG.md)に比較範囲を記録します。
+
+`src/audio/opn-timer.fs`のtimer lifecycle、status/IRQstate、mode書込・満了・resetは固定ymfm `ymfm_fm.ipp` の `update_timer` / `engine_timer_expired` / `engine_check_interrupts` / `engine_mode_write` / resetからForthへ移したBSD-3-Clause派生です。Copyright (c) 2021, Aaron Giles。全文通知を先頭に保持。caller-owned配置/APIと原本検証wrapperは独自MIT。[OPN timer](docs/audio/OPN_TIMER.md)にIRQ observer・CPU bus未接続の範囲を記録します。
