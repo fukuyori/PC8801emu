@@ -30,4 +30,6 @@ sigma tests/z80/mix.fs -e "ALSO Z80 1 MIX-TIME BYE"
 
 ROM・ゲーム・ディスクイメージは含みません。手元のデータはGit除外対象の `roms/` に置きます。単独実行ファイルにも含めず、起動後に外部ファイルから読み込みます。
 
+人工ROMの試験は `python scripts/test-rom-set.py --sigma <Sigma実行ファイル>`。手元のROMの指紋と一式ロードは `python scripts/check-local-roms.py --sigma <Sigma実行ファイル> --require` で確認できます。既定配置は `roms/pc8801mk2sr/` と `roms/pc80s31/` です。ROMがない環境では `--require` を省略すると明示的にスキップし、終了コード77を返します。この検査の成功はBASIC起動の成功ではありません。
+
 新規コードのライセンスはMITです。取り込むコードのライセンスは各出典に従います。
