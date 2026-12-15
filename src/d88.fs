@@ -18,6 +18,7 @@ ALSO PC88-D88 DEFINITIONS
 -4642 CONSTANT D88-STATE-ERROR
 -4643 CONSTANT D88-SECTOR-ERROR
 -4644 CONSTANT D88-SECTOR-INDEX-ERROR
+-4645 CONSTANT D88-IMAGE-INDEX-ERROR
 16 CONSTANT D88-SECTOR-HEADER-BYTES
 
 0 CONSTANT D88>IMAGE
@@ -174,6 +175,61 @@ D88>SECTOR-COUNTS D88-TRACK-COUNT CELLS + CONSTANT D88-CONTEXT-BYTES
   THEN
   sector D88-NEXT-SECTOR TO sector
  LOOP 0 ;
+
+\ Concatenation is described by fixed MAME d88_dsk.cpp and by fixed QUASI88
+\ image.c:d88_search_image, which advances by each declared image size.
+\ The bundle view validates ALL image headers before publishing its index.
+\ Every input byte must belong to one declared image; a dangling tail fails.
+\ It does not validate sectors in unselected images, nor choose a media type.
+\ Bundle/image contexts and input must be separate caller-owned memory. Keep
+\ image structure unchanged while these views are valid; reparse after edits.
+0 CONSTANT D88>BUNDLE-IMAGE
+1 CELLS CONSTANT D88>BUNDLE-LENGTH
+2 CELLS CONSTANT D88>BUNDLE-COUNT
+3 CELLS CONSTANT D88>BUNDLE-VALID
+4 CELLS CONSTANT D88>BUNDLE-SCRATCH
+D88>BUNDLE-SCRATCH D88-CONTEXT-BYTES + CONSTANT D88-BUNDLE-BYTES
+: D88-BUNDLE-RESET ( bundle -- ) D88-BUNDLE-BYTES ERASE ;
+: D88-BUNDLE-VALID? ( bundle -- flag ) D88>BUNDLE-VALID + @ 0<> ;
+: D88-REQUIRE-BUNDLE ( bundle -- bundle )
+ DUP D88-BUNDLE-VALID? 0= IF D88-STATE-ERROR THROW THEN ;
+: D88-SCAN-BUNDLE { image available bundle | offset count scratch size -- }
+ available D88-HEADER-BYTES < IF D88-HEADER-ERROR THROW THEN
+ bundle D88>BUNDLE-SCRATCH + TO scratch
+ 0 TO offset 0 TO count
+ BEGIN offset available < WHILE
+  image offset + available offset - scratch D88-PARSE-HEADER
+  scratch D88-IMAGE-SIZE TO size
+  offset size + TO offset count 1+ TO count
+ REPEAT
+ image bundle D88>BUNDLE-IMAGE + !
+ available bundle D88>BUNDLE-LENGTH + !
+ count bundle D88>BUNDLE-COUNT + !
+ TRUE bundle D88>BUNDLE-VALID + ! ;
+: D88-PARSE-BUNDLE { image available bundle | failure -- }
+ bundle D88-BUNDLE-RESET
+ image available bundle ['] D88-SCAN-BUNDLE CATCH TO failure
+ failure IF DROP 2DROP bundle D88-BUNDLE-RESET failure THROW THEN ;
+: D88-BUNDLE-COUNT ( bundle -- count ) D88-REQUIRE-BUNDLE D88>BUNDLE-COUNT + @ ;
+: D88-BUNDLE-OFFSET { index bundle | offset image -- offset }
+ bundle D88-REQUIRE-BUNDLE DROP
+ index 0 bundle D88-BUNDLE-COUNT WITHIN 0= IF D88-IMAGE-INDEX-ERROR THROW THEN
+ bundle D88>BUNDLE-IMAGE + @ TO image 0 TO offset
+ index 0 ?DO offset image offset + 28 + D88-LE32@ + TO offset LOOP offset ;
+: D88-BUNDLE-IMAGE { index bundle | image -- addr bytes }
+ index bundle D88-BUNDLE-OFFSET bundle D88>BUNDLE-IMAGE + @ + TO image
+ image image 28 + D88-LE32@ ;
+: D88-BUNDLE-SIZE ( index bundle -- bytes ) D88-BUNDLE-IMAGE NIP ;
+: D88-BUNDLE-LABEL { index bundle | image length -- c-addr u }
+ index bundle D88-BUNDLE-IMAGE DROP TO image 0 TO length
+ BEGIN length D88-LABEL-BYTES < WHILE
+  image length + C@ 0= IF image length EXIT THEN length 1+ TO length
+ REPEAT image D88-LABEL-BYTES ;
+\ Selection publishes a HEADER-only image context. Call VALIDATE-SECTORS
+\ explicitly when sector access is required; its scope is this selected image.
+: D88-SELECT-IMAGE { index bundle context -- }
+ context D88-RESET
+ index bundle D88-BUNDLE-IMAGE context D88-PARSE-HEADER ;
 
 PREVIOUS DEFINITIONS
 BASE !
