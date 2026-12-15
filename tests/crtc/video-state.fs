@@ -1,0 +1,149 @@
+INCLUDE ./../../src/video-state.fs
+INCLUDE ./../support/assert.fs
+ONLY FORTH ALSO PC88-CRTC ALSO PC88-DMA ALSO PC88-TIME ALSO PC88-VIDEO-STATE ALSO PC88-TEST DEFINITIONS DECIMAL
+CREATE FRONT-CRT /CRTC ALLOT CREATE FRONT-DMA /DMA ALLOT
+CREATE BACKEND /VIDEO-STATE ALLOT BACKEND /VIDEO-STATE ERASE
+CREATE SECOND /VIDEO-STATE ALLOT SECOND /VIDEO-STATE ERASE
+CREATE OLD-STATE /VIDEO-STATE ALLOT CREATE OLD-SECOND /VIDEO-STATE ALLOT
+CREATE OLD-CRT /CRTC ALLOT CREATE OLD-DMA /DMA ALLOT
+CREATE EMPTY-STATE /VIDEO-STATE ALLOT EMPTY-STATE /VIDEO-STATE ERASE
+VARIABLE OLD-GENERATION VARIABLE OP-VALUE
+: BCRT ( -- crtc ) BACKEND VBK-CRTC@ ;
+: BDMA ( -- dma ) BACKEND VBK-DMA@ ;
+: FRESH ( -- )
+ FRONT-CRT CRTC-INIT FRONT-DMA DMA-INIT
+ FRONT-CRT FRONT-DMA BACKEND VBK-INIT FRONT-CRT FRONT-DMA SECOND VBK-INIT ;
+: BOUT ( value port -- ) VBK-OUT BACKEND VBK-REPLAY ;
+: VBIN ( port -- byte ) 0 SWAP VBK-IN BACKEND VBK-REPLAY BACKEND VBK>LAST-RESULT + @ ;
+: SAVE-FRONT ( -- ) FRONT-CRT OLD-CRT /CRTC MOVE FRONT-DMA OLD-DMA /DMA MOVE ;
+: FRONT-SAME ( -- )
+ FRONT-CRT /CRTC OLD-CRT /CRTC COMPARE 0 S" backend work leaves entire front CRTC unchanged" CHECK
+ FRONT-DMA /DMA OLD-DMA /DMA COMPARE 0 S" backend work leaves entire front DMA unchanged" CHECK ;
+: SAVE-STATE ( -- ) BACKEND OLD-STATE /VIDEO-STATE MOVE ;
+: STATE-SAME ( -- ) BACKEND /VIDEO-STATE OLD-STATE /VIDEO-STATE COMPARE 0 S" rejected operation preserves entire backend" CHECK ;
+: TEST-INIT-LATCH ( -- )
+ FRESH BCRT /CRTC FRONT-CRT /CRTC COMPARE 0 S" initial CRTC copied" CHECK
+ BDMA /DMA FRONT-DMA /DMA COMPARE 0 S" initial DMA copied" CHECK
+ BACKEND VBK-COLUMNS@ 40 S" standalone initial OUT30 software latch zero" CHECK
+ BACKEND VBK-MONO? FALSE S" standalone color default" CHECK SAVE-FRONT
+ 256 0 DO I $AB30 BOUT
+  BACKEND VBK>PORT30 + @ I S" entire OUT30 byte stored" CHECK
+  BACKEND VBK-COLUMNS@ I 1 AND IF 80 ELSE 40 THEN S" low bit selects width" CHECK
+  BACKEND VBK-MONO? I 2 AND 0<> S" color bit retained independently" CHECK
+ LOOP FRONT-SAME ;
+: TEST-CRTC ( -- )
+ FRESH SAVE-FRONT
+ 0 $51 BOUT $CE $50 BOUT 19 $50 BOUT $69 $50 BOUT $58 $50 BOUT $41 $50 BOUT
+ BCRT CRTC-COLUMNS 80 S" raw RESET parameter0" CHECK
+ BCRT CRTC-ROWS 20 S" raw RESET parameter1" CHECK
+ BCRT CRTC-SCANLINES 10 S" raw RESET parameter2" CHECK
+ BCRT CRTC-ATTRIBUTE-MODE 2 S" raw RESET parameter4" CHECK
+ $21 $51 BOUT BCRT CRTC>REVERSE + @ TRUE S" raw START reverse" CHECK
+ $81 $51 BOUT 79 $50 BOUT 24 $50 BOUT
+ BCRT CRTC>CURSOR-ON + @ TRUE S" raw cursor enable" CHECK
+ BCRT CRTC>CURSOR-X + @ 79 S" raw cursor x" CHECK
+ BCRT CRTC>CURSOR-Y + @ 24 S" raw cursor y" CHECK
+ $0F BCRT CRTC-STATUS-SET
+ $AB51 VBIN $9F S" raw read returns backend status" CHECK
+ BCRT CRTC-STATUS-PEEK $90 S" backend status read clears low flags" CHECK
+ $50 VBIN 0 S" backend lightpen data stays unimplemented" CHECK
+ $43 $51 BOUT BCRT CRTC>MASK + @ 3 S" raw interrupt mask" CHECK
+ FRONT-SAME ;
+: TEST-DMA-PORTS ( -- )
+ FRESH SAVE-FRONT 0 $68 BOUT
+ 8 0 DO I $10 + I $60 + BOUT I $80 + I $60 + BOUT LOOP
+ 8 0 DO
+  I BDMA DMA-REGISTER @ I $80 + 8 LSHIFT I $10 + OR S" every backend DMA register programmed" CHECK
+  I $AB60 + VBIN I $10 + S" every DMA low byte read" CHECK
+  I $60 + VBIN I $80 + S" every DMA high byte read" CHECK
+ LOOP
+ 0 $68 BOUT $34 $60 BOUT $12 $61 BOUT
+ 0 BDMA DMA-ADDRESS@ $8034 S" shared phase low address changed" CHECK
+ 0 BDMA DMA-COUNT-WORD@ $1211 S" other port receives shared high phase" CHECK
+ $62 VBIN $12 S" shared read phase low" CHECK
+ $60 VBIN $80 S" next read high at different port" CHECK
+ BDMA DMA>FLIP + @ 0 S" read and write share byte phase" CHECK
+ $1F BDMA DMA>STATUS + ! 1 BDMA DMA>FLIP + !
+ $68 VBIN $1F S" DMA status returns backend TC and UPDATE" CHECK
+ BDMA DMA-STATUS-PEEK $10 S" status clears TC only" CHECK
+ BDMA DMA>FLIP + @ 1 S" DMA status does not advance byte phase" CHECK
+ 0 $68 BOUT BDMA DMA-STATUS-PEEK 0 S" mode autoload off clears UPDATE" CHECK
+ FRONT-SAME ;
+: STEP-EXPECTED { address terminal -- }
+ 2 BDMA DMA-STEP TRUE S" backend step performed" CHECK
+ terminal S" expected terminal transition" CHECK 2 S" DMA transfer read type" CHECK address S" expected current address" CHECK ;
+: TEST-PROGRESS ( -- )
+ FRESH SAVE-FRONT
+ $44 $68 BOUT $FF $64 BOUT $FF $64 BOUT 1 $65 BOUT $80 $65 BOUT
+ $FFFF FALSE STEP-EXPECTED
+ 2 BDMA DMA-ADDRESS@ 0 S" backend transfer address wraps" CHECK
+ 2 BDMA DMA-COUNT@ 0 S" transfer progresses to final count" CHECK
+ $11 $64 BOUT 2 BDMA DMA-ADDRESS@ $11 S" later low address write preserves progressed high byte" CHECK
+ 2 BDMA DMA-COUNT@ 0 S" raw address write does not rewind count" CHECK
+ $22 $64 BOUT $2211 TRUE STEP-EXPECTED
+ 2 BDMA DMA-ADDRESS@ $2212 S" terminal transfer increments rewritten address" CHECK
+ 2 BDMA DMA-COUNT@ $3FFF S" terminal count wraps14 bits" CHECK
+ 2 BDMA DMA-ENABLED? FALSE S" TCSTOP disables ch2" CHECK
+ $68 VBIN 4 S" backend terminal flag read" CHECK
+ BDMA DMA-STATUS-PEEK 0 S" backend TC readclear" CHECK
+ FRONT-SAME ;
+: TEST-AUTOLOAD ( -- )
+ FRESH SAVE-FRONT
+ $84 $68 BOUT $34 $64 BOUT $12 $64 BOUT 0 $65 BOUT $80 $65 BOUT
+ $1234 TRUE STEP-EXPECTED BDMA DMA-STATUS-PEEK $14 S" ch2 terminal sets UPDATE" CHECK
+ $78 $66 BOUT $56 $66 BOUT 1 $67 BOUT $80 $67 BOUT
+ 2 BDMA DMA-ADDRESS@ $1235 S" programming ch3 does not replace progressed ch2 before reload" CHECK
+ $5678 FALSE STEP-EXPECTED
+ BDMA DMA-STATUS-PEEK 4 S" reload completion clears UPDATE keepsTC" CHECK
+ 2 BDMA DMA-ADDRESS@ $5679 S" next transfer uses new reload source" CHECK
+ 2 BDMA DMA-COUNT@ 0 S" reload source count progresses" CHECK
+ FRONT-SAME ;
+: BAD-PORT ( -- ) $55 $52 VBK-OUT BACKEND VBK-REPLAY ;
+: BAD-IN ( -- ) 0 $30 VBK-IN BACKEND VBK-REPLAY ;
+: BAD-DIRECTION ( -- ) $55 $30 2 BACKEND VBK-REPLAY ;
+: BAD-NULL ( -- ) $55 $30 VBK-OUT 0 VBK-REPLAY ;
+: BAD-CONTEXT ( -- ) $55 $30 VBK-OUT EMPTY-STATE VBK-REPLAY ;
+: BAD-MAGIC ( -- ) $55 $30 VBK-OUT BACKEND VBK-REPLAY ;
+: BAD-INIT ( -- ) FRONT-CRT FRONT-DMA BACKEND VBK-INIT ;
+: BAD-ALIAS ( -- ) BCRT FRONT-DMA BACKEND VBK-INIT ;
+: DO-RESET ( -- ) BACKEND VBK-RESET ;
+: TEST-VALIDATION ( -- )
+ FRESH $44 $68 BOUT $FE $64 BOUT $FF $64 BOUT 1 $65 BOUT $80 $65 BOUT
+ $FFFE FALSE STEP-EXPECTED SAVE-STATE
+ ['] BAD-PORT CATCH VBK-ARGUMENT-ERROR S" unknown OUT rejected" CHECK STATE-SAME
+ ['] BAD-IN CATCH VBK-ARGUMENT-ERROR S" OUT30 is not a backend input" CHECK STATE-SAME
+ ['] BAD-DIRECTION CATCH VBK-ARGUMENT-ERROR S" unknown direction rejected" CHECK STATE-SAME
+ ['] BAD-NULL CATCH VBK-STATE-ERROR S" null state rejected" CHECK STATE-SAME
+ ['] BAD-CONTEXT CATCH VBK-STATE-ERROR S" uninitialized state rejected" CHECK STATE-SAME
+ ['] BAD-ALIAS CATCH VBK-ARGUMENT-ERROR S" front cannot alias erased backend storage" CHECK STATE-SAME
+ 0 BDMA DMA>MAGIC + ! SAVE-STATE
+ ['] BAD-MAGIC CATCH DMA-STATE-ERROR S" bad second backend context checked before OUT30 mutation" CHECK STATE-SAME
+ DMA-MAGIC BACKEND VBK>DMA + DMA>MAGIC + !
+ 0 FRONT-DMA DMA>MAGIC + ! SAVE-STATE
+ ['] BAD-INIT CATCH DMA-STATE-ERROR S" bad second front binding does not partially initialize" CHECK STATE-SAME
+ DMA-MAGIC FRONT-DMA DMA>MAGIC + ! ;
+: TEST-GENERATION ( -- )
+ FRESH BACKEND VBK>GENERATION + @ OLD-GENERATION !
+ 0 FRONT-CRT CRTC-COMMAND! $CE FRONT-CRT CRTC-DATA!
+ $34 4 FRONT-DMA DMA-WRITE
+ BACKEND VBK-RESET
+ BACKEND VBK>GENERATION + @ OLD-GENERATION @ 1+ S" explicit reset advances backend generation" CHECK
+ BCRT /CRTC FRONT-CRT /CRTC COMPARE 0 S" reset explicitly seeds latest front CRTC" CHECK
+ BDMA /DMA FRONT-DMA /DMA COMPARE 0 S" reset explicitly seeds latest front DMA" CHECK
+ BACKEND VBK>PORT30 + @ 0 S" reset latch software baseline zero requires caller seeding" CHECK
+ TIME-MAX BACKEND VBK>GENERATION + ! SAVE-STATE
+ ['] DO-RESET CATCH VBK-GENERATION-ERROR S" exhausted generation rejects reset" CHECK STATE-SAME
+ OLD-GENERATION @ BACKEND VBK>GENERATION + ! ;
+: TEST-ISOLATION-VALUES ( -- )
+ FRESH SECOND OLD-SECOND /VIDEO-STATE MOVE
+ $81 $51 BOUT 4 $50 BOUT 5 $50 BOUT
+ SECOND /VIDEO-STATE OLD-SECOND /VIDEO-STATE COMPARE 0 S" backend operations leave second context unchanged" CHECK
+ SECOND VBK-CRTC@ CRTC>CURSOR-ON + @ FALSE S" cursor stays private" CHECK
+ $43 FRONT-CRT CRTC-COMMAND!
+ $20 OP-VALUE ! OP-VALUE @ $51 BOUT $21 OP-VALUE !
+ BCRT CRTC>REVERSE + @ FALSE S" replay uses immutable captured argument not later source value" CHECK
+ BCRT CRTC>MASK + @ 0 S" replay does not copy front future mask" CHECK
+ FRONT-CRT CRTC>MASK + @ 3 S" front future settings retained separately" CHECK
+ $1FF $AB30 BOUT BACKEND VBK>PORT30 + @ 255 S" byte and lowport normalization" CHECK ;
+TEST-INIT-LATCH TEST-CRTC TEST-DMA-PORTS TEST-PROGRESS TEST-AUTOLOAD
+TEST-VALIDATION TEST-GENERATION TEST-ISOLATION-VALUES TEST-END BYE
