@@ -1,6 +1,6 @@
 # Physical scanと基本行列の集約
 
-`src/keyboard-host.fs`の`PC88-KEYBOARD-HOST`は、hostのphysical scanを[基本matrix ID](KEYBOARD.md)へ変換し、入力源ごとの押下を集約する独立Forth実装（MIT）。2653は共通mapと純粋なevent処理まで。配列依存profileの確定は利用者回答待ちの別タスク、Sigma native poll/resyncは2654、MAIN I/O・時刻付きqueueは2646へ分ける。
+`src/keyboard-host.fs`の`PC88-KEYBOARD-HOST`は、hostのphysical scanを[基本matrix ID](KEYBOARD.md)へ変換し、入力源ごとの押下を集約する独立Forth実装（MIT）。2653は共通mapと純粋なevent処理まで。選択済US物理profileは[別module](KEYBOARD_US_DECISION.md)で明示選択する。Sigma native poll/resyncは2654、MAIN I/O・時刻付きqueueは2646へ分ける。
 
 文字列/INKEY/Unicodeからキーを推測しない。window、GUI、CPU、scheduler、HOST callbacksを開始・変更しない。focus時に勝手に全解放する政策もここでは追加しない。
 
@@ -38,7 +38,8 @@ callerは`/KEYBOARD-HOST` bytesと初期化済みKEYBOARDを分離して用意�
 
 | API | 契約 |
 |---|---|
-| `KH-INIT ( keyboard host -- )` | 指定matrixを全解放、hostのheld/count/FAILED/observerをresetしCOMMONを選択。callback中は拒否 |
+| `KH-COMMON-MAP@ ( -- addr bytes )` | COMMONの読取専用256byte表。コピーまたは借用できるが書き換えない |
+| `KH-INIT ( keyboard host -- )` | 指定matrixを全解放、hostのheld/count/FAILED/observerをresetしCOMMONを選択。callback中は拒否。US profileも明示再選択が必要 |
 | `KH-MAP ( scan host -- id flag )` | 0..255のscanを明示mapで変換。未割当ては0 FALSE、id0はflagTRUEなら有効 |
 | `KH-MAP! ( map bytes host -- )` | 256byte全値を検査して借用。全held scan（未対応も含む）0、全source count0、matrix全FF、idle/非FAILEDを要求 |
 | `KH-EVENT ( scan kind host -- )` | scan0..255、kind1/2だけを受理。per-scan状態とaggregate countを更新 |

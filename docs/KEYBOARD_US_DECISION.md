@@ -1,6 +1,6 @@
 # USキーボードの入力方式と固定Sigmaの制約
 
-2656の調査記録。利用者の実キーボードはUS配列と回答済みだが、**物理位置優先か、US刻印文字優先かは回答待ち**。この記録でprofileを選択・実装していない。既存[COMMON map](KEYBOARD_HOST.md)は維持する。以下はソースの読解結果であり、US実機操作、実ROM上の文字入力、GUIからの押下・解放は未検証。
+2656の調査記録と2657の採用結果。利用者はUS配列と、選択肢1の**PC88物理位置優先**を明示的に選択した。`src/keyboard-profile.fs`に明示選択profileを実装した。[COMMON map](KEYBOARD_HOST.md)とKH-INITの既定は維持する。参照元説明はソースの読解結果であり、US実機操作、実ROM文字入力、GUIからの押下・解放は未検証。
 
 ## 固定した参照元
 
@@ -46,7 +46,7 @@ MAMEの上記2ファイルはBSD-3-Clauseで、著作権者表示は順にAngelo
 
 文字優先では、同じscanでもhost Shift状態によって異なるtarget keyとtarget Shift要否が必要になる。現在の`scan→1 KB-ID`表とhost Shiftの素通しだけでは表せない。押下時に選んだ変換を解放まで保持し、左右Shiftの入力源を集約したうえで、同時に「Shift必要」と「Shift不要」の文字が押された場合の処理を決める必要がある。PC88の単一Shift bitで両要求を同時には満たせないため、優先順・順次入力化などは別の仕様判断になる。
 
-位置優先はPC88のキー同時押しを直接表現しやすいがUS刻印と異なる。文字優先は記号を刻印どおり指定する目的に合うが、物理キー行列の同時押しとは別の変換層になる。どちらを採用したかは、利用者回答後にこの節を更新する。
+位置優先はPC88のキー同時押しを直接表現しやすいがUS刻印と異なる。文字優先は記号を刻印どおり指定する目的に合うが、物理キー行列の同時押しとは別の変換層になる。今回採用したのは位置優先であり、文字優先のShift合成は実装しない。
 
 ## Sigma Windowsのgrave制約
 
@@ -54,4 +54,22 @@ MAMEの上記2ファイルはBSD-3-Clauseで、著作権者表示は順にAngelo
 
 `src/physical_key_map.zig` L22のWindows表ではmake code0x29がscan53へ対応する。[固定scan表](https://github.com/fukuyori/ForthSigma/blob/1ebef4af1f6ae4713af9ce15a7d7a2860543969a/src/physical_key_map.zig#L22) よって、この固定APIでUS graveキーを対応表へ追加するだけでは、nativeの押下・解放を利用できるという保証にならない。QUASIのgrave→Yen代用も、そのまま実用可能とは言えない。USのbackquote/tilde入力やYen代用を必要とする方式では、別のsupportedキーによる明示的代用か、Sigma側対応を別途決める必要がある。
 
-調査ではSigmaの修正、terminal文字入力へのfallback、OS配列の自動判定を行っていない。US profile、modifier対応、MAIN時刻付き入力はそれぞれ未実装の別タスクである。native poll/resyncは独立した2654で扱い、実physical入力の確認とは区別する。
+Sigmaの修正、terminal文字入力へのfallback、OS配列の自動判定は行わない。native poll/resyncは独立adapterで扱い、実device検証とは区別する。modifier対応とMAIN時刻付き入力は後続タスクである。
+
+## 採用したUS物理profile
+
+`PC88-KEYBOARD-PROFILE`の`KP-USE-US-PHYSICAL ( host -- )`で明示選択する。`KP-US-PHYSICAL-MAP ( -- addr bytes )`は借用用の読取専用256byte表を返す。書き換えてはならない。load時にCOMMONを独立表へコピーし、次の12入力を追加する。KH-INITはCOMMONへ戻る。profile切替はKH-MAP!へ委譲し、未対応scanを含めた全入力源・source count・matrixがall-upでなければ拒否する。
+
+| Sigma physical scan | PC88 target |
+|---|---|
+| 45 / 46 / 47 / 48 / 49 | minus / caret / @ / left bracket / right bracket |
+| 51 / 52 | semicolon / colon |
+| 54 / 55 / 56 | comma / period / slash |
+| 73（Insert） | Yen位置の明示的代用 |
+| 76（Delete） | underscore専用位置の明示的代用 |
+
+Insert→Yenは今回の資源制約を踏まえた独自の代用方針で、QUASI既定とは異なる。Delete→underscore位置はMAMEのDEL代用を参考にする。右Ctrlは奪わず、左右Ctrlは後続modifier対応用に保持する。Backspace42→PC88 DEL-INSはCOMMONのまま。scan53（grave）、50、100、135、137は未割当て。US刻印のbackquote/tildeを文字として直接入力するprofileではない。
+
+COMMONの64scan/63IDから、76scan/75基本IDへ増える。Return40/KPEnter88は引き続き同じIDへ集約する。Shift/CTRL等はこのprofileへ追加しないため、上の文字比較表は文字入力を実証した結果ではない。
+
+固定Sigma0.15.3で`tests/keyboard/us-profile.fs`は1357 checks成功。独立期待表による256scan全比較、75ID全到達、全scan押下解放、Enter集約、2context、押下中切替の全状態保持、snapshot再同期、custom mapとの交換、KH-INIT互換を確認した。既存host557/basic3249/native2413 checksも成功。GUIと実USキーボード操作は未検証。
