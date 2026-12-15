@@ -4,17 +4,33 @@
 
 | API | 動作 |
 | --- | --- |
-| `SCHED-INIT ( -- )` | CPU実状態から両終了時刻を取り込み、時刻原点の再設定を許可。ステップ数を0へ戻す |
+| `SCHED-INIT ( -- )` | CPU実状態から両終了時刻を取り込み、時刻原点の再設定を許可。成功数と停止要求を初期化。queueは保持 |
 | `SCHED-STEP ( -- )` | 現在までのイベントを配送し、終了時刻が小さいCPUをCPU-RUNの現在CYCLES+1まで動かし、新しい現在まで配送。同時刻はMAINを先にする |
 | `SCHED-RUN ( deadline-ns -- )` | 両CPUの終了時刻が期限以上になるまでステップし、期限以下の到達済みイベントを配送。過去の期限はCPU追加実行も巻戻しもしない |
 | `SCHED-REFRESH ( -- )` | CPU実状態から時刻を更新。SCHED-INIT以外でのCPU巻戻しを拒否 |
 | `SCHED-MAIN-NS @` / `SCHED-SUB-NS @` | それぞれの実際の命令終了時刻をfloorで表したns |
 | `SCHED-NOW @` | 上記2値の小さい方。両CPUが到達した時刻 |
 | `SCHED-STEPS @` | 成功した命令・割込応答・HALT進行単位の総数 |
+| `SCHED-STOP ( -- )` | 停止要求を立てる。CPU callback・イベントcallbackからも呼べる |
+| `SCHED-STOPPED @` | 停止要求があればTRUE |
+| `SCHED-CONTINUE ( -- )` | 実行外かつreadyの状態で停止要求を明示解除 |
+| `SCHED-RESET ( initializer-xt -- )` | 実行外でqueueを清掃し、初期化処理を実行して新しい時系列を開始 |
 
 CPU-RUNは命令を途中で切らない。1nsだけ要求してもMAINがCALLを完了すれば17Tまで進み、その超過分を保持する。HALT中もCPUの既存契約に従って時刻が進む。割込応答もCPU-RUNが実行する単位であり、追加の通常命令を強制しない。DD/FD prefixの連続や機器WAITがあるため、超過時間を固定の最大命令時間に制限できるとはしない。
 
 SCHED-RUN/STEP/INITの再入やCPU callbackからの呼出しは`SCHED-STATE-ERROR`（−8841）で拒否する。CPUの未設定割込を表すNEVERへ期限が達する実行も拒否する。時刻の負数・範囲超過はTIME-RANGE-ERROR。CPU callbackの例外は元のコードで伝播し、その場で以後のCPU実行を止め、CPUとschedulerの実行中フラグを解除する。CPU失敗状態はCPU-RUN側で保存されるが、schedulerの時刻は最後の成功した更新のままの場合がある。診断時にSCHED-REFRESHできる。命令の途中から安全に再開できるという保証ではない。
+
+## 停止・続行・リセット
+
+SCHED-STOPは正常な停止要求で、例外ではない。CPU callback内で要求した場合は現在の命令・割込応答・HALT進行単位を完了し、実際の終了時刻と成功数を保存して戻る。その後はイベントも他CPUも追加実行しない。イベントcallback内で要求した場合はそのcallbackを完了して成功数に含め、次のイベントやCPUを実行せず戻る。既に停止要求があればRUN/STEPはCPUやイベントを進めない。
+
+停止中もCPUコンテキスト、RAM、保留イベントを保持する。SCHED-CONTINUE後のRUN/STEPで再開する。CPU命令の期限超過分を捨てず、停止前のI/O発生時刻も変更しない。SCHED-INITと成功したSCHED-RESETも、新しい時系列の初期化として停止要求を解除する。callback内からCONTINUEで停止を取り消すことはできない。
+
+SCHED-RESETは`E-RESET → initializer-xt EXECUTE → 内部SCHED-INIT`の順で実行する。initializerは`( -- )`で、呼出し側が両CPU・機器・RAM・I/O接続の初期化をまとめたwordを渡す。初期化中はschedulerをnot readyかつ実行中とし、schedulerへの再入を拒否する。機器イベントをSCHED-EVENTで登録するのはRESETが成功してから行う。null xtは状態変更前に−8841で拒否する。
+
+initializerが失敗した場合は、その途中にraw E-ADDで追加されたイベントも含めてqueueを空にし、ready=FALSE、実行中guardを解除して元の例外を返す。CPU・機器の部分的な初期化を巻き戻すものではなく、以後のRUN/STEP/CONTINUEは拒否する。初期化を修正して再度SCHED-RESETする。成功まで古いcallbackは実行しない。イベント連番はRESETでも巻き戻さない。
+
+これはRESET失敗に対するready制御であり、一般のCPU/callback例外へ新しいfault latchを追加したものではない。通常例外後の部分命令からの安全な続行は保証しない。
 
 ## 精度の範囲
 
@@ -26,6 +42,9 @@ CPU callbackのCYCLESは[IO.md](IO.md)の呼出し時点に対応する。命令
 
 ```powershell
 sigma tests/time/scheduler.fs
+sigma tests/time/control.fs
 ```
 
 人工RAM上のNOP、CALL、HALT、IM1/NMI応答、人工WAITを使用する。MAIN同時刻優先、異なる初期時刻、両CPUの期限到達、超過分保持、過去期限、明示リセット後の再初期化、callback例外と再入拒否を検査する。実ROM・デスクトップ・ホスト時計を必要としない。
+
+control試験では、callback停止後の後続イベント保持、CPU callback停止時の命令完了、RUN/STEPの続行、両HALT CPUへの時刻付きIRQ/NMIでの復帰を確認する。RESET前の清掃、古いidの無効化、initializer失敗時の実行拒否と再初期化、callbackからのRESET/CONTINUE再入拒否も検査する。HALT復帰は人工IM1/NMIの試験であり、8255/FDCや実機ディスク起動の確認ではない。

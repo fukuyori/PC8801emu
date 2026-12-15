@@ -25,7 +25,9 @@ callbackを呼ぶ前にPOP recordの全フィールドをlocalsへ取り込み�
 
 SCHED-RUN/STEP/INITの再入はguardで拒否する。機器callbackがCPUを選択して割込状態を更新することは可能だが、そこからCPU-RUNを直接呼ばない。後者はcallbackの契約であり、CPU-RUN自身がschedulerの実行フラグを検査する仕組みはまだない。
 
-SCHED-INITは配送履歴と成功数を初期化して時刻を取り直すが、queueを自動消去しない。マシン全体をリセットする場合は実行外の境界でE-RESET、CPU・機器初期化、SCHED-INIT、新しい機器期限の登録を行い、古いcallbackを新しい時系列へ残さない。
+SCHED-INITは配送履歴と成功数・停止要求を初期化して時刻を取り直すが、queueを自動消去しない低水準API。マシン全体のリセットには[SCHED-RESET](SCHEDULER.md#停止続行リセット)を使い、両CPU・機器・I/O接続を初期化する`( -- )`のxtを渡す。queue清掃後に初期化処理を実行し、成功した場合だけreadyへ戻す。新しい機器期限は成功後に登録する。initializer失敗時にもqueueを空にして古いcallbackや部分的な登録を残さず、連番は保持する。
+
+CPU/event callbackからSCHED-STOPを呼ぶと、現在のCPU実行単位またはcallbackを完了して戻り、以後の通知配送を止める。保留通知は消去せず、実行外でSCHED-CONTINUEしてからRUN/STEPすると配送を続ける。停止中も発生時刻・payload・並び順を保持する。STOPは正常な中断で、callback例外の自動再試行や機器状態のロールバックを行う機能ではない。
 
 ## 検証範囲
 
