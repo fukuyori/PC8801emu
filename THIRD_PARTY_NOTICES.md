@@ -74,6 +74,8 @@ OPNの表現済状態にはwarm resetを追加し、EGcounter・address・presca
 
 `src/video-time.fs`は固定MAME `upd3301::recompute_parameters`のgeometry式、`pc8801.cpp`のoscillatorとXTAL→u32整数化を仕様事実として参照した独自MITの整数時刻APIです。原本コード・コメントの転載や逐語翻訳はありません。128bit積の商・剰余からframe/scanline/Hblank/Vblank時刻を算出し、反復丸めを避けます。MAMEのHRTC timerとvisareaの差やQUASI88固定周期との差は[走査時刻](docs/VIDEO_TIME.md)に記録し、実機測定済みとはしません。
 
+`src/video-clock.fs`は独自MITのcaller-ownedイベント時計です。固定MAME `upd3301::vrtc_update`のVRTC/VE/Estatus・点滅counter条件を仕様上の事実として照合し、単一next event、数学的VRTC query、phase更新、MAIN IRQ/IN40接続とframe sinkを構成しました。原本コードやコメントの転載・逐語翻訳はありません。[帰線時計](docs/VIDEO_CLOCK.md)に発生時刻と適用時刻、失敗状態、未接続の時刻付き設定変更・描画DMAを記録します。
+
 ## Intel 8257 DMAの仕様参照
 
 `src/dma.fs`はIntel Peripheral Design Handbook（February 1979、8257/8257-5項、印刷1-78〜1-80）のレジスタ・F/L・TC/autoload仕様から独自に構成したcaller-owned Forth状態機械です。固定MAME `922fe7634458e210f17941c021cf597fa391323e`の`src/devices/machine/i8257.{cpp,h}`（BSD-3-Clause、cpp: Curt Coder / Carl、h: Curt Coder）と固定QUASI88 `b74475c0ad245b2f45cbd1737f9223f175dc3152`の`src/pc88/crtcdmac.c`は差異の照合用です。原本コード・コメントの転載や逐語翻訳をせず、新規状態配置/parser/APIはMIT。mode書込時F/L reset、UPDATEの保留・解除は一次資料に基づく採用仕様で、実機測定済みとはしません。[DMA](docs/DMA.md)に出典URLと差異を記録します。
