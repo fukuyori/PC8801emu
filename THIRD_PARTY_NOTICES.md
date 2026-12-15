@@ -131,3 +131,5 @@ CSMのTimerA通知・dirty更新とnormal KEYとの合成、prepare後のCSM sou
 `src/audio/beep.fs`は固定MAME `pc8801.cpp`（BSD-3-Clause、Angelo Salese）の分周値と `beep.cpp`（BSD-3-Clause、Kevin Thacker）のgate再開規則という仕様事実を参照した独自MIT実装です。原本コード・コメントの転載や逐語翻訳はありません。整数ns analytic波形はMAME resamplerの移植ではなく、正規化振幅として扱います。[BEEP](docs/audio/BEEP.md)にbit7未解明と検証範囲を記録します。
 
 `src/disk-ppi-link.fs`は固定MAME `pc80s31k.cpp` のA/B交差・C上位→相手下位というmailbox接続事実を参照した独自MITコードです。原本はBSD-3-Clause、Angelo Salese / Olivier Galibert。原本コード・コメントの転載や逐語翻訳はありません。immutable payload、時刻配送、caller-owned APIは新規実装。[接続仕様](docs/DISK_PPI_LINK.md)にmode0互換範囲と未接続APIを記録します。
+
+FM SSG-EGの反転減衰、hold/alternate境界、位相reset/restart要求と4倍線形減衰の内部部品も固定ymfm `ymfm_fm.ipp` の `clock_ssg_eg_state` / `clock_envelope` / `envelope_attenuation` から `fm-envelope.fs` へ移したBSD-3-Clause派生です。Copyright (c) 2021, Aaron Giles。既存全文通知を保持。API/配置・部品oracleは独自MIT、完全clock接続は次工程です。[SSG-EG](docs/audio/FM_SSGEG.md)に比較範囲を記録します。

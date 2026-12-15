@@ -49,3 +49,24 @@ python scripts/render-fm-ssgeg.py --help
 原本10fileをsnapshot verifyしてからZig0.17.1/C++14で実行した。`.work/fm-ssgeg-reference/result.json` に列定義、各入力/状態hash、suite/wrapper/checker/vendor/実行ファイルhash、compile commandと実compilerを保存する。開始時に旧成功報告を除去する。
 
 これは**原本の参照状態採取と条件検査**。ForthのSSG-EG、native PCM、実機、host音声はまだ比較しておらず、報告でもfalseとする。Forth側は引き続きSSG-EGを明示拒否する。後続実装では通常EG/CSMの旧基準も保持し、この列と同じ入力・更新順を比較する。
+
+## 2554：反転・hold・4倍減衰の部品
+
+`fm-envelope.fs` に次の内部部品を追加した。いずれも同固定原本由来のBSD-3-Clauseで、既存先頭の全文通知を維持する。
+
+| API | 契約 |
+| --- | --- |
+| `FM-SSG-ATTEN@ ( ch slot fm -- effective )` | 保存反転flagに従うraw減衰の変換。TL加算前 |
+| `FM-SSG-LINEAR ( attenuation increment enabled -- next )` | enabledでは512未満に4倍increment、それ以上は維持。disabledは通常increment。最大1023 |
+| `FM-SSG-CYCLE ( ch slot fm -- restart )` | 半値境界のhold/交互反転/位相reset/release最大値を処理し、連続modeのdecay/sustainでは再attack要求を返す |
+
+`FM-SSG-LINEAR` はattenuation0..1023、increment0..16を検証する。`FM-SSG-CYCLE` はdisabled時に反転を0へ戻し、enabledで512未満なら状態を保つ。部品自身は再attackを実行しない。現在の実行時CLOCK/PREPAREはSSG-EG拒否を維持し、2555で再attack・KEY境界と同時に接続する。
+
+```powershell
+.\.work\sigma-fixed\bin\sigma.exe tests/audio/fm-ssgeg-parts.fs
+python scripts/check-fm-ssgeg-parts.py --sigma ./.work/sigma-fixed/bin/sigma.exe
+```
+
+固定Sigma0.15.3で37,509 checks成功。全1024減衰×反転2、全1024減衰×17increment×enabled/disabled、全rawmode/4stage/反転2の境界とrestart要求を確認した。通常attack73、D/S45、release116、CSM112 checksも成功した。
+
+原本operator.clockを使う部品oracleで2,384行（cycle336、linear2,048）がForthと完全一致し、2回再現・4負例拒否を確認した。clock側のEG更新を止めてhold/位相だけを見る試験と、native実効rate/増分で4倍線形更新を見る試験を分ける。再attackが必要な連続modeのdecay/sustain・512以上は部品比較から除外し、2555の完全列で扱う。raw保存値の注入は検証専用。報告は `.work/fm-ssgeg-parts/result.json` に実装/検査器/Sigma/native入力hashとともに保存する。これは完全なSSG-EG実行時やnative PCMの一致ではない。

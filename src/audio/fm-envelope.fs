@@ -130,5 +130,33 @@ CREATE FM-EG-INCREMENT-TABLE
  fm FM-EG-VALIDATE fm FM-EG-COUNTER@ FM-EG-NEXT-COUNTER TO counter
  counter fm FM-EG-COUNTER + !
  3 0 DO 4 0 DO counter J I fm FM-EG-OP-CLOCK LOOP LOOP ;
+\ SSG-EG primitives, not yet connected to CLOCK/PREPARE until 2555.
+\ Translated from the same fixed ymfm clock_ssg_eg_state/envelope_attenuation.
+: FM-SSG-ATTEN@ { ch slot fm | attenuation -- effective }
+ ch slot fm FM-EG-ATTEN@ TO attenuation
+ ch slot fm FM-OPERATOR FM-OP-EG-INVERT + @
+ IF 512 attenuation - 1023 AND ELSE attenuation THEN ;
+: FM-SSG-LINEAR { attenuation increment enabled -- next }
+ attenuation 0 1024 WITHIN increment 0 17 WITHIN AND 0=
+ IF FM-EG-ARGUMENT-ERROR THROW THEN
+ enabled IF attenuation 512 >= IF attenuation EXIT THEN increment 4 * TO increment THEN
+ attenuation increment + 1023 MIN ;
+: FM-SSG-CYCLE { ch slot fm | operator attenuation mode stage restart -- restart }
+ ch slot fm FM-OPERATOR TO operator
+ ch slot fm FM-SSG-EG-ENABLE? 0= IF 0 operator FM-OP-EG-INVERT + ! FALSE EXIT THEN
+ operator FM-OP-EG-ATTEN + @ TO attenuation
+ attenuation 512 AND 0= IF FALSE EXIT THEN
+ ch slot fm FM-SSG-EG-MODE@ TO mode operator FM-OP-EG-STAGE + @ TO stage FALSE TO restart
+ mode 1 AND IF
+  mode 2 RSHIFT mode 1 RSHIFT XOR 1 AND operator FM-OP-EG-INVERT + !
+  stage FM-EG-ATTACK <> IF
+   operator FM-OP-EG-INVERT + @ IF 512 ELSE 1023 THEN operator FM-OP-EG-ATTEN + !
+  THEN
+ ELSE
+  operator FM-OP-EG-INVERT + DUP @ mode 1 RSHIFT 1 AND XOR SWAP !
+  stage FM-EG-DECAY = stage FM-EG-SUSTAIN = OR TO restart
+  mode 2 AND 0= IF ch slot fm FM-PHASE-RESET THEN
+ THEN
+ stage FM-EG-RELEASE = IF 1023 operator FM-OP-EG-ATTEN + ! THEN restart ;
 PREVIOUS PREVIOUS PREVIOUS DEFINITIONS
 BASE !
