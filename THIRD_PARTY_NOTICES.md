@@ -44,7 +44,9 @@ MAME・QUASI88は仕様の参照先です。参照しただけでコードを取
 
 `src/audio/fm-envelope.fs`の増分64定数、effective rate/keyscale、divide3 x.2 counter、通常KEYのedge・attack開始・attack進行と後続stageへの受渡し、および`src/audio/fm-state.fs`のEG reset初期値は、固定ymfm（`ymfm_fm.ipp` / `ymfm_fm.h` / `ymfm_opn.cpp`）からForthへ翻訳したBSD-3-Clause派生です。Copyright (c) 2021, Aaron Giles、条件・免責全文をForth先頭に保持。Forth整数による減衰更新、caller-owned EG状態と専用counter、PREPARE/CLOCK API、引数検証・SSG-EG未対応の明示を加えました。独自API/配置と検証用`envelope.cpp` wrapperはMIT。原本engineはオフライン照合専用で、実行版へC++を組み込みません。[FMエンベロープ](docs/audio/FM_ENVELOPE.md)に範囲を記録します。
 
-FMエンベロープには、同じ固定ymfmの`cache_operator_data/clock_envelope`に由来するD1R/D2Rのkeyscale、SL=15の31への展開、decay/sustainの段階遷移と線形増分・1023飽和を追加しました。BSD-3-Clause、Copyright (c) 2021, Aaron Giles、条件・免責はForth先頭に保持。途中rate/SL変更・ゼロrateを含む原本engineのオフライン比較を拡張しています。独自API・検証wrapperはMIT。releaseとSSG-EG進行は後続タスクとして分離します。
+FMエンベロープには、同じ固定ymfmの`cache_operator_data/clock_envelope`に由来するD1R/D2Rのkeyscale、SL=15の31への展開、decay/sustainの段階遷移と線形増分・1023飽和を追加しました。BSD-3-Clause、Copyright (c) 2021, Aaron Giles、条件・免責はForth先頭に保持。途中rate/SL変更・ゼロrateを含む原本engineのオフライン比較を拡張しています。独自API・検証wrapperはMIT。
+
+release rate（RR*4+2へkeyscaleを加算し最大63）、releaseの線形増分・1023飽和も同じ原本由来のBSD-3-Clause派生処理です。通常KEY edge・held/coalesced書込み・再triggerと位相resetを、未改変原本の公開debug/save_restore APIへ全12operatorで照合しています。原本の10byte保存形式の読取・位相境界値注入はオフライン試験のみです。実行時にC++を使わず、SSG-EG/CSMは後続タスクとして分離します。[FMエンベロープ](docs/audio/FM_ENVELOPE.md)に範囲を記録します。
 
 ## MAME由来のIRQ制御
 

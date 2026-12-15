@@ -27,7 +27,7 @@
 \ CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 \ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 \ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-\ Attack/decay/sustain OPN EG semantics translated from fixed ymfm; see FM_ENVELOPE.md.
+\ Attack/decay/sustain/release OPN EG semantics translated from fixed ymfm; see FM_ENVELOPE.md.
 \ Independent Forth API and validation: project MIT.
 [UNDEFINED] PC88-FM-PHASE [IF] INCLUDE ./fm-phase.fs [THEN]
 BASE @ DECIMAL
@@ -67,6 +67,9 @@ CREATE FM-EG-INCREMENT-TABLE
  ch slot fm FM-KSR@ 3 XOR RSHIFT FM-EG-EFFECTIVE-RATE ;
 : FM-EG-SUSTAIN-RATE@ { ch slot fm -- rate }
  ch slot fm FM-D2R@ 2* ch slot fm FM-OP-FREQ@ FM-FREQ-KEYCODE
+ ch slot fm FM-KSR@ 3 XOR RSHIFT FM-EG-EFFECTIVE-RATE ;
+: FM-EG-RELEASE-RATE@ { ch slot fm -- rate }
+ ch slot fm FM-RR@ 4 * 2 + ch slot fm FM-OP-FREQ@ FM-FREQ-KEYCODE
  ch slot fm FM-KSR@ 3 XOR RSHIFT FM-EG-EFFECTIVE-RATE ;
 : FM-EG-SUSTAIN-LEVEL@ ( ch slot fm -- attenuation )
  FM-SL@ DUP 15 = IF DROP 31 THEN 5 LSHIFT ;
@@ -108,7 +111,8 @@ CREATE FM-EG-INCREMENT-TABLE
  stage FM-EG-ATTACK = IF ch slot fm FM-EG-ATTACK-RATE@ TO rate
  ELSE stage FM-EG-DECAY = IF ch slot fm FM-EG-DECAY-RATE@ TO rate
  ELSE stage FM-EG-SUSTAIN = IF ch slot fm FM-EG-SUSTAIN-RATE@ TO rate
- ELSE EXIT THEN THEN THEN
+ ELSE stage FM-EG-RELEASE = IF ch slot fm FM-EG-RELEASE-RATE@ TO rate
+ ELSE EXIT THEN THEN THEN THEN
  stage FM-EG-ATTACK = rate 62 >= AND IF EXIT THEN
  rate 2 RSHIFT TO shift
  counter 2 RSHIFT shift LSHIFT 4294967295 AND TO scaled
