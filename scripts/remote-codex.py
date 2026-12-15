@@ -330,7 +330,8 @@ def main(argv=None):
                 path.write_text(text, encoding="utf-8")
     except (OSError, ValueError, TypeError) as error:
         parser.error(str(error))
-    print(json.dumps(report, ensure_ascii=False))
+    # ASCII JSON also survives Windows console code pages; the saved report is UTF-8.
+    print(json.dumps(report, ensure_ascii=True))
     return {"passed": 0, "failed": 1, "blocked": 2}[report["status"]]
 
 
