@@ -32,4 +32,10 @@ MAME・QUASI88は仕様の参照先です。参照しただけでコードを取
 - 原本は未改変。C++14の検証専用プログラムから利用し、Forthエミュレータの実行版にはリンクしない。
 - 構築と確認範囲: [音源ビルド手順](docs/audio/BUILD.md)。最小smokeの成功は完全ケース・IRQ・BUSYや他OSの成功を意味しない。
 
+## ymfm由来のForth実行時レジスタ処理
+
+`src/audio/fm-state.fs` のレジスタ書込み、上位ラッチ、キー選択、operator mapping、周波数選択、ビットdecodeは、上記固定ymfmの `opn_registers_base<false>` (`ymfm_opn.cpp` / `ymfm_opn.h`) をForthへ翻訳した派生物です。BSD-3-Clause、Copyright (c) 2021, Aaron Giles。著作権・条件・免責全文を同ファイル先頭と `vendor/ymfm/LICENSE` に保持します。配布時にもこれらの通知を保持します。
+
+変更内容は、caller-ownedな3ch/12operator状態、別領域の2個の周波数上位ラッチ、診断用API、引数検証をForthで構成したことです。独自の状態配置/APIはMIT。波形・EG進行はまだ実装せず、ymfm C++を実行版へリンクしません。詳細は [FM実行時状態](docs/audio/FM_RUNTIME.md)。オフライン用原本は未改変です。
+
 ROM・フォントROM・ゲーム・市販ディスクイメージは本プロジェクトのライセンス対象ではなく、リポジトリと配布物に含めません。
