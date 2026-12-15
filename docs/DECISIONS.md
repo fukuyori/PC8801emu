@@ -47,6 +47,8 @@ Sound Board II、後継機種、拡張RAM、プリンタ、RS-232C、テープ�
 
 ## 実装時に測定して確定する事項
 
+特殊キーは2026-12-15の利用者選択1を採用する。F1〜F5→f1〜f5、F6→かな、F7→Caps、F11→STOP、F12→COPY。左右Shift/Ctrl/Altは各SHIFT/CTRL/GRAPHへ集約し、End→HELP、PageUp→ROLL DOWN、PageDown→ROLL UPとする。[採用表と保持契約](KEYBOARD_SPECIAL_DESIGN.md)を実装の基準とする。Altの物理操作は別途確認し、source上の対応だけで実操作済みとしない。
+
 以下は作業を止めるための利用者確認タスクではなく、担当タスク内で根拠を取得して解決する。
 
 - CRTC/DMA、VRAM待ち時間、FDCコマンドの時刻と資料間の差異: 自作コードとI/Oログで測定・比較する。

@@ -1,6 +1,28 @@
 # 修飾・特殊キーの調査
 
-2688の調査記録。既存の[US physical profile](KEYBOARD_US_DECISION.md)に特殊キーを追加する前に、行列・保持・受信制約を整理する。ホストへの具体的割当は利用者へ提示中であり、この文書によって未回答の割当を決定したことにはしない。runtimeはまだ基本75targetのままである。
+2688の調査記録。既存の[US physical profile](KEYBOARD_US_DECISION.md)に特殊キーを追加する前に、行列・保持・受信制約を整理する。2693で利用者が案1を選択した。以下の割当を2689/2690で実装する。
+
+## 採用したUS割当
+
+2026-12-15、利用者回答「1」により機能キーの名前を合わせる案を採用した。
+
+| host physical key | PC-88 target | USB scan |
+| --- | --- | --- |
+| 左右Shift | SHIFTへ集約 | 225 / 229 |
+| 左右Ctrl | CTRLへ集約 | 224 / 228 |
+| 左右Alt | GRAPHへ集約 | 226 / 230 |
+| F1〜F5 | f1〜f5 | 58〜62 |
+| F6 | かな切替 | 63 |
+| F7 | Caps切替 | 64 |
+| F11 | STOP | 68 |
+| F12 | COPY | 69 |
+| End | HELP | 77 |
+| PageUp | ROLL DOWN | 75 |
+| PageDown | ROLL UP | 78 |
+
+F8〜F10、Caps Lock、Pause、PrintScreenはこのprofileで追加割当しない。既存Insert→Yen、Delete→underscore、Backspace→DEL/INSは維持する。追加後は94scan/90targetとなる。かな/Caps以外はmomentary入力で、Shift+f1〜f5は独立した同時押しである。
+
+Altは固定Windows実装でWM_KEYDOWN/UPだけでなくWM_SYSKEYDOWN/UPもphysical trackerへ渡し、左右を別scanとして取得する。これはsource確認であり、利用者の前回実操作ログにAltの押下・解放はない。左右Alt単独・同時押し・片方だけの解放・Alt+文字を2691のデモで確認する。Alt+Tab等のOS操作は通常のGRAPH同時押しと区別する。
 
 ## 行列の出典
 
