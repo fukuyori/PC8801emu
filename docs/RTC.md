@@ -1,6 +1,7 @@
 # uPD1990Aのシリアル状態
 
 正常な秒・日付の進行と明示Unix seedは [RTCカレンダー](RTC_CALENDAR.md) を参照。
+仮想nsと時刻付きpin操作、TIME_SET後のhold再開は [RTC時間コンテキスト](RTC_CLOCK.md) を参照。
 
 `src/rtc.fs` はPC-88のuPD1990A用の40bitシリアル状態を実装する。固定時刻seedとコマンド・シフトの検証段階で、時計の自動進行、ホスト時刻取得、TP/test modeの時間進行、周期DOUT波形は未実装。port10/40やスケジューラへの接続は次の作業で追加する。600Hzの本体割り込みはこのRTCとは別の信号である。
 

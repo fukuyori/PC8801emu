@@ -66,6 +66,8 @@ release rate（RR*4+2へkeyscaleを加算し最大63）、releaseの線形増分
 
 `src/rtc.fs`は固定MAME `922fe7634458e210f17941c021cf597fa391323e`の`src/devices/machine/upd1990a.cpp/.h`のシリアル状態処理をForthへ移したBSD-3-Clause派生物です。copyright-holders: Curt Coder, hap。条件全文を`LICENSES/BSD-3-Clause-RTC.txt`に保持。caller-ownedな1990-onlyの40bit状態、診断用raw seedと独立year、引数検証を追加しました。TP/test/DOUT pulse/時刻進行と物理ポート接続は後続作業です。[RTC](docs/RTC.md)に採用仕様・差異・確認範囲を記録します。
 
+`src/rtc-clock.fs`の正常秒進行とTIME_SET後のdivider再開方針も、同固定MAME `upd1990a.cpp`に基づくBSD-3-Clause派生物です。copyright-holders: Curt Coder, hap、条件全文は`LICENSES/BSD-3-Clause-RTC.txt`に保持。caller-ownedな時間context、独立Gregorian normalカレンダー、整数ns/source tick変換、時刻付きpin wrapperと事前検証を追加しました。この段階では正常秒のみで、DOUT/TP波形・TEST raw counter進行は後続です。[RTC時間進行](docs/RTC_CLOCK.md)に参照実装との差異と範囲を記録します。
+
 ## ANK文字パターンの形式参照
 
 `src/characters.fs`は固定MAME `922fe7634458e210f17941c021cf597fa391323e`の`pc8801.cpp`（BSD-3-Clause、Angelo Salese）のmk2sr cgrom領域定義・8×8 layoutと、`pc8001.cpp`（BSD-3-Clause、Curt Coder / Angelo Salese）の行・bit順を参照した独自Forth実装です。原本コード・コメントの転載や逐語翻訳はせず、caller-owned借用source/APIと0/1 byte展開は新規MITコードです。ANK領域はkanji1 offset1000H/800Hを参照し、ROMデータを同梱・複製しません。16×16漢字I/Oとは分けて扱います。[ANK文字パターン](docs/CHARACTERS.md)に形式と検証を記録します。

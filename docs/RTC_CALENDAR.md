@@ -1,5 +1,7 @@
 # RTCの正常カレンダー進行
 
+仮想nsからの秒進行・時刻付きpin操作は [RTC時間コンテキスト](RTC_CLOCK.md) を参照。
+
 `src/rtc-calendar.fs` はraw counterの5bytesと独立year metadataを使う、正常なGregorianカレンダーの互換モデルである。新規ForthコードはMIT。実ホスト時刻を読まず、明示seedと経過秒数だけで結果を決める。実チップが内部で同じyearを保持することや、不正BCDで同じ動作をすることを保証しない。
 
 ## APIと契約
