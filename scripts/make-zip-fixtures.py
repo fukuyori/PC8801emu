@@ -41,6 +41,27 @@ def make_fixtures(directory):
         pass
     with zipfile.ZipFile(directory / "directory.zip", "w") as archive:
         archive.writestr("directory.d88/", b"")
+    with zipfile.ZipFile(directory / "raw.zip", "w") as archive:
+        archive.writestr("first.d88", disk(b"ZIP disk A"))
+        archive.writestr("ok.d88", disk(b"ZIP disk B"))
+    with zipfile.ZipFile(directory / "larger.zip", "w") as archive:
+        archive.writestr("larger.d88", disk(b"ZIP disk A") + b"x")
+    with zipfile.ZipFile(directory / "zero-entry.zip", "w") as archive:
+        archive.writestr("empty.d88", b"")
+    original = bytearray((directory / "raw.zip").read_bytes())
+    central = original.index(b"PK\x01\x02")
+    variants = {
+        "bad-crc.zip": ((central + 16, "<I", 0),),
+        "bad-length.zip": ((central + 24, "<I", 689),),
+        "unsupported.zip": ((8, "<H", 99), (central + 10, "<H", 99)),
+        "encrypted.zip": ((6, "<H", 1), (central + 8, "<H", 1)),
+        "huge-entry.zip": ((central + 24, "<I", 0xFFFFFFFE),),
+    }
+    for name, patches in variants.items():
+        changed = bytearray(original)
+        for offset, kind, value in patches:
+            struct.pack_into(kind, changed, offset, value)
+        (directory / name).write_bytes(changed)
     (directory / "malformed.zip").write_bytes(b"Not a ZIP directory" * 3)
     (directory / "truncated.zip").write_bytes((directory / "one.zip").read_bytes()[:-10])
     with (directory / "oversized.zip").open("wb") as output:
@@ -65,7 +86,7 @@ def main():
     if result.returncode:
         return result.returncode
     # Sigma may print a Forth load error and still return native exit code zero.
-    if not re.search(r"^\d+ ZIP metadata checks, 0 failures\s*$", result.stdout, re.MULTILINE):
+    if not re.search(r"^\d+ ZIP checks, 0 failures\s*$", result.stdout, re.MULTILINE):
         print("ZIP tests did not report successful completion.")
         return 1
     return 0

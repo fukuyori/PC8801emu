@@ -14,6 +14,10 @@
 | `DISK-ZIP-SIZE ( index context -- bytes )` | 未検証の展開後サイズ申告値 |
 | `DISK-ZIP-CLOSE ( context -- )` | ZIPと候補表を解放。閉じたcontextへの再実行も可能 |
 | `DISK-ZIP-LIMITS! ( archive entry context -- )` | 閉じたcontextの資源上限を変更 |
+| `DISK-ZIP-READ ( name u context -- )` | 完全名で選択してサイズ・CRC検証付き読込 |
+| `DISK-ZIP-READ-INDEX ( index context -- )` | 候補番号で選択して読込 |
+| `DISK-ZIP-DATA ( context -- addr bytes )` | 最後に成功した読込データの借用ビュー |
+| `DISK-ZIP-SELECTED-INDEX ( context -- index )` | 最後に成功した候補番号 |
 
 候補番号は0-basedで中央ディレクトリの順です。末尾 `.d88` のASCII大文字・小文字を区別しません。末尾 `/` のディレクトリや `.d88.txt` は候補になりません。同じ完全名の重複を列挙から削除しません。初期化や別ZIPのOPENで所有資源を消してしまわないよう、開いているcontextの再INIT・OPENは拒否します。
 
@@ -27,7 +31,15 @@ ZIPエントリ名はファイルシステム上の出力先にしません。�
 
 基準は[Forth Sigma固定版のZIP実装](https://github.com/fukuyori/ForthSigma/blob/1ebef4af1f6ae4713af9ce15a7d7a2860543969a/src/extension/zip.fs)と[説明書](https://github.com/fukuyori/ForthSigma/blob/1ebef4af1f6ae4713af9ce15a7d7a2860543969a/docs/EXTENSION.md)です。`ZIP-SIZE` は申告値で、実際の長さ・CRC-32は `ZIP-READ` で検証されます。暗号化、ZIP64、未対応方式は読めません。ZIPを開いている状態はSAVESYSへ保存せず、`EXEC-LIMITED` でZIP操作を途中終了させて資源解放済みと扱いません。
 
-この段階では候補の列挙と解放までです。名前・indexによる選択、entry上限を使う読み込み、CRCエラー時の出力破棄、D88 bundle接続は後続タスクで追加します。
+entryの上限は、申告サイズを使う `ALLOCATE` と `ZIP-READ` より前に適用します。実際のデータがサイズ・CRC検証を通るまで読込成功を公開しません。サイズだけが大きいZIPでも、巨大な出力領域を先に確保しません。
+
+## 候補選択とデータの有効期間
+
+名前指定はZIP内の完全な名前のバイト一致です。拡張子を列挙するときの大小文字無視とは別で、`dir/B.D88` を `dir/b.d88` と同じ選択にはしません。空指定は候補1件時だけ自動選択し、0件ならNOT-FOUND、複数ならAMBIGUOUSです。同じ完全名が重複している場合もAMBIGUOUSとし、候補番号を明示すれば各データを選べます。
+
+新しい読込を試みると、前回のデータを先に破棄します。選択失敗・容量超過・CRC不一致・読み込み失敗でも古いデータを有効とは扱いません。新規バッファも失敗時に解放し、`DISK-ZIP-DATA` は成功状態がなければエラーにします。一方、archiveと候補一覧は開いたままなので、別entryを再試行できます。CLOSEはすべてのデータも解放します。
+
+`DISK-ZIP-LOADED?` は、ZIPとして読めたbytesの有効性です。D88構造の妥当性ではありません。0バイトentryもZIP読込としては成功し得ます。D88 bundleへの接続と検証は後続タスクで追加します。借用データは次の読込試行・破棄・CLOSEまで有効で、SAVESYSへ保持しません。
 
 ## 人工試験
 

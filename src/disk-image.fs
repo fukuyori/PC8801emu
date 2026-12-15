@@ -10,6 +10,9 @@ ALSO EXTENSION ALSO PC88-DISK-IMAGE DEFINITIONS
 -4650 CONSTANT DISK-ZIP-STATE-ERROR
 -4651 CONSTANT DISK-ZIP-LIMIT-ERROR
 -4652 CONSTANT DISK-ZIP-INDEX-ERROR
+-4653 CONSTANT DISK-ZIP-NOT-FOUND
+-4654 CONSTANT DISK-ZIP-AMBIGUOUS
+-4655 CONSTANT DISK-ZIP-DATA-ERROR
 8388608 CONSTANT DISK-ZIP-DEFAULT-LIMIT
 0 CONSTANT DISK-ZIP>MARK
 1 CELLS CONSTANT DISK-ZIP>ARCHIVE-LIMIT
@@ -19,7 +22,9 @@ ALSO EXTENSION ALSO PC88-DISK-IMAGE DEFINITIONS
 5 CELLS CONSTANT DISK-ZIP>COUNT
 6 CELLS CONSTANT DISK-ZIP>DATA
 7 CELLS CONSTANT DISK-ZIP>DATA-SIZE
-8 CELLS CONSTANT DISK-ZIP-CONTEXT-BYTES
+8 CELLS CONSTANT DISK-ZIP>LOADED
+9 CELLS CONSTANT DISK-ZIP>SELECTED
+10 CELLS CONSTANT DISK-ZIP-CONTEXT-BYTES
 
 : DISK-ZIP-REQUIRE ( context -- context )
  DUP DISK-ZIP>MARK + @ OVER <> IF DISK-ZIP-STATE-ERROR THROW THEN ;
@@ -33,7 +38,8 @@ ALSO EXTENSION ALSO PC88-DISK-IMAGE DEFINITIONS
  THEN
  context DISK-ZIP-CONTEXT-BYTES ERASE context context DISK-ZIP>MARK + !
  DISK-ZIP-DEFAULT-LIMIT context DISK-ZIP>ARCHIVE-LIMIT + !
- DISK-ZIP-DEFAULT-LIMIT context DISK-ZIP>ENTRY-LIMIT + ! ;
+ DISK-ZIP-DEFAULT-LIMIT context DISK-ZIP>ENTRY-LIMIT + !
+ -1 context DISK-ZIP>SELECTED + ! ;
 : DISK-ZIP-LIMITS! { archive entry context -- }
  context DISK-ZIP-REQUIRE DROP
  context DISK-ZIP-OPEN? IF DISK-ZIP-STATE-ERROR THROW THEN
@@ -44,11 +50,17 @@ ALSO EXTENSION ALSO PC88-DISK-IMAGE DEFINITIONS
  DISK-ZIP-REQUIRE DUP DISK-ZIP>ARCHIVE-LIMIT + @ SWAP DISK-ZIP>ENTRY-LIMIT + @ ;
 : DISK-ZIP-FREE-FIELD ( field -- ior )
  DUP @ SWAP 0 SWAP ! ?DUP IF FREE ELSE 0 THEN ;
+: DISK-ZIP-DISCARD-DATA { context -- }
+ context DISK-ZIP-REQUIRE DROP
+ FALSE context DISK-ZIP>LOADED + ! -1 context DISK-ZIP>SELECTED + !
+ 0 context DISK-ZIP>DATA-SIZE + !
+ context DISK-ZIP>DATA + DISK-ZIP-FREE-FIELD THROW ;
 : DISK-ZIP-CLOSE { context | handle table-error data-error close-error -- }
  context DISK-ZIP-REQUIRE DROP
  context DISK-ZIP>TABLE + DISK-ZIP-FREE-FIELD TO table-error
  context DISK-ZIP>DATA + DISK-ZIP-FREE-FIELD TO data-error
  0 context DISK-ZIP>COUNT + ! 0 context DISK-ZIP>DATA-SIZE + !
+ FALSE context DISK-ZIP>LOADED + ! -1 context DISK-ZIP>SELECTED + !
  context DISK-ZIP>HANDLE + @ TO handle 0 context DISK-ZIP>HANDLE + !
  0 TO close-error handle IF handle ZIP-CLOSE TO close-error THEN
  table-error THROW data-error THROW close-error THROW ;
@@ -99,6 +111,50 @@ ALSO EXTENSION ALSO PC88-DISK-IMAGE DEFINITIONS
  index context DISK-ZIP-ENTRY context DISK-ZIP>HANDLE + @ ZIP-NAME ;
 : DISK-ZIP-SIZE { index context -- bytes }
  index context DISK-ZIP-ENTRY context DISK-ZIP>HANDLE + @ ZIP-SIZE ;
+
+\ Entry names match exactly as full ZIP names, while candidate extensions alone
+\ are case-insensitive. Duplicate full names must not silently pick the first.
+\ Empty selection is automatic only when exactly one candidate exists.
+: DISK-ZIP-CHOOSE { name length context | candidates matches chosen -- index }
+ context DISK-ZIP-COUNT TO candidates
+ length 0< IF -24 THROW THEN
+ length 0= IF
+  candidates 0= IF DISK-ZIP-NOT-FOUND THROW THEN
+  candidates 1 <> IF DISK-ZIP-AMBIGUOUS THROW THEN 0 EXIT
+ THEN
+ 0 TO matches
+ candidates 0 ?DO
+  I context DISK-ZIP-NAME name length COMPARE 0= IF
+   I TO chosen matches 1+ TO matches
+  THEN
+ LOOP
+ matches 0= IF DISK-ZIP-NOT-FOUND THROW THEN
+ matches 1 <> IF DISK-ZIP-AMBIGUOUS THROW THEN chosen ;
+: DISK-ZIP-READ-BODY { index context | entry size data actual -- }
+ index context DISK-ZIP-ENTRY TO entry
+ index context DISK-ZIP-SIZE TO size
+ size context DISK-ZIP>ENTRY-LIMIT + @ > IF DISK-ZIP-LIMIT-ERROR THROW THEN
+ size 1 MAX ALLOCATE THROW TO data data context DISK-ZIP>DATA + !
+ data size entry context DISK-ZIP>HANDLE + @ ZIP-READ THROW TO actual
+ actual size <> IF DISK-ZIP-DATA-ERROR THROW THEN
+ actual context DISK-ZIP>DATA-SIZE + ! index context DISK-ZIP>SELECTED + !
+ TRUE context DISK-ZIP>LOADED + ! ;
+\ A new read invalidates all borrowed bytes from the previous read, even when
+\ selection or reading fails. The archive and its candidate list remain open.
+: DISK-ZIP-READ-INDEX { index context | failure -- }
+ context DISK-ZIP-REQUIRE-OPEN DROP context DISK-ZIP-DISCARD-DATA
+ index context ['] DISK-ZIP-READ-BODY CATCH TO failure
+ failure IF 2DROP context DISK-ZIP-DISCARD-DATA failure THROW THEN ;
+: DISK-ZIP-READ { name length context | index -- }
+ context DISK-ZIP-REQUIRE-OPEN DROP context DISK-ZIP-DISCARD-DATA
+ name length context DISK-ZIP-CHOOSE TO index index context DISK-ZIP-READ-INDEX ;
+: DISK-ZIP-LOADED? ( context -- flag ) DISK-ZIP-REQUIRE DISK-ZIP>LOADED + @ 0<> ;
+: DISK-ZIP-REQUIRE-DATA ( context -- context )
+ DISK-ZIP-REQUIRE-OPEN DUP DISK-ZIP-LOADED? 0= IF DISK-ZIP-STATE-ERROR THROW THEN ;
+: DISK-ZIP-DATA ( context -- addr bytes )
+ DISK-ZIP-REQUIRE-DATA DUP DISK-ZIP>DATA + @ SWAP DISK-ZIP>DATA-SIZE + @ ;
+: DISK-ZIP-SELECTED-INDEX ( context -- index )
+ DISK-ZIP-REQUIRE-DATA DISK-ZIP>SELECTED + @ ;
 
 PREVIOUS PREVIOUS DEFINITIONS
 BASE !
