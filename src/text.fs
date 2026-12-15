@@ -58,7 +58,9 @@ $54455854 CONSTANT TEXT-MAGIC
 TEXT>ROW-DMA /TEXT-DMA + CONSTANT TEXT>ATTRIBUTES
 TEXT>ATTRIBUTES /ATTR + CONSTANT TEXT>MASK
 32000 CONSTANT TEXT-MASK-CAPACITY
-TEXT>MASK TEXT-MASK-CAPACITY + CONSTANT /TEXT
+TEXT>MASK TEXT-MASK-CAPACITY + CONSTANT TEXT>CURSOR-PHASE
+TEXT>CURSOR-PHASE CELL+ CONSTANT TEXT>BLINK-PHASE
+TEXT>BLINK-PHASE CELL+ CONSTANT /TEXT
 : TEXT-CHECK ( context -- context )
  DUP 0= IF TEXT-STATE-ERROR THROW THEN
  DUP TEXT>MAGIC + @ TEXT-MAGIC <> IF TEXT-STATE-ERROR THROW THEN ;
@@ -67,10 +69,20 @@ TEXT>MASK TEXT-MASK-CAPACITY + CONSTANT /TEXT
  rowcapacity 0<> rowbuffer 0= AND OR IF TEXT-ARGUMENT-ERROR THROW THEN
  ank ANK-CHECK DROP crtc CRTC-CHECK DROP dma DMA-CHECK DROP
  context /TEXT ERASE TEXT-MAGIC context TEXT>MAGIC + !
+ TRUE context TEXT>CURSOR-PHASE + !
  ank context TEXT>ANK + ! crtc context TEXT>CRTC + ! dma context TEXT>DMA + !
  frame context TEXT>FRAME + ! framecapacity context TEXT>CAPACITY + !
  crtc dma rowbuffer rowcapacity context TEXT>ROW-DMA + TEXT-DMA-INIT
  context TEXT>ATTRIBUTES + ATTR-INIT ;
+: TEXT-PHASE! ( cursor-visible attr-hidden context -- )
+ TEXT-CHECK { cursor-visible attr-hidden context -- }
+ cursor-visible 0<> context TEXT>CURSOR-PHASE + !
+ attr-hidden 0<> context TEXT>BLINK-PHASE + ! ;
+: TEXT-CURSOR? { sx row context | crtc mode -- flag }
+ context TEXT>CRTC + @ TO crtc crtc CRTC-CURSOR-MODE TO mode
+ crtc CRTC>CURSOR-ON + @ 0<>
+ sx crtc CRTC>CURSOR-X + @ = AND row crtc CRTC>CURSOR-Y + @ = AND
+ mode 1 AND 0= context TEXT>CURSOR-PHASE + @ OR AND ;
 : TEXT-ROW-BYTES ( crtc -- bytes )
  CRTC-CHECK DUP CRTC-ATTRIBUTE-MODE DUP 2 > IF 2DROP TEXT-GEOMETRY-ERROR THROW THEN
  1 = IF DROP 80 ELSE CRTC-ATTRIBUTE-SLOTS 20 MIN 2* 80 + THEN ;
@@ -92,12 +104,14 @@ TEXT>MASK TEXT-MASK-CAPACITY + CONSTANT /TEXT
  80 * SWAP TEXT>MASK + SWAP ;
 : TEXT-OPAQUE! { offset context -- }
  context TEXT>MASK + offset 3 RSHIFT + DUP C@ $80 offset 7 AND RSHIFT OR SWAP C! ;
-: TEXT-DRAW-GLYPH { code sx row context | hscale vscale lineheight font frame bits base pixel attr color semigraphic -- }
+: TEXT-DRAW-GLYPH { code sx row context | hscale vscale lineheight font frame bits base pixel attr color semigraphic cursor reverse -- }
  context TEXT>COLUMNS + @ 40 = IF 2 ELSE 1 THEN TO hscale
  context TEXT>HEIGHT + @ 200 / TO vscale
  context TEXT>CRTC + @ CRTC-SCANLINES TO lineheight
  context TEXT>ANK + @ TO font context TEXT>FRAME + @ TO frame
  sx context TEXT>ATTRIBUTES + ATTR-COLUMN@ TO attr
+ sx row context TEXT-CURSOR? TO cursor
+ attr 4 AND 0<> context TEXT>CRTC + @ CRTC>REVERSE + @ 0<> XOR TO reverse
  context TEXT>CRTC + @ CRTC-ATTRIBUTE-MODE 2 = IF
   attr 13 RSHIFT 7 AND TO color attr $1000 AND 0<> TO semigraphic
  ELSE 7 TO color attr $80 AND 0<> TO semigraphic THEN
@@ -106,8 +120,11 @@ TEXT>MASK TEXT-MASK-CAPACITY + CONSTANT /TEXT
    I vscale / DUP 8 < IF code SWAP font ANK-ROW@ ELSE DROP 0 THEN
   THEN TO bits
   attr 1 AND IF 0 TO bits THEN
+  cursor IF bits 255 XOR TO bits ELSE
+   attr 2 AND context TEXT>BLINK-PHASE + @ AND IF 0 TO bits THEN
+  THEN
   I 0= attr $10 AND 0<> AND I lineheight 1- = attr $20 AND 0<> AND OR IF 255 TO bits THEN
-  attr 4 AND IF bits 255 XOR TO bits THEN
+  reverse IF bits 255 XOR TO bits THEN
   row lineheight * I + TEXT-FRAME-WIDTH * frame + sx 8 * + TO base
   8 0 DO
    semigraphic IF
@@ -142,6 +159,10 @@ TEXT>MASK TEXT-MASK-CAPACITY + CONSTANT /TEXT
   IF TEXT-GEOMETRY-ERROR THROW THEN
   crtc CRTC-SCANLINES context TEXT>HEIGHT + @ rows / <> IF TEXT-GEOMETRY-ERROR THROW THEN
   crtc TEXT-ROW-BYTES context TEXT>ROW-BYTES + @ <> IF TEXT-GEOMETRY-ERROR THROW THEN
+  crtc CRTC>CURSOR-ON + @ crtc CRTC>CURSOR-X + @ 80 < AND
+  crtc CRTC>CURSOR-Y + @ rows < AND crtc CRTC-CURSOR-MODE 2 < AND
+  context TEXT>COLUMNS + @ 80 = crtc CRTC>CURSOR-X + @ 1 AND 0= OR AND
+  IF TEXT-GEOMETRY-ERROR THROW THEN
   context TEXT>ANK + @ ANK-CHECK DROP
   2 dma DMA-ENABLED? IF dma TEXT-DMA-TYPE-CHECK THEN
  ELSE 0 TO rows THEN

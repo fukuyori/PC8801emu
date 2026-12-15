@@ -88,6 +88,8 @@ TESTにはraw40bit一括carry・wrap、独立normal保持と元expiryへのcatch
 
 `src/text.fs`のdot生成・装飾優先順位・半図形maskと属性FIFO上限は、同固定MAME `pc8001.cpp::draw_text`と`upd3301.cpp`のcommand処理をForthへ移植したBSD-3-Clause派生部分です。copyright-holders: Curt Coder, Angelo Salese、条件・免責全文はソース先頭と`LICENSES/BSD-3-Clause-MAME.txt`に保持。QUASI88は仕様照合のみです。palette0〜7とは別に埋込1bit不透明maskを追加し、黒のforegroundと透明backgroundを区別します。maskの状態/API/bitsetは独自MIT。MAME `palette.h`のalpha255と透明0は意味の確認に使い、そのコードは移植していません。cursor/blink・走査timingは後続です。
 
+cursorと文字blink・RVVの優先順位も固定MAME `draw_text`由来のBSD-3-Clause部分です。mode2を非点滅block、mode3を明示phaseで点滅する選択はQUASI88のbit仕様を照合して採用しました。caller-owned phase APIはMIT。underline mode0/1の形状は資料未確定として、有効な画面内cursorの場合に描画前エラーへ制限しています。実機cursor形状や点滅周期を確認済みとはしません。
+
 ## MAME由来の第1水準漢字ROM I/O
 
 `src/kanji.fs`は固定MAME `922fe7634458e210f17941c021cf597fa391323e`の`src/mame/nec/pc8801.cpp`にある`kanji_r/kanji_w`からForthへ移したBSD-3-Clause派生物です。copyright-holder: Angelo Salese。全文は`LICENSES/BSD-3-Clause-MAME.txt`に保持。第1水準限定のcaller-owned借用ROM view、ready/size検査、独立16bit latchとMAIN専用I/O登録を追加しました。EA/EBのFF/no-opは参照実装由来の未解明register方針です。第2水準、漢字描画、ANK抽出とは分けて扱います。[漢字ROM I/O](docs/KANJI.md)に範囲を記録します。

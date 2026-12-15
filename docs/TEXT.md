@@ -27,11 +27,30 @@ CRTC属性mode0は白黒属性、mode1は属性なしの白、mode2は色/装飾
 
 DRAWごとにdecoderのframeを初期化する（color=E8、decoration=0）。行を全80slotへ展開してから40桁の奇数glyphを捨てる。奇数slotの色・装飾の変化も、次の偶数glyphや次行へ伝わる。行跨ぎ保持、先頭位置の値ずれ、sentinel、供給pair末尾のvirtual80方針は[属性decoder](TEXT_ATTRIBUTES.md)の契約に従う。
 
-装飾のbit0=secret、bit2=reverse、bit4=upperline、bit5=lowerlineを適用する。bit1の文字blinkは保存するが本段階のphaseは非点滅で、blink制御は未完成。color modeの半図形指定はcolor byte bit4、白黒はdecoration bit7。colorはcolor byte bit7:5（白黒時は7）で、未定義bitの意味を追加しない。
+装飾のbit0=secret、bit1=文字blink、bit2=reverse、bit4=upperline、bit5=lowerlineを適用する。color modeの半図形指定はcolor byte bit4、白黒はdecoration bit7。colorはcolor byte bit7:5（白黒時は7）で、未定義bitの意味を追加しない。
 
-描画順は固定MAMEのdraw_textと同じく、ANK/半図形のtile生成→secretで0→upper/lowerlineでFF→reverseでFF XOR。upperlineは文字cellの最初、lowerlineは最後のscanlineで、secretによる消去より後に適用する。reverseはANKの余白scanlineにも効く。cursor、文字blinkの進行、CRTC全画面反転RVVは後続タスクで、現段階では反映しない。GVRAM合成も未実装。
+描画順は固定MAMEのdraw_textと同じく、ANK/半図形のtile生成→secretで0→表示中cursorならFF XOR、そうでなければblink属性かつhidden phaseなら0→upper/lowerlineでFF→属性reverseと全画面RVVが異なる場合にFF XOR。upperlineは文字cellの最初、lowerlineは最後のscanlineで、secret/blink/cursor処理より後に適用する。reverseとRVVはANKの余白scanlineにも効き、色番号の変更ではなくdotの反転である。GVRAM合成runtimeは未実装。
 
 半図形はコードのbit0〜3が左半分、bit4〜7が右半分を表し、上から4段。200行では1段2scanline、400行では4scanlineとなる。固定MAMEのmaskは段番号を4で折り返すため、20行モードのcell余白も背景にはせず先頭段へ戻る。この採用挙動をpixel試験で固定し、実機保証とは扱わない。通常ANKの余白は従来どおり0で、装飾だけがその後に作用する。
+
+## Cursorと明示phase
+
+`TEXT-PHASE!`でcursor-visibleとattr-hiddenを別々に渡す。両方とも0以外はTRUEへ正規化する。INITの初期値はcursor-visible=TRUE、attr-hidden=FALSE。DRAWはphaseを変えず、仮想時刻・host時計・frame数から自動生成しない。CRTC時刻とblink周期によるphase生成は後続タスクで接続する。
+
+cursorのON/X/Yは既存CRTC command/fieldsから読み、raw slotと行が一致するcellを対象にする。画面外なら描画せず、40桁では奇数raw位置のcursorもglyphと共に捨てる。block cursorのmode2はphaseと無関係に常時表示、mode3はcursor-visible=TRUEの間だけ表示する。点滅を無効にするbitと、cursorをONにするcommand bitは別である。blink属性とcursorが同時でも、表示中cursorが先のif分岐へ入り、文字blinkによる消去を受けない。
+
+4encoded modeの対応は次のとおり。
+
+| CRTC cursor mode | 意味 | 本段階 |
+|---|---|---|
+| 0 | 非点滅underline | 有効位置でONなら消去前にgeometry error |
+| 1 | 点滅underline | 有効位置でONなら消去前にgeometry error |
+| 2 | 非点滅block | 実装、cursor phaseを無視 |
+| 3 | 点滅block | 実装、cursor phaseで表示/非表示 |
+
+modeの意味は固定[MAME upd3301.cppのRESET parameter2](https://github.com/mamedev/mame/blob/922fe7634458e210f17941c021cf597fa391323e/src/devices/video/upd3301.cpp#L328)と[QUASI88のbit6/bit5解釈](https://github.com/bubio/QUASI88/blob/b74475c0ad245b2f45cbd1737f9223f175dc3152/src/pc88/crtcdmac.c#L227)で一致する。ただし固定MAMEはm_cを保存するだけで[draw_scanline](https://github.com/mamedev/mame/blob/922fe7634458e210f17941c021cf597fa391323e/src/devices/video/upd3301.cpp#L625)で形状や非点滅modeを区別していない。本実装のmode2常時表示はQUASI88の非点滅選択とも照合した方針で、MAME全modeの完全再現とは扱わない。
+
+underlineは未解決である。MAMEは14scanline以上を要するとのコメント、QUASI88は[最下lineのLOWER属性をtoggle](https://github.com/bubio/QUASI88/blob/b74475c0ad245b2f45cbd1737f9223f175dc3152/src/pc88/crtcdmac.c#L626)する実装になっている。NEC μPD3301-1/-2の[7頁datasheet](https://www.oguchi-rd.com/PC8001/3301/3301%20Datasheet.pdf)はPDF3頁のRaster Timing and Video ControlでCSRの出力概念を記すが、programming modeやunderline位置を確定できる記述を含まない。最下scanline、14行目固定、400行での倍化単位を推測で実装せず、追加資料照合を別タスクに残す。cursor OFF、画面外、40桁奇数位置では形状を使わないためmode0/1でも拒否しない。CRTC encoded値を変更したりblockへ代用したりはしない。
 
 ## APIと所有権
 
@@ -40,6 +59,7 @@ DRAWごとにdecoderのframeを初期化する（color=E8、decoration=0）。�
 | `TEXT-INIT` | `( ank crtc dma rowbuffer rowcapacity frame framecapacity context -- )`。`/TEXT` bytesのcaller-owned領域へ関連付けを設定 |
 | `TEXT-MODE!` | `( columns height rowbytes context -- )`。columns=40/80、height=200/400、既知のraw rowbytesを設定 |
 | `TEXT-ROW-BYTES` | `( crtc -- bytes )`。現在の属性modeから必要なraw行長を返す。mode1=80、mode0/2=80+2×min(encoded pair数,20)。未対応modeはgeometry error |
+| `TEXT-PHASE!` | `( cursor-visible attr-hidden context -- )`。今回以降のDRAWで使う2phaseを設定。時計は進めない |
 | `TEXT-DRAW` | `( context -- complete )`。DMAで取得して描画。要求する全行が揃えばTRUE、DMA不足ならFALSE |
 | `TEXT-FRAME@` | `( context -- addr bytes )`。row-major surface。stride=640、bytes=640×height |
 | `TEXT-MASK@` | `( context -- addr bytes )`。row-major不透明mask。stride=80bytes、bytes=80×height、各byteのbit7が左。MODE設定前はstate error |
@@ -48,7 +68,7 @@ ANK/CRTC/DMAは事前初期化する。rowbufferとframeは呼出し側のbyte�
 
 MODE!のrowbytesは80以上、rowcapacity以下。DRAWではCRTCから算出した必要長との一致も消去前に検査する。CRTCの属性設定を変えたら、`columns height crtc TEXT-ROW-BYTES context TEXT-MODE!`等で再設定する。例えば20pairなら120、1pairなら82、属性なしなら80。40桁でも80コード分を取得し、表示に使うのは0,2,…,78の位置。
 
-公開offsetは`TEXT>ANK/CRTC/DMA/FRAME/CAPACITY/COLUMNS/HEIGHT/ROW-BYTES/ROWS-DRAWN/COMPLETE/ROW-DMA/ATTRIBUTES/MASK`。ROW-DMAとATTRIBUTESには独立のcontextを埋め込む。MASKはcontext末尾の32,000bytes（最大640×400÷8）で、heap確保や追加ポインタを使わないcaller-owned資源方針。INITは全容量を0にし、DRAWはactiveな80×height bytesだけを0にしてからdotを立てる。200行時の残り16,000bytesはDRAWで使わず保持する。返却maskも次のDRAW/INITで更新されるborrowed結果で、必要なら呼出側へコピーする。
+公開offsetは`TEXT>ANK/CRTC/DMA/FRAME/CAPACITY/COLUMNS/HEIGHT/ROW-BYTES/ROWS-DRAWN/COMPLETE/ROW-DMA/ATTRIBUTES/MASK/CURSOR-PHASE/BLINK-PHASE`。ROW-DMAとATTRIBUTESには独立のcontextを埋め込む。MASKは32,000bytes（最大640×400÷8）で、heap確保や追加ポインタを使わないcaller-owned資源方針。mask直後に2phaseのcellを持つ。INITは全mask容量を0にし、DRAWはactiveな80×height bytesだけを0にしてからdotを立てる。200行時の残り16,000bytesはDRAWで使わず保持する。返却maskも次のDRAW/INITで更新されるborrowed結果で、必要なら呼出側へコピーする。
 
 `/TEXT`は拡大したためcallerはこの定数で確保する。ROWS-DRAWNは実際に描画した行数（属性なしの部分行を含む）。COMPLETEは全surface完成のflag。表示無効時は転送0行の背景surfaceとして完成する。
 
@@ -82,6 +102,7 @@ ANKやraw DMAの失敗は元のエラーを伝える。caller領域の実アド�
 .\.work\sigma-fixed\bin\sigma.exe tests/crtc/text.fs
 .\.work\sigma-fixed\bin\sigma.exe tests/crtc/text-attributes.fs
 .\.work\sigma-fixed\bin\sigma.exe tests/crtc/text-mask.fs
+.\.work\sigma-fixed\bin\sigma.exe tests/crtc/cursor.fs
 ```
 
 固定ビルドSigma 0.15.3で人工fontと人工DRAMを使う。text試験は3,152,794 checks。8モードの全1536000pixelを白7/背景0と不透明maskの期待値へ比較し、40桁の偶数raw code、横2倍、400行の縦2倍、scanline余白、最後の行・桁、容量外の未使用tailとframe/context guardを確認する。属性bytesを含む120byte行でDMAの行strideも確認する。
@@ -89,5 +110,7 @@ ANKやraw DMAの失敗は元のエラーを伝える。caller領域の実アド�
 追加属性描画試験は135,996 checks。白黒装飾全256byte、color8色×合法装飾64通り、半図形onehot全8bit×40/80桁×200/400行、20/25行の装飾、odd79から次行へのcarry、frame初期化、FIFO21/32の上限、属性不足prefixの保持、mode1部分行をpaletteとmaskの実pixelで確認する。未対応mode/行長不一致ではframe不変も検査する。
 
 mask専用試験は318,420 checks。実際に色3の人工背景へ重ね合わせた全128,000bytesで、黒文字が背景を覆い空白が透過することを確認する。secret、reverse、黒半図形、VEoff、属性不足、全mask容量のINIT消去、2contextのmask非混在、guardも検査する。描画開始前の失敗では既存試験がmaskを含むTEXT全体をsnapshot比較する。合成試験は人工背景であり、GVRAM合成runtimeの完成を意味しない。
+
+cursor試験は167,950 checks。block mode2/3×cursor phase×attr phase×RVV×装飾32通りの512frameで、対象cellと隣のcellをpalette/mask両方の実pixelへ比較する。40桁25行400pixelの最終cell、40桁奇数位置、画面外、OFF、黒半図形との優先順位、phase正規化・context分離、mode0/1拒否時のframe/context/DMA不変も確認する。実機でのcursorの形・点滅周期は測定していない。
 
 DRAM変更後の再描画、奇数codeの40/80表示差、VE無効の全体消去、geometry/capacity/font/DMA前検査時のframe不変、次行の不正reload時の既完了行保持も確認する。実ROM、実機画面、CRTC FIFOの正確な時間動作は未検証。
