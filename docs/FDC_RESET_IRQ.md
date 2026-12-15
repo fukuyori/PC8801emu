@@ -1,6 +1,6 @@
 # FDC chip reset・READY polling・IRQ理由の採用仕様
 
-2650の調査・API確定記録。reset/reason stateの実装は2651、境界回帰は2652、Sense commandは2648、SUB接続は2649で行う。ここでは新runtimeを作っていない。[command frontend](FDC_COMMANDS.md)の診断用FRONTEND-RESETと、外部RESET線を持つchip resetを区別する。
+2650の調査・API確定記録と2651のstate core実装記録。`src/fdc-irq.fs`はreset/reason/poll/IRQを実装し、境界回帰は2652、Sense commandは2648、SUB接続は2649に残す。[command frontend](FDC_COMMANDS.md)の診断用FRONTEND-RESETと、外部RESET線を持つchip resetを区別する。
 
 ## 参照元
 
@@ -59,7 +59,7 @@ pending maskをIRQへ直ORしない。MAMEのFIFOアクセスはserviceをclear�
 
 ## API案と例外契約
 
-以下はstate child2651向けの確定案。wordはまだ存在しない。
+以下はstate child2651で実装したAPI。`/FDC-IRQ`は24個の8byte cell（192byte）、caller所有。`src/fdc-irq.fs`をINCLUDEし、`PC88-FDC-IRQ` vocabularyを使用する。
 
 | API候補 | 契約 |
 | --- | --- |
@@ -71,9 +71,17 @@ pending maskをIRQへ直ORしない。MAMEのFIFOアクセスはserviceをclear�
 | `FDC-IRQ-SERVICE! ( flag now-ns irq -- )` | backend/将来FIFO hookがservice因子を変更。recordを勝手に消費しない |
 | `FDC-IRQ-SYNC ( irq -- )` | coreの現在のnon-DMA requestを含めてlineを再計算。新しいpoll時刻を進めない |
 | `FDC-IRQ-OBSERVE! ( xt irq -- )` | observer `( level occurrence-ns irq -- )`。0で無効 |
-| level/pending/reason/PCN診断getter | 状態を消費せず、SIS処理の代わりにしない |
+| `FDC-IRQ-LEVEL@ ( irq -- flag )` | 正規化0/1の現在線 |
+| `FDC-IRQ-PENDING@ ( irq -- mask )` | unit0〜3のfilled mask |
+| `FDC-IRQ-REASON@ ( unit irq -- st0 pcn kind filled )` | filledがfalseのrecord内容は理由として解釈しない |
+| `FDC-IRQ-PCN@ ( unit irq -- byte )` | 現在のunit PCN metadata |
+| `FDC-IRQ-NOW@ / FDC-IRQ-NEXT@ ( irq -- ns )` | 確定済みnow／次poll（−1はdisarm） |
 
 借用coreはIRQ contextより長く生存させ、直接core変更後はSYNC、時刻付き操作前はADVANCEを行う。自動observer hookやbus wrapperは後続であり、この段階でcoreの全mutatorへ暗黙同期したとはしない。
+
+1つのcoreを制御するIRQ objectは1つに限定するcaller契約で、registryによる所有権検査は行わない。bind中にFRONTEND-RESETやraw core fieldの変更でheld状態を迂回しない。INITはcoreを変更せずcold IRQ metadataだけを作るため、稼働中chipを再初期化する代用にはしない。既にRESET phaseのcoreへINITする操作は拒否する。coreの`/FDC`領域と新IRQの`/FDC-IRQ`領域が重なる場合は、ERASE前に引数エラーとし両領域を保持する。getterはread-onlyでSIS消費処理ではない。エラーはstate −9205、引数 −9206、時刻 −9207、同IRQ context再入 −9208、reset-heldへのPOSTなどreset契約違反 −9209。
+
+全mutatorはIRQ自身のcallback guardを先に検査する。chip RESETだけはcoreの`FDC-MUTATE-CHECK`も行い、実行中backendからfrontendを破壊させない。POST/SERVICE/SYNCはcore backendから必要なためcoreの実行guardを拒否条件にしない。IRQ observer→core backend→同IRQ contextの経路はIRQ再入エラーとなり、双方のguardは解除される。core backendに既に渡ったcommandはcommit済みとして残る。
 
 引数・時刻・core guardを変更前に検査する。IRQ observerはpostcommit通知で、throw後も新line、pending、時刻、reset状態をrollbackせず、guardを解除して元errorを返す。callback中の同IRQ contextのINIT/RESET/READY/ADVANCE/POST/SERVICE/observer変更は拒否し、readonly getterは許可する。任意の外部side effectをrollbackする仕組みは作らない。
 
@@ -83,4 +91,4 @@ pending maskをIRQへ直ORしない。MAMEのFIFOアクセスはserviceをclear�
 
 メインが2647を2650根拠/API→2651state core→2652境界回帰へ分割した。2651/2652ではassert/held/release/repeat、100us前/丁度/後、1024us周期、busy/partial skip、4unit READY変化とpending保持・seek置換、Specify/PCN保持、serviceとbyte-request/reset gate、2context、overflow disarm、callback例外と再入を人工時間で確認する。
 
-本記録はsource確認と採用仕様の確定であり、chip reset/IRQ runtime試験や実ROMのIRQ受入が成功したという報告ではない。実Sense・SUB結線・media/seek完了は後続のまま。
+2651の人工単体試験は`tests/disk/fdc-reset-irq.fs`。reset held bus、Specify/PCN保持、READYの最初のpollとskip、pending/lineの分離、SEEK置換、non-DMA request、2context、事前引数検査、backend内POST/SYNC許可とRESET拒否、通知throw後のcommitとguard cleanupを確認する。全mask・最大整数など網羅境界は2652へ残す。実Sense・SUB結線・media/seek完了、実ROMのIRQ受入は未実装・未検証。
