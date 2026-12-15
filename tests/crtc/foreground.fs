@@ -1,0 +1,55 @@
+INCLUDE ./../../src/text.fs
+INCLUDE ./../support/assert.fs
+ALSO PC88-CPU ALSO PC88-MEMORY ALSO PC88-CRTC ALSO PC88-DMA
+ALSO PC88-CHARACTERS ALSO PC88-TEXT ALSO PC88-TEST DEFINITIONS DECIMAL
+CREATE F-FONT ANK-SOURCE-BYTES ALLOT CREATE F-ANK /ANK ALLOT
+CREATE F-CRTC /CRTC ALLOT CREATE F-DMA /DMA ALLOT CREATE F-ROW 120 ALLOT
+CREATE F-TEXT /TEXT ALLOT CREATE F-FRAME 256000 ALLOT
+: F-WORD! { value reg -- } value 255 AND reg F-DMA DMA-WRITE value 8 RSHIFT reg F-DMA DMA-WRITE ;
+: F-PROGRAM ( bytes -- )
+ $44 8 F-DMA DMA-WRITE $4000 4 F-WORD! 1- $8000 OR 5 F-WORD! ;
+: F-PREPARE { columns height -- }
+ MAIN-RAM 65536 ERASE 0 HIGH-MEMORY ! F-FONT ANK-SOURCE-BYTES ERASE
+ F-FONT ANK-SOURCE-BYTES F-ANK ANK-INIT F-CRTC CRTC-INIT F-DMA DMA-INIT
+ 0 F-CRTC CRTC-COMMAND! $CE F-CRTC CRTC-DATA! 19 F-CRTC CRTC-DATA!
+ height 20 / 1- F-CRTC CRTC-DATA! $58 F-CRTC CRTC-DATA! $41 F-CRTC CRTC-DATA!
+ $20 F-CRTC CRTC-COMMAND!
+ 20 0 DO MAIN-RAM $4000 + I 84 * + DUP 80 + 4 ERASE
+  DUP 81 + I 8 MOD 5 LSHIFT 8 OR SWAP C!
+  DUP 82 + 79 SWAP C! 83 + I 1+ 8 MOD 5 LSHIFT 8 OR SWAP C!
+ LOOP 1680 F-PROGRAM
+ F-ANK F-CRTC F-DMA F-ROW 120 F-FRAME 256000 F-TEXT TEXT-INIT
+ columns height 84 F-TEXT TEXT-MODE! ;
+: TEST-COLORS { | height expected -- }
+ 2 0 DO I 200 * 200 + TO height
+  2 0 DO I IF 40 ELSE 80 THEN height F-PREPARE
+   F-TEXT TEXT-DRAW TRUE S" blank glyph color frame complete" CHECK
+   F-TEXT TEXT-FOREGROUND@ height 80 * S" foreground dimensions" CHECK
+   F-TEXT TEXT>FOREGROUND + S" foreground borrowed descriptor region" CHECK
+   height 0 DO 80 0 DO
+    J height 20 / / I 79 = IF 1+ THEN 8 MOD TO expected
+    F-TEXT TEXT>FOREGROUND + J 80 * + I + C@ expected S" blank glyph retains per-raw-column attribute color" CHECK
+   LOOP LOOP
+   height 640 * 0 DO F-FRAME I + C@ 0 S" blank glyph cannot reconstruct foreground from pixels" CHECK LOOP
+  LOOP
+ LOOP ;
+: TEST-UNDERFLOW ( -- )
+ 80 200 F-PREPARE 84 F-PROGRAM F-TEXT TEXT-DRAW FALSE S" only first complete row acquired" CHECK
+ 200 0 DO 80 0 DO
+  F-TEXT TEXT>FOREGROUND + J 80 * + I + C@
+  J 10 < IF I 79 = IF 1 ELSE 0 THEN ELSE 7 THEN
+  S" underflow preserves complete prefix and white unavailable rows" CHECK
+ LOOP LOOP
+ 0 F-CRTC CRTC-COMMAND! F-TEXT TEXT-DRAW TRUE S" display off resets available color map" CHECK
+ 16000 0 DO F-TEXT TEXT>FOREGROUND + I + C@ 7 S" VE off deterministic white map" CHECK LOOP ;
+: TEST-CARRY ( -- )
+ 40 200 F-PREPARE MAIN-RAM $4000 + 84 + 80 + 4 ERASE
+ F-TEXT TEXT-DRAW DROP
+ 80 0 DO F-TEXT TEXT>FOREGROUND + 800 + I + C@ 1
+ S" invisible odd79 color latch carries into next row" CHECK LOOP
+ 80 200 F-PREPARE 82 F-PROGRAM F-TEXT TEXT-DRAW FALSE S" incomplete attribute pair rejects row" CHECK
+ 16000 0 DO F-TEXT TEXT>FOREGROUND + I + C@ 7 S" no colors from incomplete attribute row" CHECK LOOP
+ 80 200 F-PREPARE 32000 0 DO $EE F-TEXT TEXT>FOREGROUND + I + C! LOOP
+ F-TEXT TEXT-DRAW DROP
+ 32000 16000 DO F-TEXT TEXT>FOREGROUND + I + C@ $EE S" inactive foreground capacity tail unchanged" CHECK LOOP ;
+TEST-COLORS TEST-UNDERFLOW TEST-CARRY TEST-END BYE

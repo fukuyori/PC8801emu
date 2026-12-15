@@ -120,3 +120,13 @@ mask専用試験は318,420 checks。実際に色3の人工背景へ重ね合わ�
 cursor試験は629,667 checks。全4mode×cursor phase×attr phase×RVV×装飾32通りの1024frameで、対象cellと隣のcellをpalette/mask両方の実pixelへ比較する。全8標準geometryの最終cell、40桁奇数位置、画面外、OFF/hiddenから通常画面への全byte復帰、黒ANK/半図形、secret/blinkと上下線/反転、phase正規化・2context非混在を確認する。400pixel時のLOWER競合は全点灯glyphと空glyphの両方を使い、装飾取消しが元glyphの復元であることと、cursor解除/非表示phaseでは通常physical1lineへ戻ること、UPPERは対象cellも1physical lineのままであることを検査する。属性stripの開始位置ちょうどのcursorでも前後cellとdecoderのLOWERを変更しないことを確認する。実機でのcursorの形・点滅周期は測定していない。
 
 DRAM変更後の再描画、奇数codeの40/80表示差、VE無効の全体消去、geometry/capacity/font/DMA前検査時のframe不変、次行の不正reload時の既完了行保持も確認する。実ROM、実機画面、CRTC FIFOの正確な時間動作は未検証。
+
+## グラフィック用の属性色map
+
+`TEXT-FOREGROUND@ ( context -- addr bytes )` は現在の描画で取得した80列×物理高さの色番号mapを返す。`/TEXT` の末尾に32000byteの `TEXT>FOREGROUND` を追加した。callerは必ず `/TEXT` で確保する。色は字形の点灯・secret・blink・cursor・reverseに関係なく0..7を保持する。40桁でもraw80属性列を保持し、奇数列を捨てたり複製したりしない。encoded mode2だけ属性色を用い、他は白7。これは固定MAMEの `pc8801.cpp::attr_fetch` がraw80列の属性を各scanlineへ保持する形式事実を独立実装したもの。
+
+DRAWのgeometry/font/DMA事前検査後、使用するmapを白7へ初期化する。完全な属性行をdecodeしたときだけ、その行の全scanlineへ色を保存する。属性の不足行や未取得の後続行は白のまま、既完了のprefixは保持する。VEoffも白、容量tailは変更しない。出力mapを描画結果から復元しないため、空白字形や黒でも色を失わない。
+
+このAPIは今回のTEXT描画で取得したmapである。固定MAMEではbitmap描画後にtextのattr_fetchが呼ばれるため、bitmapは前回cacheを読む。取得時刻やcache更新の扱いは合成callerで明示する必要があり、このAPIだけで実機の同時走査や前frame挙動を証明したものではない。装飾属性をbitmapへ適用する機能は含まない。
+
+`tests/crtc/foreground.fs` は空白fontでも色が残ること、40/80列と200/400行、raw奇数79の色、行carry、DMA不足、VEoff、容量tailを確認する。既存text・attribute・mask・cursor・frame接続回帰も再実行した。実ROMやGUIは使用していない。
