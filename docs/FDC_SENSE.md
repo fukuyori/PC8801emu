@@ -1,6 +1,6 @@
 # FDC Sense・FIFO IRQ副作用の採用仕様
 
-2658の根拠と採用API・例外契約、2659のSIS core、2671のSDS、2672の時刻付きFIFO wrapper実装記録。`src/fdc-sense.fs`はSIS/SDS handler、owner bindingとFIFO wrapperを実装した。全結合境界は2673へ残す（親2660）。既存[reset/IRQ](FDC_RESET_IRQ.md)の標準UPD765A profileを継続する。実seek、drive/media、SUB port接続は別タスク。
+2658の根拠と採用API・例外契約、2659のSIS core、2671のSDS、2672の時刻付きFIFO wrapper、2673の結合境界検証の記録。`src/fdc-sense.fs`はSIS/SDS handler、owner bindingとFIFO wrapperを実装した。既存[reset/IRQ](FDC_RESET_IRQ.md)の標準UPD765A profileを継続する。実seek、drive/media、SUB port接続は別タスク。
 
 ## 出典と採用範囲
 
@@ -137,3 +137,17 @@ empty/partial command read、ignored result write、held read/writeの入口serv
 `FDC-COMMAND-COMPLETE`は完全command収集後・backend前にTRANSFER active/requestを0にする。partial収集中は消さない。通常の前command終結経路では既に0だが、明示的に残requestを置いた診断fixtureでもhandler前のclearを確認した。その診断状態のIRQ cacheは正常wrapper末尾でSYNCし、backend throwなら自動SYNCせず元errorを返す。MAMEの`start_command`内check_irqと例外時のcallback時系列が完全同一とは主張しない。
 
 固定Sigmaで既存545890＋FIFO 532＝546422 checks、失敗0、repo rootと`tests/disk`両cwdで確認。全結合throw/binding/時間境界の追加は2673、実SUB port接続は2649に残す。実drive接続、実SUB/ROM、media/seek実行は未実装のまま。
+
+## 2673の結合境界検証
+
+`tests/disk/fdc-sense-boundaries.fs`は109782 checks。pending mask16×kind mask16×busy mask16について、独立した最小set bit探索とbit式からSIS result/残pending/再assertを予測する。同じ4096状態で7byte resultも調べ、6byte目のglobal busy clearと7byte目の残SEEK再assert、途中のRESULT writeが結果を消費せずserviceをclearすることを確認した。1byte SDS、2byte SIS、7byte resultすべてで、最後の再assert observerがthrowしても結果drain・busy状態・pending・COMMAND復帰が確定済みであることを確認する。
+
+read/write×ND×active×request×direction×request保持の64構成では、requested accessだけがcallbackを呼び、DIOによってwrong-directionを独自拒否せず、成功後lineがND/requestだけに従うことを検証する。通常の1/2/7byte、empty/partial/heldアクセスは2672の既存532 checksも継続して通した。
+
+public Sense mutatorのINIT/BIND/DRIVE!/DATA@/DATA!すべてについてobserver中の再入とguard phase2での外部呼出し拒否を確認した。IRQ callback guardを先に検査するINITはIRQ再入error、他のwrapper再入はSense再入errorとなる。別core/IRQのSenseを同observerから呼ぶ入れ子は成功し、両guardが0に戻る。owner0/foreign owner/SIS・SDS foreign handler/IRQ再bind/core phase破損の診断入力では、到達済みpollがある未来FIFO呼出しでも事前拒否し、context全byteが不変となる。
+
+old poll、FIFO入口clear、backend read/write、full command、最後のreassert、成功byte転送後SYNCの各throwを固定入力で再現した。backendがrequestをclearしてthrowするケースでは、SYNCすれば追加observer errorが起こる設定でもobserverを呼ばず、元backend errorと未同期line cacheを保持する。full command backendがresultをpublishしてからthrowした場合も、その7byte resultを残して成功drainを走らせない。明示SYNCだけが診断cacheを更新する。自動命令retryを安全とする試験ではない。
+
+同時刻順は、pin更新時に旧入力を先にpollし、その後のFIFOではcacheを使うこと、次poll丁度のFIFOでpoll高→入口service clear低の2edgeが同じtimestampで発生することをログ配列で比較した。TIME-MAXまでの一括advanceによる本物の人工READY sampleをSISで消費し、同now反復で理由が増えないことも確認する。巨大時間を毎poll loopで処理しない。
+
+固定Sigma 0.15.3/SHA256は前記と同一。全9本のFDC試験は656204 checks、失敗0、repo rootと`tests/disk`両cwdで成功、再定義警告なし。2673は新試験と文書のみで、runtime修正は不要だった。Sense/FIFOの人工統合検証と、実SUB port・seek・media・ROMの未実施範囲を区別する。実SUB接続は2649、実seek/mediaは後続である。
