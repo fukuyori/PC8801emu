@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare Forth channel algorithms0..3 against the fixed ymfm oracle."""
+"""Compare Forth channel algorithms0..7 against the fixed ymfm oracle."""
 import argparse
 import hashlib
 import json
@@ -40,6 +40,15 @@ def forth_program():
     text += ': CH-REF-PHASES { phase a b c d -- } phase 10 LSHIFT a 0 CH-REF-INJECT phase 3 * 37 + 10 LSHIFT 257 OR b 1 CH-REF-INJECT phase 5 * 253 + 10 LSHIFT 514 OR c 2 CH-REF-INJECT phase 7 * 511 + 10 LSHIFT 771 OR d 3 CH-REF-INJECT ;\n'
     text += ': CH-REF-TEMP-SNAP ( -- ) CH-REF-CTX CH-REF-SNAPSHOT /FM MOVE 84 CH-REF-SEQUENCE @ 0 CH-REF-CTX FM-CHANNEL-SAMPLE CH-REF-ROW 67 CH-REF-SEQUENCE @ CH-REF-CTX FM-EG-COUNTER@ CH-REF-ROW 4 0 DO 65 CH-REF-SEQUENCE @ 4 * I + 0 I CH-REF-CTX FM-EG-ATTEN@ CH-REF-ROW 83 CH-REF-SEQUENCE @ 4 * I + 0 I CH-REF-CTX FM-EG-STAGE@ CH-REF-ROW 80 CH-REF-SEQUENCE @ 4 * I + 0 I CH-REF-CTX FM-PHASE@ 10 RSHIFT CH-REF-ROW LOOP CH-REF-PURE 1 CH-REF-SEQUENCE +! ;\n'
     text += ': CH-REF-TEMPORAL { algorithm -- } CH-REF-CTX FM-RESET 34 164 CH-REF-W 105 160 CH-REF-W algorithm 176 CH-REF-W 4 0 DO I 1+ 48 0 I FM-OP-OFFSET + CH-REF-W I 8 * 64 0 I FM-OP-OFFSET + CH-REF-W 31 80 0 I FM-OP-OFFSET + CH-REF-W I 7 * 96 0 I FM-OP-OFFSET + CH-REF-W I 3 * 112 0 I FM-OP-OFFSET + CH-REF-W 31 128 0 I FM-OP-OFFSET + CH-REF-W LOOP 240 40 CH-REF-W 4096 0 DO I 768 = IF 0 40 CH-REF-W THEN I 1024 = IF 240 40 CH-REF-W THEN I 2048 = IF algorithm 1+ 4 MOD 176 CH-REF-W THEN I 3072 = IF 35 164 CH-REF-W 41 160 CH-REF-W THEN CH-REF-CTX FM-CHANNEL-CLOCK CH-REF-TEMP-SNAP LOOP ;\n'
+    text += ': CH-REF-ONE-CH { shift clip ch -- } 82 CH-REF-INDEX @ shift clip ch CH-REF-CTX FM-CHANNEL-OUTPUT CH-REF-ROW 1 CH-REF-INDEX +! ;\n'
+    text += ': CH-REF-ALL-CH { ch -- } CH-REF-CTX CH-REF-SNAPSHOT /FM MOVE\n'
+    for shift in (0,1,2,7,15,31):
+        for clip in (0,1,32767):
+            text += f' {shift} {clip} ch CH-REF-ONE-CH\n'
+    text += ' CH-REF-PURE ;\n'
+    text += ': CH-REF-INJECT-CH { phase eg ch slot -- } phase ch slot CH-REF-CTX FM-PHASE! eg ch slot CH-REF-CTX FM-OPERATOR FM-OP-EG-ATTEN + ! ;\n'
+    text += ': CH-REF-EXT-PHASES { p ch a b c d -- } p ch 17 * + 10 LSHIFT ch 4 * 73 * OR a ch 0 CH-REF-INJECT-CH p 3 * 37 + ch 47 * + 10 LSHIFT ch 4 * 1+ 73 * OR b ch 1 CH-REF-INJECT-CH p 5 * 253 + ch 73 * + 10 LSHIFT ch 4 * 2 + 73 * OR c ch 2 CH-REF-INJECT-CH p 7 * 511 + ch 97 * + 10 LSHIFT ch 4 * 3 + 73 * OR d ch 3 CH-REF-INJECT-CH ;\n'
+    text += ': CH-REF-NEW-TEMPORAL { algorithm -- } CH-REF-CTX FM-RESET 34 164 CH-REF-W 105 160 CH-REF-W algorithm 176 CH-REF-W 4 0 DO I 1+ 48 0 I FM-OP-OFFSET + CH-REF-W I 8 * 64 0 I FM-OP-OFFSET + CH-REF-W 31 80 0 I FM-OP-OFFSET + CH-REF-W I 7 * 96 0 I FM-OP-OFFSET + CH-REF-W I 3 * 112 0 I FM-OP-OFFSET + CH-REF-W 31 128 0 I FM-OP-OFFSET + CH-REF-W LOOP 240 40 CH-REF-W 4096 0 DO I 768 = IF 0 40 CH-REF-W THEN I 1024 = IF 240 40 CH-REF-W THEN I 2048 = IF algorithm 1+ 8 MOD 176 CH-REF-W THEN I 3072 = IF 35 164 CH-REF-W 41 160 CH-REF-W THEN CH-REF-CTX FM-CHANNEL-CLOCK CH-REF-TEMP-SNAP LOOP ;\n'
     text += ': CH-REF-DUMP ( -- ) 0 CH-REF-INDEX !\n'
     egs = [(0,0,0,0),(0,7,127,511),(0,0,897,0)]
     tls = [(0,0,0,0),(32,24,16,0),(0,1,0,16)]
@@ -59,6 +68,26 @@ def forth_program():
                 text += f' {(phase<<10) | (slot*257)} 0 {slot} CH-REF-INJECT\n'
             text += ' CH-REF-ALL\n'
     text += ' 0 CH-REF-SEQUENCE ! 0 CH-REF-TEMPORAL 1 CH-REF-TEMPORAL 2 CH-REF-TEMPORAL 3 CH-REF-TEMPORAL\n'
+    text += ' CH-REF-CTX FM-RESET\n'
+    for ch in range(3):
+        for algorithm in range(8):
+            for eg, tl in zip(egs,tls):
+                text += f' {algorithm} {176+ch} CH-REF-W\n'
+                for slot,value in enumerate(tl):
+                    text += f' {value} {64+(0,8,4,12)[slot]+ch} CH-REF-W\n'
+                text += f' {1024 if ch==0 else 256} 0 DO I {1 if ch==0 else 4} * {ch} ' + ' '.join(map(str,eg)) + f' CH-REF-EXT-PHASES {ch} CH-REF-ALL-CH LOOP\n'
+    for ch in range(3):
+        for algorithm in range(8):
+            text += f' {algorithm} {176+ch} CH-REF-W\n'
+            for offset in (0,8,4,12):
+                text += f' 0 {64+offset+ch} CH-REF-W\n'
+            for phases in boundaries:
+                for slot,phase in enumerate(phases):
+                    text += f' {(phase<<10)|(slot*257)} 0 {ch} {slot} CH-REF-INJECT-CH\n'
+                text += f' {ch} CH-REF-ALL-CH\n'
+    text += ' 4 CH-REF-NEW-TEMPORAL 5 CH-REF-NEW-TEMPORAL 6 CH-REF-NEW-TEMPORAL 7 CH-REF-NEW-TEMPORAL\n'
+    for number,(clip,value) in enumerate((clip,value) for clip in (0,1,32767) for value in (-40000,-32769,-32768,-32767,-3,-2,-1,0,1,2,3,32766,32767,32768,40000)):
+        text += f' 66 {number} {value} {clip} FM-CHANNEL-CLIP CH-REF-ROW\n'
     return text + ';\nCH-REF-DUMP BYE\n'
 
 
@@ -114,11 +143,11 @@ def native_cases(directory, build, sigma, env):
         BASE.require(entry["case_id"] not in entries, "Duplicate reference case")
         entries[entry["case_id"]] = entry
     reports = []
-    for slot in range(4):
+    for slot in range(8):
         case = next(c for c in suite["cases"] if c["id"] == f"fm_algorithm_{slot}")
         algorithm_case(case, slot)
         negative_patch = []
-        for register, value in [(0xb0, (slot+1) % 4), (0x40, 0),
+        for register, value in [(0xb0, (slot+1) % 8), (0x40, 0),
                                 (0x28, 0x10 << ((slot+1) % 4))]:
             altered = json.loads(json.dumps(case))
             event = next(e for e in altered["events"] if e["register"] == register)
@@ -145,7 +174,7 @@ def native_cases(directory, build, sigma, env):
             fields = line.split()
             BASE.require(len(fields) == 3, "Malformed Forth native output")
             clock, operator, converted = map(int, fields)
-            BASE.require(clock == number * 4 and -8168 <= operator <= 8168, "Wrong Forth native timestamp/range")
+            BASE.require(clock == number * 4 and -32768 <= operator <= 32767, "Wrong Forth native timestamp/range")
             raw.append(operator)
             dac.append(converted)
             pcm.extend(struct.pack("<4i", converted, 0, 0, 0))
@@ -176,7 +205,7 @@ def native_cases(directory, build, sigma, env):
 def rows(data):
     result = []
     for line in data.decode("ascii").splitlines():
-        match = re.fullmatch(r"([RTCASP])\s+(-?\d+)\s+(-?\d+)\s*", line)
+        match = re.fullmatch(r"([RTCASPB])\s+(-?\d+)\s+(-?\d+)\s*", line)
         if not match:
             raise ValueError(f"Unexpected output line: {line!r}")
         result.append((match[1], int(match[2]), int(match[3])))
@@ -195,7 +224,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sigma", required=True, help="Forth Sigma executable")
     parser.add_argument("--zig", default="zig", help="Zig C++14 compiler executable")
-    parser.add_argument("--reference-dir", type=Path, default=ROOT / ".work/audio-main-check", help="Existing algorithm0..3 FM reference below .work")
+    parser.add_argument("--reference-dir", type=Path, default=ROOT / ".work/audio-main-check", help="Existing algorithm0..7 FM reference below .work")
     args = parser.parse_args()
     zig, sigma = shutil.which(args.zig), shutil.which(args.sigma)
     if zig is None or sigma is None:
@@ -224,9 +253,11 @@ def main():
     (build / "oracle.txt").write_bytes(oracle)
     (build / "forth.txt").write_bytes(actual)
     expected, observed = rows(oracle), rows(actual)
+    if digest(json.dumps(expected[:450992], separators=(",", ":")).encode("ascii")) != "61044e5ac010f4713f6d2417bb8b4de49a5097d62c68f7096bfac90829a60e69":
+        raise ValueError("Original algorithm0..3 scalar prefix changed")
     compare(expected, observed)
     # A mutation must fail at an interior table value, not just at an endpoint.
-    for index in (123, 100000, len(observed) - 3):
+    for index in (123, 100000, 450989, 450992 + 250000):
         negative = observed.copy()
         kind, value, result = negative[index]
         negative[index] = (kind, value, result + 1)
@@ -237,8 +268,8 @@ def main():
         else:
             raise ValueError("Negative mutation was not rejected")
     canonical = json.dumps(observed, separators=(",", ":")).encode("ascii")
-    report = {"reference_revision": SHA, "rows_exact": len(observed), "static_routing_rows": 221616,
-              "negative_mutations_rejected": 3, "integer_tolerance": 0,
+    report = {"reference_revision": SHA, "rows_exact": len(observed), "static_routing_rows": 887760,
+              "negative_mutations_rejected": 4, "integer_tolerance": 0,
               "compiler": zig, "compiler_version": subprocess.check_output([zig, "version"], env=env, text=True).strip(),
               "command": command, "sigma": sigma, "sigma_sha256": digest(Path(sigma).read_bytes()),
               "sigma_version": subprocess.check_output([sigma, "--version"], env=env, text=True).strip(), "oracle_sha256": digest(oracle), "forth_sha256": digest(actual),
@@ -247,8 +278,8 @@ def main():
                   [ROOT / "vendor/ymfm/manifest.json", ROOT / "src/audio/fm-channel.fs", ROOT / "src/audio/fm-operator.fs", ROOT / "src/audio/fm-state.fs", ROOT / "src/audio/fm-phase.fs", ROOT / "src/audio/fm-envelope.fs", ROOT / "src/audio/fm-tables.fs", ROOT / "tests/audio/reference/channel.cpp", program]}}
     report["native_channel_comparison"] = native_cases(args.reference_dir, build, sigma, env)
     (build / "result.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8", newline="\n")
-    print(f"PASS {len(observed)} exact rows; channel routing/shift/clip/tick values; 3 negative mutations rejected")
-    print("PASS four algorithm0..3 reference cases, 65536 frames each, native72/hold4 integer exact; 8 PCM and 12 patch negative cases rejected")
+    print(f"PASS {len(observed)} exact rows; channel routing/shift/clip/tick values; 4 negative mutations rejected")
+    print("PASS eight algorithm0..7 reference cases, 65536 frames each, native72/hold4 integer exact; 16 PCM and 24 patch negative cases rejected")
     return 0
 
 
