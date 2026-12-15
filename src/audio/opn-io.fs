@@ -58,9 +58,9 @@ OPN>SSG 16 + CONSTANT /OPN
  fm 0= opn 0= OR IF OPN-STATE-ERROR THROW THEN
  opn /OPN ERASE opn opn OPN>MARK + ! fm opn OPN>FM + !
  6 opn OPN>PRESCALE + ! ;
-: OPN-WARM-RESET { opn | fm counter -- }
+: OPN-WARM-RESET { opn | fm -- }
  opn OPN-CHECK DROP opn OPN>FM + @ TO fm
- fm FM-EG-COUNTER + @ TO counter fm FM-RESET counter fm FM-EG-COUNTER + !
+ fm FM-WARM-RESET
  opn OPN>SSG + 16 ERASE 0 opn OPN>STATUS + ! ;
 : OPN-ADDRESS@ ( opn -- byte ) OPN-CHECK OPN>ADDRESS + @ ;
 : OPN-PRESCALE@ ( opn -- scale ) OPN-CHECK OPN>PRESCALE + @ ;

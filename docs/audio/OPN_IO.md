@@ -80,3 +80,5 @@ python scripts/check-opn-bus.py --sigma <Sigma実行ファイル> --zig <Zig実�
 検証専用 `tests/audio/reference/opn-bus.cpp` は未改変ymfmをincludeし、公開save_restoreだけで前後状態を取得・検査する。private/protectedのアクセス変更は行わない。固定保存長はwholechip482、engine405、operator10、channel6bytesとしてguardし、serialized fieldとdebug operator/channelの公開save_restoreを照合する。prescale6/3/2×EG counter5値（0、1、2、12345678H、FFFFFFFFH）で、表現済状態の**5445行がForthとexact一致**、checkerの5変異も拒否した。入力hostは本プロジェクトの未接続入力方針へ合わせ、external_readを明示FFで実装する。
 
 generated Forth、実行体、cacheは `.work/opn-bus/` に置く。原本manifest、compile/実行終了codeと完了行も検査する。referenceのC++は検証専用で、実行時音源へリンクしない。MAIN44/45は別のglue試験で確認し、この原本比較自体が音声波形、実timer/IRQの完成を意味するものではない。
+
+2598でwarm resetのFM初期化を `FM-WARM-RESET` へ接続し、EG counterに加えてprepare cadence counterも保持、dirty maskを7へ戻すようにした。raw SSG registerとstatusのreset、address/prescale/BUSY/外部callbackの保持は従来どおり。統合単体3726 checks、MAIN接続864 checks、既存native warm5445 rows exact/5負例を確認。prepareそのものの624000整数比較は [FM channel](FM_CHANNEL.md) を参照。

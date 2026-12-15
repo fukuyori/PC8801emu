@@ -18,7 +18,7 @@
 | `FM-PHASE-CLOCK` | `( channel slot fm -- )` 1operatorを1tick更新 |
 | `FM-PHASE-CLOCK-ALL` | `( fm -- )` 3ch×4slotを1tick更新 |
 
-`FM-OP-PHASE` は既存operator構造のcell1。cell0の通常キーBooleanを保持し、2480でcell2..5をEG状態へ割当て、残り10CELLは予約（[FM_ENVELOPE.md](FM_ENVELOPE.md)）。`/FM-OPERATOR`=16CELL、`/FM` は2480で専用EGカウンタ1CELLを加え2008byte（8byte CELL）となった。callerは更新後の配置定数とサイズで再確保する。`FM-RESET` は位相も0にする。`FM-WRITE` の変更はなく、周波数・DT/multiple・mode・KEY書込みで位相をresetしない。KEYによる位相resetは2480の通常KEY/attack遷移が `FM-PHASE-RESET` を明示的に呼んで実装した。
+`FM-OP-PHASE` は既存operator構造のcell1。cell0の通常キーBooleanを保持し、2480でcell2..5をEG状態へ割当て、残り10CELLは予約（[FM_ENVELOPE.md](FM_ENVELOPE.md)）。`/FM-OPERATOR`=16CELL、`/FM` は2480で2008byteとなり、2598でprepare管理2CELLを追加して2024byte（8byte CELL）へ移行した（[FM_RUNTIME.md](FM_RUNTIME.md)）。callerは更新後の配置定数とサイズで再確保する。`FM-RESET` は位相も0にする。`FM-WRITE` の変更はなく、周波数・DT/multiple・mode・KEY書込みで位相をresetしない。KEYによる位相resetは2480の通常KEY/attack遷移が `FM-PHASE-RESET` を明示的に呼んで実装した。
 
 通常tickは現在の音源設定（YM2203、prescale6、入力3993600Hz）で72 chip clocksに相当する。`FM-PHASE-CLOCK` 自体は時刻・BUSY・timer・KEY状態を見ず、呼出し1回につき無条件に加算する。EGによる動作条件や時刻接続が完成したという意味ではない。
 

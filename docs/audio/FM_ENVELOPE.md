@@ -6,7 +6,7 @@
 
 `fm-phase.fs` を必要時にincludeし、`PC88-FM-ENVELOPE` vocabularyへ定義する。共通配置とEGステージ定数は `fm-state.fs` に置き、循環includeを作らない。
 
-- `/FM` は8byte CELLで **2008byte**。2個の上位ラッチ直後に専用1CELL `FM-EG-COUNTER` (=272byte) を追加したため、channel/operator先頭が旧配置から8byte移動する。callerは新 `/FM` と定数で再確保する。旧raw contextの保存互換は対象外。
+- `/FM` は2480時点で8byte CELLの **2008byte**。2598でprepare管理2CELLを追加し **2024byte** へ移行した（[FM_RUNTIME.md](FM_RUNTIME.md)）。2個の上位ラッチ直後に専用1CELL `FM-EG-COUNTER` (=272byte) を追加したため、channel/operator先頭が旧配置から8byte移動する。callerは新 `/FM` と定数で再確保する。旧raw contextの保存互換は対象外。
 - operatorは従来の16CELLを維持。cell0=通常キー要求、1=位相、2=`FM-OP-EG-ATTEN`、3=`FM-OP-EG-STAGE`、4=`FM-OP-EG-KEY`（適用済キー0/1）、5=`FM-OP-EG-INVERT`（将来のSSG-EG用、今回は0）、残り10CELL予約。
 - `FM-RESET` は冷間初期化としてEG attenuation **1023**、stage **release=4**、それ以外を0にする。新しいymfm機器のconstruct+resetを基準とする。既存機器へymfm `engine.reset()` だけを呼ぶ操作はcounterを保持するため、それと同一のsoft resetを提供するAPIではない。
 - stage定数は原本enumどおり `FM-EG-ATTACK`=1、DECAY=2、SUSTAIN=3、RELEASE=4。

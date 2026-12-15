@@ -1,6 +1,6 @@
 # FMチャネル：algorithm 0〜7・feedback（2484〜2486）
 
-`src/audio/fm-channel.fs` はYM2203の全8algorithm・feedback0〜7をForthへ接続する。出力getterはcaller-owned context全体を変更しない。CSMは2487、SSG-EGは後続。`/FM`=2008byteと既存配置は変更しない。
+`src/audio/fm-channel.fs` はYM2203の全8algorithm・feedback0〜7をForthへ接続する。出力getterはcaller-owned context全体を変更しない。CSMは2487、SSG-EGは後続。2598でprepare管理headerを追加し `/FM`=2024byteへ移行した（[FM_RUNTIME.md](FM_RUNTIME.md)）。
 
 ## APIと未対応条件
 
@@ -10,7 +10,7 @@
 | --- | --- |
 | `FM-CHANNEL-SAMPLE` | `( ch fm -- raw )` rshift0・clipmax32767のDAC前値 |
 | `FM-CHANNEL-OUTPUT` | `( rshift clipmax ch fm -- raw )` 原本と同じsigned shift・clip順による出力 |
-| `FM-CHANNEL-CLOCK` | `( fm -- )` 事前検査→履歴shift→既存FM-OPERATOR-CLOCK→全ch capture-pending |
+| `FM-CHANNEL-CLOCK` | `( fm -- )` 事前検査→履歴shift→dirty/cadence prepare→EG/phase→全ch capture-pending |
 | `FM-CHANNEL-CAPTURE` | `( ch fm -- )` clock後の新O1値をfeedback inへ1回だけ保存 |
 | `FM-CHANNEL-CAPTURE-ALL` | `( fm -- )` 全chのcapture可否を事前検査して保存 |
 | `FM-CHANNEL-FB-OLDER@`, `FM-CHANNEL-FB-NEWER@`, `FM-CHANNEL-FB-IN@` | `( ch fm -- sample )` 各履歴を参照（診断用、ch範囲のみ検査） |
@@ -180,7 +180,7 @@ ch1/ch2のbase phaseは0,4,...,1020の256値に絞り、ch0の全1024値と区�
 python scripts/check-fm-channel.py --sigma ./.work/sigma-fixed/bin/sigma.exe --reference-dir ./.work/audio-main-check --ch3-reference-dir ./.work/ch3-reference
 ```
 
-新単体44項目はnormal/40/C0の選択、全4slot normal KEY保持、mode writeがraw27以外の全contextを変更しないこと、位相/historyをresetしないこと、特殊群内・通常群内の共有high latch、通常/特殊latchの独立を確認する。O3だけをrelease/retriggerして、他3slotの位相を保持しO3だけ位相0へ戻す。80はregへ保持できるが、CLOCK/SAMPLEでは従来の-8905で変更前拒否を継続する。
+新単体44項目はnormal/40/C0の選択、全4slot normal KEY保持、mode writeがraw27以外の音源状態を変更しないこと（2598ではdirty maskも7へ更新）、位相/historyをresetしないこと、特殊群内・通常群内の共有high latch、通常/特殊latchの独立を確認する。O3だけをrelease/retriggerして、他3slotの位相を保持しO3だけ位相0へ戻す。80はregへ保持できるが、CLOCK/SAMPLEでは従来の-8905で変更前拒否を継続する。
 
 ### 原本の実clockと35値のtrace
 
@@ -202,3 +202,6 @@ python scripts/check-fm-channel.py --sigma ./.work/sigma-fixed/bin/sigma.exe --r
 
 
 2588結果: 固定Sigma0.15.3で新CH3単体44項目、既存channel86/operator24/release116/attack73/D-S45/state2412/phase79/table67343項目が全て成功。2583549行scalarと15固定case・2 native syntheticを2回比較し、全て整数exact・hash不変。追加モードtrace破壊を含むscalar6負例と、既存PCM/patch変造、CH3の3swapを拒否した。scalar正規化SHA-256は `0809612f05df28cc8480778a59d87938885c905c2ea825b212d1be31f2ba1c58`、CH3 synthetic PCMは `cfb08be916427c9ef781804b9805100c71695694755ff9b2a06d4dc61a9c1a7c`、入力SHAは `d337e07360b560528ee5506d82d79a07659908655a04c94ef4134f587bd837c0`。mixed raw幅は-24454..24337で、この新列もDAC飽和端点の検査には使わない。
+
+
+2598ではCHANNEL-CLOCKのprepareをdirty短絡/clean4097tick cadenceへ変更した。FM-CHANNEL-PREPAREはCLOCKの全ch事前検査後に使う内部helperで、単独の汎用clock入口ではない。CLOCKは拒否検査後にだけcount/dirty/履歴を更新する。getter/CAPTUREはcountを進めない。新配置2024byte・reset・624000整数exact・既存native回帰は [FM_RUNTIME.md](FM_RUNTIME.md)。旧2486/2588の2008byteと試験数は各時点の履歴。CSMは引続き明示拒否する。
