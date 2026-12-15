@@ -42,4 +42,8 @@ MAME・QUASI88は仕様の参照先です。参照しただけでコードを取
 
 `src/audio/fm-phase.fs` のDT128定数・キーコード/step計算・uint32位相加算も固定ymfm (`ymfm_fm.ipp` / `ymfm_opn.cpp` / `ymfm_fm.h`) からのBSD-3-Clause派生です。Copyright (c) 2021, Aaron Giles、条件・免責全文をForth先頭に保持。Forth整数化、caller-owned位相cellと明示reset/read/write/clock API、引数検証を加えました。独自API・配置と検証用 `phase.cpp` wrapperはMIT。未改変原本C++の直接includeはオフライン検証専用で、実行版にはリンクしません。範囲と限界は [FM位相更新](docs/audio/FM_PHASE.md)。
 
+## MAME由来のIRQ制御
+
+`src/irq.fs`は固定MAME `922fe7634458e210f17941c021cf597fa391323e`の`src/mame/nec/pc8001.cpp`（Curt Coder, Angelo Salese）と`src/devices/machine/i8214.cpp`（Curt Coder）の制御を、正規化したPC-88用状態へForthで移したBSD-3-Clause派生物です。著作権表示と条件全文は`LICENSES/BSD-3-Clause-MAME.txt`に保持します。割込番号の反転をlogical source番号へ統一し、caller-owned配置・診断API・引数検証を追加しました。MAMEの`int_dis_hack`を含む採用方針とQUASI88との差異は [IRQ](docs/IRQ.md) を参照。原本の実行コードをネイティブ部品としてリンクしません。
+
 ROM・フォントROM・ゲーム・市販ディスクイメージは本プロジェクトのライセンス対象ではなく、リポジトリと配布物に含めません。
