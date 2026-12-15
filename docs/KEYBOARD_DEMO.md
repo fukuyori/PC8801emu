@@ -1,6 +1,6 @@
 # US物理入力の確認demo
 
-基本キーは2667、F8 GRAPHとF8+Aは2699、Shift/かな/Caps/その他特殊キーは2716で利用者の実操作ログを確認済み。Ctrlは入力ログと利用者の表示報告の差を2717で確認中。2691で特殊キー対応、2698でGRAPHをF8へ移すデモへ更新した。現行は93scan/90targetで、左右Shift/Ctrl、F8 GRAPH、機能キー、かな/Capsの保持を表示する。人工試験、native能力照会、実キー操作を区別する。ROMやBASIC文字出力の確認画面ではない。
+基本キーは2667、F8 GRAPHとF8+Aは2699、Shift/かな/Caps/その他特殊キーは2716、左右Ctrl単独と同時保持は2717で利用者の実操作ログを確認済み。2691で特殊キー対応、2698でGRAPHをF8へ移すデモへ更新した。現行は93scan/90targetで、左右Shift/Ctrl、F8 GRAPH、機能キー、かな/Capsの保持を表示する。人工試験、native能力照会、実キー操作を区別する。ROMやBASIC文字出力の確認画面ではない。
 
 ## 現行の特殊キー確認手順
 
@@ -47,11 +47,17 @@ F1〜F5（ID73〜77）、F11 STOP72、F12 COPY84、End HELP83、PageUp ROLL-DOWN
 
 raw38/aggregate32、resync0、dropped-log0、failed/host-busy/native-busyは0。closed、frames1349、submitted1350/painted1350、elapsed66070ms、exit0、全CLEANUP値0。Ctrlのscan224/228はこの実行にはなく、ctrl-max-sources0なので、このログでCtrlを確認済みとはしない。個々のセル色の目視結果は明示報告されていない。
 
-## 2717のCtrl入力と表示の切り分け（確認中）
+## 2717のCtrl入力と表示の切り分け・左右入力の再確認
 
 利用者は「Ctrlは右だけしか反応しない」と報告した。その後、メインが読んだ同LogPathの最新実行（UTC `12:04:32.3517668Z`）には左Ctrl224の4組、右Ctrl228の2組のpress/releaseがあり、すべて同じID71 row8/bit7へON/OFFを通知していた。raw12/aggregate12、ctrl-max-sources1、全error/busy/cleanup0、closed、frames292、submitted293/painted293、elapsed16616ms、exit0だった。保存コピーはGit除外の`.work/keyboard-ctrl-before-hold-20261215T120948000.log`。
 
-この実行では入力が届いていることを確認できるが、両側同時保持と、左Ctrlの表示が右と異なるという利用者報告は未解決である。原因を推測して割当やruntimeを変更せず、別LogPath `.work/keyboard-ctrl-user.log`で左右各2秒と両側保持を確認する。Ctrlの両側が同じセルを操作する仕様を伝え、結果を受け取ってから受入判定する。
+この初回記録だけでは両側同時保持を確認できなかった。原因を推測して割当やruntimeを変更せず、左右が同じセルを操作する仕様と、左右各2秒・両側保持の手順を伝え、別LogPath `.work/keyboard-ctrl-user.log`で再確認した。
+
+利用者提示および保存ログを照合した再試験はUTC `12:13:45.6449675Z`開始、固定Sigma0.15.3/SHA256一致、mapped93/supported93/unsupported0。左224単独、右228単独でそれぞれID71 row8/bit7のON/OFFを記録した。続く両側操作の実順序は右down→左down→左up→右upで、途中の左upではvirtual OFFせず、最後の右upでだけOFFとなった。
+
+raw8/aggregate6、CTRL virtual press3/release3/held0、ctrl-max-sources2、全90targetが最後held0。closed、frames463、submitted463/painted461、elapsed24684ms、exit0。resync/dropped-log/failed/busy/全CLEANUP値は0だった。これにより左右単独入力と二入力源集約を受け入れた。runtime修正は行っていない。
+
+これは入力記録の判定であり、左Ctrlの色の目視結果は明示報告されていない。当初の表示差の原因を特定・修正したとは主張しない。終了時のpaintedがsubmittedを2件下回ることも、全frameの実画面表示を確認済みとする根拠にはしない。
 
 ## 2699の利用者によるF8実操作ログ（2026-12-15 20:22 JST）
 
