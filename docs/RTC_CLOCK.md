@@ -1,12 +1,12 @@
 # RTCの仮想時間コンテキスト
 
-`src/rtc-clock.fs` はcallerのRTCを借用し、仮想nsから正常な秒進行とTIME_SETのhold再開を処理する。ホスト時計は読まない。今回の実装範囲は正常counterと時刻付きpin操作であり、DOUT/TP波形、TESTのraw counter進行は後続タスク2563/2564で追加する。TEST中はraw/normalとも凍結しnowだけを更新する暫定状態で、TEST完了とはしない。
+`src/rtc-clock.fs` はcallerのRTCを借用し、仮想nsから正常な秒進行、TIME_SETのhold再開、DOUT/TP波形を処理する。ホスト時計は読まない。TESTのraw counter進行は後続タスク2564で追加する。TEST中はraw/normalを凍結し、nowと独立waveform timerだけを更新する暫定状態で、TEST完了とはしない。
 
 タイミング方針は[固定MAME upd1990a.cpp](https://github.com/mamedev/mame/blob/922fe7634458e210f17941c021cf597fa391323e/src/devices/machine/upd1990a.cpp#L136)に基づくBSD-3-Clause派生物。copyright-holders: Curt Coder, hap。条件全文は `LICENSES/BSD-3-Clause-RTC.txt`。caller-ownedな時刻context、独立normalカレンダー、整数ns/tick変換、事前検証と診断APIを追加した。
 
 ## APIと所有権
 
-`PC88-RTC-CLOCK` vocabularyを使用する。callerは既存 `/RTC` と別の `/RTC-CLOCK` bytesを確保する。現段階の `/RTC-CLOCK` は120bytes。先にRTCを初期化して正常時刻をseedし、その後clockを初期化する。
+`PC88-RTC-CLOCK` vocabularyを使用する。callerは既存 `/RTC` と別の `/RTC-CLOCK` bytesを確保する。現段階の `/RTC-CLOCK` は176bytes。先にRTCを初期化して正常時刻をseedし、その後clockを初期化する。
 
 | API | スタックと動作 |
 | --- | --- |
@@ -16,6 +16,8 @@
 | `RTC-CLOCK-STB!` | `( flag now-ns clock -- )` 時間を進めてからSTBを更新 |
 | `RTC-CLOCK-CLK!` | `( flag now-ns clock -- )` 時間を進めてからCLKを更新 |
 | `RTC-CLOCK-NOW@` | `( clock -- ns )` 最後に成功した仮想時刻 |
+| `RTC-CLOCK-DATA@` / `RTC-CLOCK-TP@` | `( clock -- bit )` 最後に成功した時間進行後のDOUT/TP view。時間は進めない |
+| `RTC-CLOCK-DATA-AT` / `RTC-CLOCK-TP-AT` | `( now-ns clock -- bit )` ADVANCEしてからDOUT/TPを読む |
 | `RTC-CLOCK-CORE` | `( clock -- rtc )` 借用元context |
 | `RTC-CLOCK-NORMAL` | `( clock -- rtc )` 独立normalカレンダーの診断用借用view |
 | `RTC-NS>TICKS` | `( ns -- ticks )` 32768Hz source tickへ切り捨て変換 |
@@ -45,12 +47,32 @@ TIME_SETは不正BCDもそのまま受け付け、held中のnow更新や解除�
 
 正常日付は既採用のGregorian year1〜9999モデル。MAMEのRTC feature flagによる2桁年・4年閏年の扱いと完全一致するものではなく、実チップの内部year保持も保証しない。TIME_SETでyearがシリアル転送されない契約は維持する。
 
-TESTはこの段階では時間処理を凍結する。TEST離脱後は暫定で新たな1秒後にnormalを再開するが、TEST raw進行・timer再開位相の実装タスク2564で見直す。DOUT/TPはcoreのmode状態のみで、周期波形を生成しない。この暫定処理を最終互換仕様として利用しない。
+TESTはこの段階ではraw counterとnormal calendarを凍結する。TEST離脱後は暫定で新たな1秒後にnormalを再開するが、TEST raw進行・timer再開位相の実装タスク2564で見直す。この暫定処理を最終互換仕様として利用しない。
+
+## DOUT/TP波形とイベント順
+
+各waveformはcommandのnsを正確なphase原点に持ち、half-periodを32768Hz source ticksで保持する。経過nsから累積toggle数を求めて現在bitを計算するため、例えば2048Hz TPの244140.625ns half-periodを整数nsへ丸めて何度も足すことはない。初回toggleはcommand時刻で1回、以後 `floor(elapsed_ns*32768/1e9/half_ticks)` 回。新しいcommandでphaseを設定すると、その時点のbitからtoggleを開始し、無条件に1へする処理ではない。
+
+MAMEの `adjust(zero)` は本プロジェクトでは「command適用直後、最初のtoggleを処理して戻る」と定義した。同じnsへの再呼出しは再toggleしない。このイベント順がMAME CPUから見える同時刻の動作や実機の実測と完全一致することを保証しない。
+
+| command | DOUT | TP |
+| --- | --- | --- |
+| HOLD | 1Hz pulseを新phaseで開始 | 既存phaseを保持。初回またはTEST離脱は64Hzを新phaseで開始 |
+| SHIFT | pulseを停止しshift LSB | normal時は保持。TEST時は32Hzを新phaseで開始 |
+| TIME_SET | pulseを停止しshift LSB | normal時は保持。TEST時は停止してlow |
+| TIME_READ | normal時0.5Hz、TEST時512Hzを新phaseで開始 | normal時は保持。TEST時は32Hzを新phaseで開始 |
+| TP4 / TP5 / TP6 | 既存pulseとphaseを保持 | 64 / 256 / 2048Hzを新phaseで開始 |
+| TEST | pulseを停止して現在bitを保持 | 現在のtimer/phaseを保持 |
+
+ADVANCEはnormal calendarの検査・成功後の更新、DOUT、TP、nowの順。command wrapperはold modeでADVANCEした後にcore STBを適用し、波形phaseを更新してzero-eventを処理する。old waveformのedgeとcommandが同じnsならold edgeを先に処理する。
+
+TEST中のraw tickはまだDOUTへ代入しない。最終実装ではTEST raw tickもDOUTを更新し、TEST READのpulseも同じbitをtoggleするため、両イベントの順序をタスク2564で統合する。今回のTEST READ試験は独立したpulse timerの周期・phaseの確認であり、完成したTEST出力ではない。TPの電源投入時状態も参照元で未記載とされており、ソフト初期0を実機保証とはしない。
 
 ## 人工時間試験
 
 ```text
 <Sigma実行ファイル> tests/rtc/clock.fs
+<Sigma実行ファイル> tests/rtc/waveforms.fs
 ```
 
-固定Sigma 0.15.3、SHA-256 `46f3a203f252163f7cc81562cc7e7cca529bb10a5241c2b5246f39a2d5f16c82` を使用。通常1秒の前後・同時刻再呼出し、分割/一括進行、10億秒の一括進行、holdと32Hz再開境界、時刻付きserial、過去pin操作拒否、不正TIME_SETとmaxdateの失敗状態不変、明示再seedによる復旧、2context、暫定TEST凍結の75件が成功した。ホスト時計、600Hz IRQ、TP/DOUT波形の検証は含まない。
+固定Sigma 0.15.3、SHA-256 `46f3a203f252163f7cc81562cc7e7cca529bb10a5241c2b5246f39a2d5f16c82` を使用。clock75件とwaveforms77件が成功した。波形試験はcommand前/同時/後、全選択周期のedge前後、phase再設定と保持、同値操作、TESTのmode遷移、1999分割/一括進行と10億秒の既知parityを含む。ホスト時計、600Hz IRQ、TEST raw counterとDOUTの最終競合順序は含まない。
