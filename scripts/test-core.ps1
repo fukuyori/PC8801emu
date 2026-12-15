@@ -19,13 +19,16 @@ try {
         'tests/z80/context-instructions.fs',
         'tests/z80/context-interrupts.fs',
         'tests/z80/context-im0-io.fs',
-        'tests/z80/context-run.fs'
+        'tests/z80/context-run.fs',
+        'tests/io/dispatch.fs'
     )
     foreach ($test in $tests) {
         Write-Host $test
-        & $sigmaExecutable $test
-        if ($LASTEXITCODE -ne 0) {
-            throw "$test failed with exit code $LASTEXITCODE."
+        $output = & $sigmaExecutable $test 2>&1
+        $exitCode = $LASTEXITCODE
+        $output | ForEach-Object { Write-Host $_ }
+        if ($exitCode -ne 0 -or -not ($output -match '^\d+ checks, 0 failures\s*$')) {
+            throw "$test failed or did not complete (exit $exitCode)."
         }
     }
 }
