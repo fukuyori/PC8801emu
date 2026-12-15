@@ -22,7 +22,8 @@ CREATE SNAP-FRAME FRAME-CAPACITY ALLOT CREATE SNAP-SURFACE /TEXT ALLOT CREATE SN
  FONT ANK-SOURCE-BYTES ANK ANK-INIT CRTC CRTC-INIT DMAC DMA-INIT rows height SET-FORMAT
  rows 0 DO
   80 0 DO J 7 * I 3 * + 1+ 255 AND MAIN-RAM $4000 + J 120 * + I + C! LOOP
-  MAIN-RAM $4000 + I 120 * + 80 + 40 $EE FILL
+  MAIN-RAM $4000 + I 120 * + 80 + 40 ERASE
+  $E8 MAIN-RAM $4000 + I 120 * + 81 + C!
  LOOP
  rows 120 * 1- $8000 OR $44 PROGRAM-DMA
  FRAME FRAME-CAPACITY $EE FILL SNAP-FRAME FRAME-CAPACITY $EE FILL
@@ -34,7 +35,7 @@ CREATE SNAP-FRAME FRAME-CAPACITY ALLOT CREATE SNAP-SURFACE /TEXT ALLOT CREATE SN
  columns 40 = IF x 16 / 2* TO sx x 16 MOD 2 / TO glyphx
  ELSE x 8 / TO sx x 8 MOD TO glyphx THEN
  y height rows / / 7 * sx 3 * + 1+ 255 AND TO code
- code glyphy 37 * XOR $80 glyphx RSHIFT AND 0<> 1 AND ;
+ code glyphy 37 * XOR $80 glyphx RSHIFT AND IF 7 ELSE 0 THEN ;
 : VERIFY-MODE { columns rows height -- }
  columns rows height PREPARE
  SURFACE TEXT-DRAW TRUE S" supported standard geometry completes" CHECK
@@ -49,7 +50,7 @@ CREATE SNAP-FRAME FRAME-CAPACITY ALLOT CREATE SNAP-SURFACE /TEXT ALLOT CREATE SN
  THEN
  GUARDED @ $1234 S" frame leading guard" CHECK
  GUARDED CELL+ FRAME-CAPACITY + @ $5678 S" frame trailing guard" CHECK
- 2 DMAC DMA-ADDRESS@ $4000 rows 120 * + S" DMA consumes full 80-code rows plus ignored attribute bytes" CHECK ;
+ 2 DMAC DMA-ADDRESS@ $4000 rows 120 * + S" DMA consumes full 80-code rows plus decoded attribute bytes" CHECK ;
 : TEST-ALL-MODES ( -- )
  40 20 200 VERIFY-MODE 80 20 200 VERIFY-MODE
  40 25 200 VERIFY-MODE 80 25 200 VERIFY-MODE
@@ -62,15 +63,15 @@ CREATE SNAP-FRAME FRAME-CAPACITY ALLOT CREATE SNAP-SURFACE /TEXT ALLOT CREATE SN
  640 0 DO FRAME I + C@ 0 S" 40-column mode discards odd raw code not first40 packing" CHECK LOOP
  80 200 120 SURFACE TEXT-MODE! 2399 $8000 OR $44 PROGRAM-DMA
  SURFACE TEXT-DRAW DROP
- FRAME 8 + C@ 1 S" 80-column mode displays same odd code" CHECK
+ FRAME 8 + C@ 7 S" 80-column mode displays same odd code" CHECK
  FRAME C@ 0 S" even zero glyph remains separate" CHECK ;
 : TEST-LIVE-AND-CLEAR ( -- )
  80 20 200 PREPARE FONT ANK-SOURCE-BYTES ERASE FONT 8 + 8 255 FILL
- MAIN-RAM $4000 + 2400 1 FILL
- SURFACE TEXT-DRAW DROP FRAME C@ 1 S" initial source glyph drawn" CHECK
+ 20 0 DO MAIN-RAM $4000 + I 120 * + 80 1 FILL LOOP
+ SURFACE TEXT-DRAW DROP FRAME C@ 7 S" initial source glyph drawn" CHECK
  0 MAIN-RAM $4000 + C! 2399 $8000 OR $44 PROGRAM-DMA
  SURFACE TEXT-DRAW DROP FRAME C@ 0 S" next draw reflects changed DRAM and clears old pixel" CHECK
- FRAME 8 + C@ 1 S" neighboring glyph remains" CHECK
+ FRAME 8 + C@ 7 S" neighboring glyph remains" CHECK
  DMAC SNAP-DMA /DMA MOVE 0 CRTC CRTC-COMMAND!
  TRUE ANK ANK>ROM-BOUND + !
  SURFACE TEXT-DRAW TRUE S" display-off clear ignores unused unavailable font" CHECK
@@ -113,9 +114,9 @@ CREATE SNAP-FRAME FRAME-CAPACITY ALLOT CREATE SNAP-SURFACE /TEXT ALLOT CREATE SN
 : TEST-PARTIAL ( -- )
  80 20 200 PREPARE FONT ANK-SOURCE-BYTES 255 FILL 1 $8000 OR $44 PROGRAM-DMA
  SURFACE TEXT-DRAW FALSE S" short DMA returns partial frame" CHECK
- SURFACE TEXT>ROWS-DRAWN + @ 1 S" partial row counted as drawn prefix" CHECK
+ SURFACE TEXT>ROWS-DRAWN + @ 0 S" attribute-short row is deliberately not drawn" CHECK
  SURFACE TEXT>COMPLETE + @ FALSE S" partial frame state incomplete" CHECK
- FRAME C@ 1 S" partial first glyph rendered" CHECK FRAME 15 + C@ 1 S" partial second glyph rendered" CHECK
+ FRAME C@ 0 S" code prefix without attributes stays black" CHECK FRAME 15 + C@ 0 S" missing attributes do not reuse old row" CHECK
  FRAME 16 + C@ 0 S" missing glyph pixels stay black" CHECK
  FRAME 6400 + C@ 0 S" rows after short transfer remain black" CHECK
  CRTC CRTC-STATUS-PEEK CRTC-U AND CRTC-U S" short frame preserves DMA underflow" CHECK
@@ -124,7 +125,7 @@ CREATE SNAP-FRAME FRAME-CAPACITY ALLOT CREATE SNAP-SURFACE /TEXT ALLOT CREATE SN
  ['] DRAW CATCH TEXT-DMA-TRANSFER-ERROR S" unsupported reload after first row propagates" CHECK
  SURFACE TEXT>ROWS-DRAWN + @ 1 S" error preserves already rendered row" CHECK
  SURFACE TEXT>COMPLETE + @ FALSE S" error leaves incomplete frame" CHECK
- FRAME C@ 1 S" completed row retained on later error" CHECK
+ FRAME C@ 7 S" completed row retained on later error" CHECK
  FRAME 6400 + C@ 0 S" failed row remains black" CHECK
  CRTC CRTC-STATUS-PEEK CRTC-U AND CRTC-U S" mid-frame error reports logical underflow" CHECK ;
 TEST-ALL-MODES TEST-FORTY-SKIPS-ODD TEST-LIVE-AND-CLEAR TEST-PRECHECKS TEST-PARTIAL TEST-END BYE

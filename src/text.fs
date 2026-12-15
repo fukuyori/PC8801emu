@@ -1,10 +1,42 @@
-\ Standard monochrome text surfaces. New Forth code, MIT; see LICENSE.
-\ Layout facts: fixed MAME pc8001_base_state::draw_text; docs/TEXT.md.
+\ MAME-derived text dots, decoration priority and semigraphic masks.
+\ Fixed 922fe7634458e210f17941c021cf597fa391323e:
+\ src/devices/video/upd3301.cpp::write (attribute FIFO limit)
+\ src/mame/nec/pc8001.cpp::draw_text
+\ copyright-holders: Curt Coder, Angelo Salese
+\ license:BSD-3-Clause
+\
+\ Redistribution and use in source and binary forms, with or without
+\ modification, are permitted provided that the following conditions are
+\ met:
+\
+\ 1. Redistributions of source code must retain the above copyright
+\    notice, this list of conditions and the following disclaimer.
+\ 2. Redistributions in binary form must reproduce the above copyright
+\    notice, this list of conditions and the following disclaimer in the
+\    documentation and/or other materials provided with the distribution.
+\
+\ 3. Neither the name of the copyright holder nor the names of its
+\    contributors may be used to endorse or promote products derived from
+\    this software without specific prior written permission.
+\ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS
+\ IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
+\ TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
+\ PARTICULAR PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT
+\ HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+\ SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED
+\ TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+\ PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+\ LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+\ NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+\ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+\ Changes: Forth caller-owned rendering state and bounded geometry validation.
+\ Drawing derives from pc8001.cpp::draw_text; new API/validation MIT.
 [UNDEFINED] PC88-TEXT-DMA [IF] INCLUDE ./text-dma.fs [THEN]
 [UNDEFINED] PC88-CHARACTERS [IF] INCLUDE ./characters.fs [THEN]
+[UNDEFINED] PC88-TEXT-ATTRIBUTES [IF] INCLUDE ./text-attributes.fs [THEN]
 BASE @ DECIMAL
 VOCABULARY PC88-TEXT
-ALSO PC88-CRTC ALSO PC88-DMA ALSO PC88-TEXT-DMA ALSO PC88-CHARACTERS ALSO PC88-TEXT DEFINITIONS
+ALSO PC88-CRTC ALSO PC88-DMA ALSO PC88-TEXT-DMA ALSO PC88-CHARACTERS ALSO PC88-TEXT-ATTRIBUTES ALSO PC88-TEXT DEFINITIONS
 -8960 CONSTANT TEXT-STATE-ERROR
 -8961 CONSTANT TEXT-GEOMETRY-ERROR
 -8962 CONSTANT TEXT-CAPACITY-ERROR
@@ -23,7 +55,8 @@ $54455854 CONSTANT TEXT-MAGIC
 9 CELLS CONSTANT TEXT>ROWS-DRAWN
 10 CELLS CONSTANT TEXT>COMPLETE
 11 CELLS CONSTANT TEXT>ROW-DMA
-TEXT>ROW-DMA /TEXT-DMA + CONSTANT /TEXT
+TEXT>ROW-DMA /TEXT-DMA + CONSTANT TEXT>ATTRIBUTES
+TEXT>ATTRIBUTES /ATTR + CONSTANT /TEXT
 : TEXT-CHECK ( context -- context )
  DUP 0= IF TEXT-STATE-ERROR THROW THEN
  DUP TEXT>MAGIC + @ TEXT-MAGIC <> IF TEXT-STATE-ERROR THROW THEN ;
@@ -34,7 +67,11 @@ TEXT>ROW-DMA /TEXT-DMA + CONSTANT /TEXT
  context /TEXT ERASE TEXT-MAGIC context TEXT>MAGIC + !
  ank context TEXT>ANK + ! crtc context TEXT>CRTC + ! dma context TEXT>DMA + !
  frame context TEXT>FRAME + ! framecapacity context TEXT>CAPACITY + !
- crtc dma rowbuffer rowcapacity context TEXT>ROW-DMA + TEXT-DMA-INIT ;
+ crtc dma rowbuffer rowcapacity context TEXT>ROW-DMA + TEXT-DMA-INIT
+ context TEXT>ATTRIBUTES + ATTR-INIT ;
+: TEXT-ROW-BYTES ( crtc -- bytes )
+ CRTC-CHECK DUP CRTC-ATTRIBUTE-MODE DUP 2 > IF 2DROP TEXT-GEOMETRY-ERROR THROW THEN
+ 1 = IF DROP 80 ELSE CRTC-ATTRIBUTE-SLOTS 20 MIN 2* 80 + THEN ;
 : TEXT-MODE-CHECK { columns height rowbytes context -- }
  columns 40 = columns 80 = OR height 200 = height 400 = OR AND 0=
  rowbytes 80 < OR IF TEXT-GEOMETRY-ERROR THROW THEN
@@ -48,20 +85,29 @@ TEXT>ROW-DMA /TEXT-DMA + CONSTANT /TEXT
 : TEXT-FRAME@ ( context -- addr bytes )
  TEXT-CHECK DUP TEXT>HEIGHT + @ DUP 0= IF 2DROP TEXT-STATE-ERROR THROW THEN
  TEXT-FRAME-WIDTH * SWAP TEXT>FRAME + @ SWAP ;
-: TEXT-DRAW-GLYPH { code sx row context | hscale vscale lineheight font frame glyph-y bits base pixel -- }
+: TEXT-DRAW-GLYPH { code sx row context | hscale vscale lineheight font frame bits base pixel attr color semigraphic -- }
  context TEXT>COLUMNS + @ 40 = IF 2 ELSE 1 THEN TO hscale
  context TEXT>HEIGHT + @ 200 / TO vscale
  context TEXT>CRTC + @ CRTC-SCANLINES TO lineheight
  context TEXT>ANK + @ TO font context TEXT>FRAME + @ TO frame
- 8 0 DO
-  I TO glyph-y code glyph-y font ANK-ROW@ TO bits
-  vscale 0 DO
-   row lineheight * glyph-y vscale * + I + TEXT-FRAME-WIDTH * frame + sx 8 * + TO base
-   8 0 DO
-    bits 7 I - RSHIFT 1 AND IF
-     base I hscale * + TO pixel hscale 0 DO 1 pixel I + C! LOOP
-    THEN
-   LOOP
+ sx context TEXT>ATTRIBUTES + ATTR-COLUMN@ TO attr
+ context TEXT>CRTC + @ CRTC-ATTRIBUTE-MODE 2 = IF
+  attr 13 RSHIFT 7 AND TO color attr $1000 AND 0<> TO semigraphic
+ ELSE 7 TO color attr $80 AND 0<> TO semigraphic THEN
+ lineheight 0 DO
+  semigraphic IF code ELSE
+   I vscale / DUP 8 < IF code SWAP font ANK-ROW@ ELSE DROP 0 THEN
+  THEN TO bits
+  attr 1 AND IF 0 TO bits THEN
+  I 0= attr $10 AND 0<> AND I lineheight 1- = attr $20 AND 0<> AND OR IF 255 TO bits THEN
+  attr 4 AND IF bits 255 XOR TO bits THEN
+  row lineheight * I + TEXT-FRAME-WIDTH * frame + sx 8 * + TO base
+  8 0 DO
+   semigraphic IF
+    I 4 < IF 1 ELSE 16 THEN J vscale 2* / 3 AND LSHIFT bits AND
+   ELSE bits $80 I RSHIFT AND THEN IF
+    base I hscale * + TO pixel hscale 0 DO color pixel I + C! LOOP
+   THEN
   LOOP
  LOOP ;
 : TEXT-DRAW-ROW { row count context | data -- }
@@ -73,6 +119,10 @@ TEXT>ROW-DMA /TEXT-DMA + CONSTANT /TEXT
  LOOP ;
 : TEXT-ACQUIRE ( context -- count complete )
  DUP TEXT>ROW-BYTES + @ SWAP TEXT>ROW-DMA + TEXT-DMA-ROW ;
+: TEXT-DECODE { context | bytes mode -- }
+ context TEXT>ROW-BYTES + @ 80 - TO bytes
+ context TEXT>CRTC + @ CRTC-ATTRIBUTE-MODE TO mode
+ context TEXT>ROW-DMA + TD>BUFFER + @ 80 + bytes mode context TEXT>ATTRIBUTES + ATTR-DECODE ;
 : TEXT-DRAW ( context -- complete )
  TEXT-CHECK { context | crtc dma rows count row-complete -- }
  context TEXT>COLUMNS + @ context TEXT>HEIGHT + @ context TEXT>ROW-BYTES + @ context TEXT-MODE-CHECK
@@ -82,18 +132,22 @@ TEXT>ROW-DMA /TEXT-DMA + CONSTANT /TEXT
   crtc CRTC-COLUMNS 80 = rows 20 = rows 25 = OR AND crtc CRTC-SKIP? 0= AND 0=
   IF TEXT-GEOMETRY-ERROR THROW THEN
   crtc CRTC-SCANLINES context TEXT>HEIGHT + @ rows / <> IF TEXT-GEOMETRY-ERROR THROW THEN
+  crtc TEXT-ROW-BYTES context TEXT>ROW-BYTES + @ <> IF TEXT-GEOMETRY-ERROR THROW THEN
   context TEXT>ANK + @ ANK-CHECK DROP
   2 dma DMA-ENABLED? IF dma TEXT-DMA-TYPE-CHECK THEN
  ELSE 0 TO rows THEN
  0 context TEXT>ROWS-DRAWN + ! FALSE context TEXT>COMPLETE + !
  context TEXT-FRAME@ ERASE
+ context TEXT>ATTRIBUTES + ATTR-FRAME
  rows 0 ?DO
   context ['] TEXT-ACQUIRE CATCH DUP IF
    NIP CRTC-U crtc CRTC-STATUS-SET THROW
   THEN DROP TO row-complete TO count
+  row-complete 0= crtc CRTC-ATTRIBUTE-MODE 1 <> AND IF FALSE UNLOOP EXIT THEN
+  context TEXT-DECODE
   I count context TEXT-DRAW-ROW 1 context TEXT>ROWS-DRAWN + +!
   row-complete 0= IF FALSE UNLOOP EXIT THEN
  LOOP
  TRUE context TEXT>COMPLETE + ! TRUE ;
-PREVIOUS PREVIOUS PREVIOUS PREVIOUS PREVIOUS DEFINITIONS
+PREVIOUS PREVIOUS PREVIOUS PREVIOUS PREVIOUS PREVIOUS DEFINITIONS
 BASE !

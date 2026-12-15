@@ -82,6 +82,8 @@ TESTにはOE=1のraw40bit一括carry・wrap、独立normal保持と元expiryへ�
 
 `src/text.fs`は同固定MAME `pc8001_base_state::draw_text`の表示位置・倍率・glyph後のblank scanlineという形式上の動作を参照し、caller-owned framebufferとraw DMA/ANK APIを接続する独自Forthコードです。40桁でraw偶数slotを選ぶこと、横2倍、24KHz相当の縦2倍と標準20/25行の配置を採用しました。原本コード・コメントの転載や逐語翻訳はなく、新規state/API/render処理はMIT。属性・cursor・FIFO/走査timingは後続です。[テキスト描画](docs/TEXT.md)にencoded geometryと部分frameの契約を記録します。
 
+`src/text.fs`の属性導入後のdot生成・装飾優先順位・半図形maskと属性FIFO上限は、同固定MAME `pc8001.cpp::draw_text`と`upd3301.cpp`のcommand処理をForthへ移植したBSD-3-Clause派生部分です。copyright-holders: Curt Coder, Angelo Salese、条件・免責全文はソース先頭と`LICENSES/BSD-3-Clause-MAME.txt`に保持。caller-owned状態/API/事前検査はMIT。QUASI88は仕様照合のみです。palette0〜7単独では黒と透明を区別できないため、不透明maskの追加は後続タスクで扱います。
+
 ## MAME由来の第1水準漢字ROM I/O
 
 `src/kanji.fs`は固定MAME `922fe7634458e210f17941c021cf597fa391323e`の`src/mame/nec/pc8801.cpp`にある`kanji_r/kanji_w`からForthへ移したBSD-3-Clause派生物です。copyright-holder: Angelo Salese。全文は`LICENSES/BSD-3-Clause-MAME.txt`に保持。第1水準限定のcaller-owned借用ROM view、ready/size検査、独立16bit latchとMAIN専用I/O登録を追加しました。EA/EBのFF/no-opは参照実装由来の未解明register方針です。第2水準、漢字描画、ANK抽出とは分けて扱います。[漢字ROM I/O](docs/KANJI.md)に範囲を記録します。

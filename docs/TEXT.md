@@ -1,6 +1,8 @@
 # 標準モードのテキスト描画
 
-`src/text.fs`の`PC88-TEXT`は、[ANK 8×8](CHARACTERS.md)、[CRTC状態](CRTC.md)、[raw行DMA](TEXT_DMA.md)を接続し、640×200/400のテキスト専用surfaceを作る。1pixel=1byte、0=背景、1=文字の単色マスク。palette/RGBAや画面全体の合成結果ではない。新規ForthコードはMITで、参照ソースの転載・逐語翻訳ではない。
+`src/text.fs`の`PC88-TEXT`は、[ANK 8×8](CHARACTERS.md)、[CRTC状態](CRTC.md)、[raw行DMA](TEXT_DMA.md)、[属性decoder](TEXT_ATTRIBUTES.md)を接続し、640×200/400のテキスト専用surfaceを作る。1pixel=1byte、背景0、文字色はpalette index 0〜7（B/R/Gの3bit）、初期色は白7。色0の文字も背景と同じ0になる。RGBAやGVRAMとの合成結果ではない。従来の単色出力1は白7へ意図的に変更した。
+
+dot生成・装飾優先順位・半図形mask・FIFO上限は固定MAMEからのForth移植でBSD-3-Clause、caller-owned状態/API/検査はMIT。ソースheaderと[全文ライセンス](../LICENSES/BSD-3-Clause-MAME.txt)を保持する。実機で測定した仕様とは区別する。
 
 ## 対応範囲と根拠
 
@@ -17,7 +19,17 @@
 
 CRTC側は既存契約どおりencoded値を保持する。描画側でraw columns≠80、rows≠20/25、上表以外のscanlines、skipline有効を明示的に拒否する。24行等を20/25行へ丸めず、将来実ROMが別geometryを使う場合はログを根拠に拡張する。
 
-属性、色、反転、cursor、blink、半図形、GVRAM合成は未実装。対応しない装飾を再現済みとは扱わない。
+## 属性と描画順
+
+CRTC属性mode0は白黒属性、mode1は属性なしの白、mode2は色/装飾ラッチを持つcolor mode。3〜7は未対応として描画開始前に拒否する。mode0/2では80codeに続く属性pairだけをdecoderへ渡す。CRTCはencoded pair数1〜32を保持する一方、描画側の有効pair数は最大20とする。固定[MAME upd3301.cpp](https://github.com/mamedev/mame/blob/922fe7634458e210f17941c021cf597fa391323e/src/devices/video/upd3301.cpp#L371)が明示的に20へ制限し、固定[QUASI88 crtcdmac.c](https://github.com/bubio/QUASI88/blob/b74475c0ad245b2f45cbd1737f9223f175dc3152/src/pc88/crtcdmac.c#L244)も同じ上限を持つことに基づく。encoded値を書き換える補正ではない。
+
+DRAWごとにdecoderのframeを初期化する（color=E8、decoration=0）。行を全80slotへ展開してから40桁の奇数glyphを捨てる。奇数slotの色・装飾の変化も、次の偶数glyphや次行へ伝わる。行跨ぎ保持、先頭位置の値ずれ、sentinel、供給pair末尾のvirtual80方針は[属性decoder](TEXT_ATTRIBUTES.md)の契約に従う。
+
+装飾のbit0=secret、bit2=reverse、bit4=upperline、bit5=lowerlineを適用する。bit1の文字blinkは保存するが本段階のphaseは非点滅で、blink制御は未完成。color modeの半図形指定はcolor byte bit4、白黒はdecoration bit7。colorはcolor byte bit7:5（白黒時は7）で、未定義bitの意味を追加しない。
+
+描画順は固定MAMEのdraw_textと同じく、ANK/半図形のtile生成→secretで0→upper/lowerlineでFF→reverseでFF XOR。upperlineは文字cellの最初、lowerlineは最後のscanlineで、secretによる消去より後に適用する。reverseはANKの余白scanlineにも効く。cursor、文字blinkの進行、CRTC全画面反転RVVは後続タスクで、現段階では反映しない。GVRAM合成も未実装。
+
+半図形はコードのbit0〜3が左半分、bit4〜7が右半分を表し、上から4段。200行では1段2scanline、400行では4scanlineとなる。固定MAMEのmaskは段番号を4で折り返すため、20行モードのcell余白も背景にはせず先頭段へ戻る。この採用挙動をpixel試験で固定し、実機保証とは扱わない。通常ANKの余白は従来どおり0で、装飾だけがその後に作用する。
 
 ## APIと所有権
 
@@ -25,31 +37,34 @@ CRTC側は既存契約どおりencoded値を保持する。描画側でraw colum
 |---|---|
 | `TEXT-INIT` | `( ank crtc dma rowbuffer rowcapacity frame framecapacity context -- )`。`/TEXT` bytesのcaller-owned領域へ関連付けを設定 |
 | `TEXT-MODE!` | `( columns height rowbytes context -- )`。columns=40/80、height=200/400、既知のraw rowbytesを設定 |
+| `TEXT-ROW-BYTES` | `( crtc -- bytes )`。現在の属性modeから必要なraw行長を返す。mode1=80、mode0/2=80+2×min(encoded pair数,20)。未対応modeはgeometry error |
 | `TEXT-DRAW` | `( context -- complete )`。DMAで取得して描画。要求する全行が揃えばTRUE、DMA不足ならFALSE |
 | `TEXT-FRAME@` | `( context -- addr bytes )`。row-major surface。stride=640、bytes=640×height |
 
 ANK/CRTC/DMAは事前初期化する。rowbufferとframeは呼出し側のbyte領域で、contextや機器状態、ROM、MAIN/Text RAM、fontと重複させない。ポインタ先の寿命・実容量は呼出し側が管理する。TEXT-INITはMODEを未設定にし、TEXT-MODE!を呼ぶまで描画できない。FRAME@の返却先は次のDRAWで更新されるため、必要なら呼出し側へコピーする。
 
-rowbytesは80以上、rowcapacity以下。CRTCから受ける80コードを先頭に置き、その後のbytesはDMAで取得するが現在は解釈しない。例えば80コード＋属性40 bytesならrowbytes=120を渡す。ここでCRTC属性形式から行長を推測しない。40桁でも80コード分を取得し、表示に使うのは0,2,…,78の位置。
+MODE!のrowbytesは80以上、rowcapacity以下。DRAWではCRTCから算出した必要長との一致も消去前に検査する。CRTCの属性設定を変えたら、`columns height crtc TEXT-ROW-BYTES context TEXT-MODE!`等で再設定する。例えば20pairなら120、1pairなら82、属性なしなら80。40桁でも80コード分を取得し、表示に使うのは0,2,…,78の位置。
 
-公開offsetは`TEXT>ANK/CRTC/DMA/FRAME/CAPACITY/COLUMNS/HEIGHT/ROW-BYTES/ROWS-DRAWN/COMPLETE/ROW-DMA`。ROW-DMAには独立のraw行取得contextを埋め込む。ROWS-DRAWNは今回描いた行数で、最後の部分行も含む。COMPLETEは全surface完成のflag。表示無効時は転送0行の背景surfaceとして完成する。
+公開offsetは`TEXT>ANK/CRTC/DMA/FRAME/CAPACITY/COLUMNS/HEIGHT/ROW-BYTES/ROWS-DRAWN/COMPLETE/ROW-DMA/ATTRIBUTES`。ROW-DMAとATTRIBUTESには独立のcontextを埋め込む。`/TEXT`は拡大したためcallerはこの定数で確保する。ROWS-DRAWNは実際に描画した行数（属性なしの部分行を含む）。COMPLETEは全surface完成のflag。表示無効時は転送0行の背景surfaceとして完成する。
 
 ## 前検査・消去・部分結果
 
-MODE設定の範囲・buffer容量、DRAW時のgeometryと現在の容量を検査する。表示有効時にはfontの準備状態、最初に使うDMA typeもframeを書き換える前に検査する。これらの失敗では、以前のframe全bytes、TEXT状態、DMA状態を保持する。
+MODE設定の範囲・buffer容量、DRAW時のgeometryと現在の容量を検査する。表示有効時には属性mode/行長、fontの準備状態、最初に使うDMA typeもframeを書き換える前に検査する。これらの失敗では、以前のframe全bytes、TEXT状態、DMA状態を保持する。
 
 前検査を通ったDRAWでは有効surface全体を0に消し、その後に各行を取得・描画する。毎回DMAの現在アドレスから新しいbytesを読むので、呼出し側が次frame用DMAを再設定した後にDRAWすると、変更したDRAMが反映される。過去の行/FIFOから描画結果を使い回さない。
 
-DMA不足では取得できたコードのprefixだけを描き、残りのpixelと以後の行は0のままFALSEを返す。行buffer内に以前のbytesが残っていても取得長を越えて読まない。CRTC Uはraw行取得の契約に従って立つ。
+DMA不足ではFALSEを返し、raw prefixとDMA進行は保持する。mode0/2では属性全体が揃わない行をdecode・描画せず、その行と以後を0のまま残す。decoderは最後に完成した行の状態を保ち、最初の行ならframe初期状態のまま。これは以前の「属性を無視してcode prefixを描く」契約からの意図的な変更で、古い属性や不完全pairを使わないための安全方針である。mode1は属性が不要なので取得できたcode prefixだけを描く。行buffer内に以前のbytesが残っていても取得長を越えて読まない。CRTC Uはraw行取得の契約に従って立つ。
 
 描画開始後のautoload type変更等で例外になった場合は、完了済み行を保持し、失敗行以降は背景のままとする。Uを立てて元の例外を返し、COMPLETEはFALSE。DMA進行を巻き戻さない。埋込ROW-DMAは個別の契約に従い、最後に成功した行、またはその行内で完了したprefixを保持する。失敗した行の全bytesがあるとは扱わない。
 
 VE=0では安全なsurface設定・容量の確認後に背景へ消しTRUEを返す。未使用fontのreadyやDMA typeを理由に失敗させず、DMAを進めない。新しいUや画面終了E、割込、帰線を生成しない。
 
+font/row/frameのborrowed領域とcontextは別領域を維持する。私有ROMから描画したsnapshotやborrowed fontを含む辞書をそのままSAVESYSして配布しない。
+
 ## エラー
 
 - `TEXT-STATE-ERROR`（−8960）: null/未初期化context等。
-- `TEXT-GEOMETRY-ERROR`（−8961）: 未対応モード、rowbytes<80、raw geometry/skipline不一致。
+- `TEXT-GEOMETRY-ERROR`（−8961）: 未対応モード、rowbytes<80または属性形式との不一致、raw geometry/skipline不一致。
 - `TEXT-CAPACITY-ERROR`（−8962）: frameまたはrow bufferの容量不足。
 - `TEXT-ARGUMENT-ERROR`（−8963）: INITのnull引数、負容量等。
 
@@ -60,8 +75,11 @@ ANKやraw DMAの失敗は元のエラーを伝える。caller領域の実アド�
 ```powershell
 .\.work\sigma-fixed\bin\sigma.exe --version
 .\.work\sigma-fixed\bin\sigma.exe tests/crtc/text.fs
+.\.work\sigma-fixed\bin\sigma.exe tests/crtc/text-attributes.fs
 ```
 
-固定ビルドSigma 0.15.3で人工fontと人工DRAMを使う。8モードの全1536000pixelを期待値へ比較し、40桁の偶数raw code、横2倍、400行の縦2倍、scanline余白、最後の行・桁、容量外の未使用tailとguardを確認する。属性bytesを含む120byte行でDMAの行strideも確認する。
+固定ビルドSigma 0.15.3で人工fontと人工DRAMを使う。既存text試験は1,536,768 checks。8モードの全1536000pixelを白7/背景0の期待値へ比較し、40桁の偶数raw code、横2倍、400行の縦2倍、scanline余白、最後の行・桁、容量外の未使用tailとguardを確認する。属性bytesを含む120byte行でDMAの行strideも確認する。
 
-DRAM変更後の再描画、奇数codeの40/80表示差、VE無効の全体消去、geometry/capacity/font/DMA前検査時のframe不変、DMA不足の部分行、次行の不正reload時の既完了行保持を検査する。実ROM、実機画面、CRTC FIFOの正確な時間動作は未検証。
+追加属性描画試験は68,412 checks。白黒装飾全256byte、color8色×合法装飾64通り、半図形onehot全8bit×40/80桁×200/400行、20/25行の装飾、odd79から次行へのcarry、frame初期化、FIFO21/32の上限、属性不足prefixの保持、mode1部分行を実pixelで確認する。未対応mode/行長不一致ではframe不変も検査する。
+
+DRAM変更後の再描画、奇数codeの40/80表示差、VE無効の全体消去、geometry/capacity/font/DMA前検査時のframe不変、次行の不正reload時の既完了行保持も確認する。実ROM、実機画面、CRTC FIFOの正確な時間動作は未検証。
