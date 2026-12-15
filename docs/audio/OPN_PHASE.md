@@ -2,7 +2,7 @@
 
 `src/audio/opn-phase.fs` は固定ymfmのMAX fidelityに合わせ、4chip-clockの出力gridとnative FM clockの発生数/次時刻を計算する独立MIT実装。FM operator/EG、SSG、timer、CPU、schedulerを進める機能は持たない。frontの高速な位相計数と、後続backend driverの1sample進行で同じ法則を使えるようにする部品である。
 
-この子タスクは整数coreと単体試験まで。実ym2203のsample index/native counterとの比較は次2629で行う。29017項目の成功をnative比較済みやPCM生成済みとは扱わない。
+2628で整数coreと単体試験を作成し、2629で実ym2203のsample index/native counter比較を追加した。結果は後節へ記録する。PCM/busへの接続はまだ行っていない。
 
 ## 固定根拠と対象
 
@@ -79,4 +79,51 @@ BEFOREはceil除算で必要sample数を求め、`samples <= (TIME-MAX−next_gr
 - uint32 wrap直前/直後のnative、累積値の非wrap、warm保持、最大sample数と巨大BEFOREを定数時間で確認。
 - 2context、cold、strict-before、72-before-generate=1、逆行/同時刻順、引数不正、next-grid/next-native/ticks overflowでの全context不変を確認。
 
-試験内の逐次sampling探索は小さなbounded範囲の独立照合用であり、runtimeの巨大jumpには使わない。次2629では実ym2203.generate/save_restoreとsampleindex wrap seedを使い、native低8/low4 counterと自然増加64counterをmodulo比較する。今回まだnative sourceの走行比較、bus/IRQ、PCM、実機、Linux/macOS実行はしていない。
+試験内の逐次sampling探索は小さなbounded範囲の独立照合用であり、runtimeの巨大jumpには使わない。2628単体の時点ではnative sourceの走行比較は未実施だった。2629の比較結果を下記へ追加する。bus/IRQ、PCM、実機、Linux/macOS実行は引続き未検証。
+
+
+## 2629：実ym2203でのnative比較
+
+```powershell
+python scripts/check-opn-phase.py --sigma ./.work/sigma-fixed/bin/sigma.exe
+```
+
+固定Sigma0.15.3（上記hash）・Zig0.17.1/C++14 O2で **9734行×12=116808整数exact**。C++ oracleとForthの両方を2回生成して同じ結果を確認した。runtime opn-phase.fsの修正は不要だった。
+
+| 範囲 | 実行/入力 | 行数 |
+| --- | --- | --- |
+| 自然進行 | epoch0から実generate。全9prescale遷移×18sample位相×4subclock=648caseと初期境界列 | 5846 |
+| 明示save-state注入 | 3scale×72index位置×2周回数=432seed、その後はboundedな実generate | 3888 |
+| 合計 | 同じ入力をForthへ適用 | 9734 |
+
+自己作成fixtureは `tests/audio/opn-phase-cases.json`、referenceは `tests/audio/reference/phase-clock.cpp`。MAXのsample_rate(3993600)=998400も検査する。12整数は連番、操作時刻、次4clock grid、uint32 index、累積native FM ticks、native低8/低4、prescale、address latch、最後のTimerB初回duration、次native時刻、明示SAMPLEでのnative_due（それ以外-1）。
+
+自然prefixにはstate注入を含めず、実ym2203.generateを最大128sampleずつ実行する。MAXは1sample当たり高々1回のFM clockなので、この範囲のnative8bit差分から失われない累積64bit値を追跡できる。native低8とForth累積mod256、低4とmod16を全行で比較する。elapsed/dividerからcounterを推定しない。
+
+次native時刻もC++側へmodulo式を再実装しない。public snapshotをcloneへ復元し、最大18sampleを実generateしてnative counterが増える最初の点を探索する。ForthのNEXT-NATIVEの式を独立した走行観測で照合する。
+
+### write時刻・prescale・warm
+
+自然prefixでBEFORE(72)は実native counter=1/index18、TimerB value255の即時load/stop probeは初回duration=1080clock、明示sample72後はcounter=2/native_due=1となる。TimerB durationは原本ymfm_set_timer callbackの正の値から採取する。load直後に同時刻で停止し、次のgenerateまでタイマーを残さない。Forth側は実phase countを既存OT-B-CLOCKSへ明示的に渡して照合する。これはTimerB満了/IRQ試験を代替するものではない。
+
+raw address2D/2E/2Fも実chipへ渡す。2Eはscale2ではNOP、scale6から3へ変わる条件を明示検査する。648caseでprescale変更前後の任意clockと同時刻warm resetを通し、index・counterの保持と以後の更新点を照合した。FM/SSG振幅はゼロの人工パッチのみ使う。
+
+### 保存形式のguardと注入試験
+
+固定形式はwholechip482bytes=address1+last-FM4+engine405+SSG56+resampler16。counter低8はwholechip offset15、prescaleは10、resampler index32は466。public engine.save_restoreの405bytesがwholechip[5..409]と一致すること、cold値、各generate blockのindex差分とcounter増分上限を検査する。サイズ欠落、engineとのcounter不一致、不正prescaleを与える3種類のmalformed packetも拒否した。原本10fileのsnapshot verifyとsource manifest/hashを記録する。
+
+注入seedはindex先頭0..35/末尾2^32−36..2^32−1で、周回数0または500000000を指定する。clock=(laps×2^32+index)×4、累積tickのseedは固定整数法則から求め、原本のcounter低8とsampleindexをpublic save_restoreで設定する。その後のsingle sample、raw prescale、warm、周回を跨ぐ短い区間は実generateする。
+
+**注入までの何億周という履歴をnativeで走行したものではない。** fixtureへ与えたprefixと、その後のnative走行による位相/index/counter差分を区別する。Forthでも同じ試験専用seedを使用する。自然進行の648caseとは別集計。
+
+public save_restoreは参照FM cacheをinvalidateするが、今回観測するsampleindex/total clocks/prescaleは変更しない。EG/cache cadence/PCM波形の一致をこの採取器から主張しない。
+
+### 巨大jumpは算術比較として分離
+
+別のhuge.fsでは3scaleそれぞれTIME-MAX−3へ1回でBEFOREした結果と、997個の時刻partitionに分けた結果を照合し、整数期待定数にも一致させた。Forth2回の再現と、partition側のcount変造拒否も確認。ここは算術の整合性試験であり、nativeとの比較フラグはfalse。何十億sampleもgenerateするloopは実行しない。
+
+### 負例・hash・生成物
+
+時刻72のcounter、TimerB初回duration、sample native_due、wrap index、warm後counter、次native時刻の6変造に、よくある4誤実装モデルを加えて拒否した。モデルはelapsed/divider floor、prescaleでindex reset、warmでindex/count reset、無限64bit indexでmoduloを取るもの。計10 trace/model負例、save-format3負例、huge算術1負例。
+
+全行canonical SHA256は `12fa8d0a819d706abc8d1fcc6a1a8db966f4e12f2bdd9a1b493183ec4885e384`。`.work/opn-phase/result.json` に自然/注入の別hash、固定参照SHA、fixture/source/program/output hash、保存形式、実compiler/command、Sigma版/hash、各比較範囲と未実施を保存する。生成input/時刻列/Forth/実行体/cacheも `.work/opn-phase/` 内。vendorは変更していない。Python/C++の--helpも確認する。
