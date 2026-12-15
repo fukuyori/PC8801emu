@@ -119,3 +119,5 @@ underline mode0/1は利用者選択に従い、指定ローカルQUASI88（waiti
 ROM・フォントROM・ゲーム・市販ディスクイメージは本プロジェクトのライセンス対象ではなく、リポジトリと配布物に含めません。
 
 `src/audio/ssg-tone.fs`のtone counter、period decode、gateと32段振幅表は固定ymfm `7c14828549bcfc0fde5347aa32518eb25386d68b` の `ymfm_ssg.cpp/.h` をForthへ移したBSD-3-Clause派生です。Copyright (c) 2021, Aaron Giles。条件・免責全文をソース先頭と `vendor/ymfm/LICENSE` に保持します。独自caller-owned配置と借用APIはMIT。native C++は検証専用で実行版へリンクしません。[SSG tone](docs/audio/SSG_TONE.md)に未対応機能と検証範囲を記録します。
+
+`src/audio/ssg-noise.fs`の17bit LFSRとnoise周期counterも同固定ymfm由来のBSD-3-Clause派生です。Copyright (c) 2021, Aaron Giles、条件・免責全文をソース先頭と `vendor/ymfm/LICENSE` に保持します。caller-owned配置/APIはMIT。[SSG noise](docs/audio/SSG_NOISE.md)に検証と限界を記録します。

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare the Forth tone engine/OPN registers with fixed ymfm tone PCM."""
+"""Compare Forth SSG tones/noise and OPN registers with fixed ymfm PCM."""
 import argparse
 import hashlib
 import json
@@ -13,7 +13,8 @@ import types
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = types.SimpleNamespace(**runpy.run_path(str(ROOT / 'scripts/check-audio-reference.py')))
-CASE_IDS = ('ssg_three_tones', 'ssg_zero_and_one_tone_period', 'ssg_mixer_gate_and_volume_mute')
+CASE_IDS = ('ssg_three_tones', 'ssg_zero_and_one_tone_period',
+            'ssg_mixer_gate_and_volume_mute', 'ssg_noise_lfsr')
 
 
 def digest(path):
@@ -23,12 +24,14 @@ def digest(path):
 def program(case):
     text = '\n'.join([
         f'INCLUDE {(ROOT / "src/audio/opn-io.fs").as_posix()}',
-        f'INCLUDE {(ROOT / "src/audio/ssg-tone.fs").as_posix()}',
-        'ONLY FORTH ALSO PC88-FM ALSO PC88-OPN ALSO PC88-SSG DEFINITIONS DECIMAL',
+        f'INCLUDE {(ROOT / "src/audio/ssg-noise.fs").as_posix()}',
+        'ONLY FORTH ALSO PC88-FM ALSO PC88-OPN ALSO PC88-SSG ALSO PC88-SSG-NOISE DEFINITIONS DECIMAL',
         'CREATE FM-C /FM ALLOT CREATE OPN-C /OPN ALLOT CREATE TONE-C /SSG-TONE ALLOT',
+        'CREATE NOISE-C /SSG-NOISE ALLOT',
         'CREATE HELD 3 CELLS ALLOT',
         'FM-C FM-RESET FM-C OPN-C OPN-INIT OPN-C OPN>SSG + TONE-C SSG-TONE-INIT',
-        ': UPDATE-TONE ( -- ) TONE-C SSG-TONE-CLOCK 3 0 DO 1 I TONE-C SSG-FIXED-OUTPUT HELD I CELLS + ! LOOP ;',
+        'OPN-C OPN>SSG + NOISE-C SSG-NOISE-INIT',
+        ': UPDATE-TONE ( -- ) TONE-C SSG-TONE-CLOCK NOISE-C SSG-NOISE-CLOCK 3 0 DO NOISE-C SSG-NOISE-BIT@ I TONE-C SSG-FIXED-OUTPUT HELD I CELLS + ! LOOP ;',
         ': ROW ( -- ) 3 0 DO HELD I CELLS + @ . LOOP CR ;',
         ': RUN ( -- )',
     ]) + '\n'
@@ -118,13 +121,14 @@ def main():
                         'reference_metadata_sha256': entries[case_id]['metadata_sha256']})
     data = {'reference_revision': BASE.REVISION, 'cases': results,
             'frames_exact': sum(row['frames_exact'] for row in results),
-            'integer_tolerance': 0, 'alignment_shift': 0, 'negative_mutations_rejected': 9,
+            'integer_tolerance': 0, 'alignment_shift': 0, 'negative_mutations_rejected': 3 * len(results),
             'sigma_sha256': digest(Path(sigma)), 'checker_sha256': digest(Path(__file__)),
             'tone_source_sha256': digest(ROOT / 'src/audio/ssg-tone.fs'),
+            'noise_source_sha256': digest(ROOT / 'src/audio/ssg-noise.fs'),
             'opn_source_sha256': digest(ROOT / 'src/audio/opn-io.fs'),
             'hardware_checked': False, 'host_audio_checked': False}
     report.write_text(json.dumps(data, indent=2) + '\n', encoding='utf-8', newline='\n')
-    print(f'{data["frames_exact"]} frames exact across {len(results)} tone cases; 9 negatives rejected')
+    print(f'{data["frames_exact"]} frames exact across {len(results)} SSG cases; {data["negative_mutations_rejected"]} negatives rejected')
 
 
 if __name__ == '__main__':
