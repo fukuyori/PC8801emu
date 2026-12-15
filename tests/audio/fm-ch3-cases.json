@@ -1,0 +1,309 @@
+{
+  "format_version": 1,
+  "device": "ym2203",
+  "reference_revision": "7c14828549bcfc0fde5347aa32518eb25386d68b",
+  "clock_hz": 3993600,
+  "time_unit": "input_clock",
+  "fidelity": "OPN_FIDELITY_MAX",
+  "sample_step_clocks": 4,
+  "initial_prescale": 6,
+  "reset_each_case": true,
+  "cases": [
+    {
+      "id": "fm_ch3_single_operator_1",
+      "duration_clocks": 262144,
+      "sources": ["opn_registers", "operator_mapping", "channel3_frequency", "fm_engine"],
+      "events": [
+        {"t": 0, "op": "write_register", "register": 50, "value": 1},
+        {"t": 0, "op": "write_register", "register": 66, "value": 0},
+        {"t": 0, "op": "write_register", "register": 82, "value": 31},
+        {"t": 0, "op": "write_register", "register": 98, "value": 0},
+        {"t": 0, "op": "write_register", "register": 114, "value": 0},
+        {"t": 0, "op": "write_register", "register": 130, "value": 15},
+        {"t": 0, "op": "write_register", "register": 146, "value": 0},
+        {"t": 0, "op": "write_register", "register": 58, "value": 1},
+        {"t": 0, "op": "write_register", "register": 74, "value": 127},
+        {"t": 0, "op": "write_register", "register": 90, "value": 31},
+        {"t": 0, "op": "write_register", "register": 106, "value": 0},
+        {"t": 0, "op": "write_register", "register": 122, "value": 0},
+        {"t": 0, "op": "write_register", "register": 138, "value": 15},
+        {"t": 0, "op": "write_register", "register": 154, "value": 0},
+        {"t": 0, "op": "write_register", "register": 54, "value": 1},
+        {"t": 0, "op": "write_register", "register": 70, "value": 127},
+        {"t": 0, "op": "write_register", "register": 86, "value": 31},
+        {"t": 0, "op": "write_register", "register": 102, "value": 0},
+        {"t": 0, "op": "write_register", "register": 118, "value": 0},
+        {"t": 0, "op": "write_register", "register": 134, "value": 15},
+        {"t": 0, "op": "write_register", "register": 150, "value": 0},
+        {"t": 0, "op": "write_register", "register": 62, "value": 1},
+        {"t": 0, "op": "write_register", "register": 78, "value": 127},
+        {"t": 0, "op": "write_register", "register": 94, "value": 31},
+        {"t": 0, "op": "write_register", "register": 110, "value": 0},
+        {"t": 0, "op": "write_register", "register": 126, "value": 0},
+        {"t": 0, "op": "write_register", "register": 142, "value": 15},
+        {"t": 0, "op": "write_register", "register": 158, "value": 0},
+        {"t": 0, "op": "write_register", "register": 173, "value": 34},
+        {"t": 0, "op": "write_register", "register": 169, "value": 105},
+        {"t": 0, "op": "write_register", "register": 174, "value": 35},
+        {"t": 0, "op": "write_register", "register": 170, "value": 41},
+        {"t": 0, "op": "write_register", "register": 172, "value": 35},
+        {"t": 0, "op": "write_register", "register": 168, "value": 253},
+        {"t": 0, "op": "write_register", "register": 166, "value": 33},
+        {"t": 0, "op": "write_register", "register": 162, "value": 123},
+        {"t": 0, "op": "write_register", "register": 178, "value": 7},
+        {"t": 0, "op": "write_register", "register": 39, "value": 64},
+        {"t": 1024, "op": "write_register", "register": 40, "value": 18},
+        {"t": 131072, "op": "write_register", "register": 40, "value": 2}
+      ],
+      "expect": {
+        "silent_outputs": [
+          "ssg_a",
+          "ssg_b",
+          "ssg_c"
+        ],
+        "comparison_goals": [
+          "Isolate channel3 logical O1: only this operator is keyed on and has TL0.",
+          "All four FNUM inputs are distinct; O1 must use FNUM617, Block4, multiple1.",
+          "Compare native integer waveform and measured carrier period; reject swaps among the special frequency mappings."
+        ],
+        "constant_windows": [
+          {
+            "output": "fm",
+            "from": 0,
+            "until": 1024,
+            "value": 0
+          }
+        ],
+        "nonzero_windows": [
+          {
+            "output": "fm",
+            "from": 8192,
+            "until": 122880
+          }
+        ]
+      }
+    },
+    {
+      "id": "fm_ch3_single_operator_2",
+      "duration_clocks": 262144,
+      "sources": ["opn_registers", "operator_mapping", "channel3_frequency", "fm_engine"],
+      "events": [
+        {"t": 0, "op": "write_register", "register": 50, "value": 1},
+        {"t": 0, "op": "write_register", "register": 66, "value": 127},
+        {"t": 0, "op": "write_register", "register": 82, "value": 31},
+        {"t": 0, "op": "write_register", "register": 98, "value": 0},
+        {"t": 0, "op": "write_register", "register": 114, "value": 0},
+        {"t": 0, "op": "write_register", "register": 130, "value": 15},
+        {"t": 0, "op": "write_register", "register": 146, "value": 0},
+        {"t": 0, "op": "write_register", "register": 58, "value": 1},
+        {"t": 0, "op": "write_register", "register": 74, "value": 0},
+        {"t": 0, "op": "write_register", "register": 90, "value": 31},
+        {"t": 0, "op": "write_register", "register": 106, "value": 0},
+        {"t": 0, "op": "write_register", "register": 122, "value": 0},
+        {"t": 0, "op": "write_register", "register": 138, "value": 15},
+        {"t": 0, "op": "write_register", "register": 154, "value": 0},
+        {"t": 0, "op": "write_register", "register": 54, "value": 1},
+        {"t": 0, "op": "write_register", "register": 70, "value": 127},
+        {"t": 0, "op": "write_register", "register": 86, "value": 31},
+        {"t": 0, "op": "write_register", "register": 102, "value": 0},
+        {"t": 0, "op": "write_register", "register": 118, "value": 0},
+        {"t": 0, "op": "write_register", "register": 134, "value": 15},
+        {"t": 0, "op": "write_register", "register": 150, "value": 0},
+        {"t": 0, "op": "write_register", "register": 62, "value": 1},
+        {"t": 0, "op": "write_register", "register": 78, "value": 127},
+        {"t": 0, "op": "write_register", "register": 94, "value": 31},
+        {"t": 0, "op": "write_register", "register": 110, "value": 0},
+        {"t": 0, "op": "write_register", "register": 126, "value": 0},
+        {"t": 0, "op": "write_register", "register": 142, "value": 15},
+        {"t": 0, "op": "write_register", "register": 158, "value": 0},
+        {"t": 0, "op": "write_register", "register": 173, "value": 34},
+        {"t": 0, "op": "write_register", "register": 169, "value": 105},
+        {"t": 0, "op": "write_register", "register": 174, "value": 35},
+        {"t": 0, "op": "write_register", "register": 170, "value": 41},
+        {"t": 0, "op": "write_register", "register": 172, "value": 35},
+        {"t": 0, "op": "write_register", "register": 168, "value": 253},
+        {"t": 0, "op": "write_register", "register": 166, "value": 33},
+        {"t": 0, "op": "write_register", "register": 162, "value": 123},
+        {"t": 0, "op": "write_register", "register": 178, "value": 7},
+        {"t": 0, "op": "write_register", "register": 39, "value": 64},
+        {"t": 1024, "op": "write_register", "register": 40, "value": 34},
+        {"t": 131072, "op": "write_register", "register": 40, "value": 2}
+      ],
+      "expect": {
+        "silent_outputs": [
+          "ssg_a",
+          "ssg_b",
+          "ssg_c"
+        ],
+        "comparison_goals": [
+          "Isolate channel3 logical O2: only this operator is keyed on and has TL0.",
+          "All four FNUM inputs are distinct; O2 must use FNUM809, Block4, multiple1.",
+          "Compare native integer waveform and measured carrier period; reject swaps among the special frequency mappings."
+        ],
+        "constant_windows": [
+          {
+            "output": "fm",
+            "from": 0,
+            "until": 1024,
+            "value": 0
+          }
+        ],
+        "nonzero_windows": [
+          {
+            "output": "fm",
+            "from": 8192,
+            "until": 122880
+          }
+        ]
+      }
+    },
+    {
+      "id": "fm_ch3_single_operator_3",
+      "duration_clocks": 262144,
+      "sources": ["opn_registers", "operator_mapping", "channel3_frequency", "fm_engine"],
+      "events": [
+        {"t": 0, "op": "write_register", "register": 50, "value": 1},
+        {"t": 0, "op": "write_register", "register": 66, "value": 127},
+        {"t": 0, "op": "write_register", "register": 82, "value": 31},
+        {"t": 0, "op": "write_register", "register": 98, "value": 0},
+        {"t": 0, "op": "write_register", "register": 114, "value": 0},
+        {"t": 0, "op": "write_register", "register": 130, "value": 15},
+        {"t": 0, "op": "write_register", "register": 146, "value": 0},
+        {"t": 0, "op": "write_register", "register": 58, "value": 1},
+        {"t": 0, "op": "write_register", "register": 74, "value": 127},
+        {"t": 0, "op": "write_register", "register": 90, "value": 31},
+        {"t": 0, "op": "write_register", "register": 106, "value": 0},
+        {"t": 0, "op": "write_register", "register": 122, "value": 0},
+        {"t": 0, "op": "write_register", "register": 138, "value": 15},
+        {"t": 0, "op": "write_register", "register": 154, "value": 0},
+        {"t": 0, "op": "write_register", "register": 54, "value": 1},
+        {"t": 0, "op": "write_register", "register": 70, "value": 0},
+        {"t": 0, "op": "write_register", "register": 86, "value": 31},
+        {"t": 0, "op": "write_register", "register": 102, "value": 0},
+        {"t": 0, "op": "write_register", "register": 118, "value": 0},
+        {"t": 0, "op": "write_register", "register": 134, "value": 15},
+        {"t": 0, "op": "write_register", "register": 150, "value": 0},
+        {"t": 0, "op": "write_register", "register": 62, "value": 1},
+        {"t": 0, "op": "write_register", "register": 78, "value": 127},
+        {"t": 0, "op": "write_register", "register": 94, "value": 31},
+        {"t": 0, "op": "write_register", "register": 110, "value": 0},
+        {"t": 0, "op": "write_register", "register": 126, "value": 0},
+        {"t": 0, "op": "write_register", "register": 142, "value": 15},
+        {"t": 0, "op": "write_register", "register": 158, "value": 0},
+        {"t": 0, "op": "write_register", "register": 173, "value": 34},
+        {"t": 0, "op": "write_register", "register": 169, "value": 105},
+        {"t": 0, "op": "write_register", "register": 174, "value": 35},
+        {"t": 0, "op": "write_register", "register": 170, "value": 41},
+        {"t": 0, "op": "write_register", "register": 172, "value": 35},
+        {"t": 0, "op": "write_register", "register": 168, "value": 253},
+        {"t": 0, "op": "write_register", "register": 166, "value": 33},
+        {"t": 0, "op": "write_register", "register": 162, "value": 123},
+        {"t": 0, "op": "write_register", "register": 178, "value": 7},
+        {"t": 0, "op": "write_register", "register": 39, "value": 64},
+        {"t": 1024, "op": "write_register", "register": 40, "value": 66},
+        {"t": 131072, "op": "write_register", "register": 40, "value": 2}
+      ],
+      "expect": {
+        "silent_outputs": [
+          "ssg_a",
+          "ssg_b",
+          "ssg_c"
+        ],
+        "comparison_goals": [
+          "Isolate channel3 logical O3: only this operator is keyed on and has TL0.",
+          "All four FNUM inputs are distinct; O3 must use FNUM1021, Block4, multiple1.",
+          "Compare native integer waveform and measured carrier period; reject swaps among the special frequency mappings."
+        ],
+        "constant_windows": [
+          {
+            "output": "fm",
+            "from": 0,
+            "until": 1024,
+            "value": 0
+          }
+        ],
+        "nonzero_windows": [
+          {
+            "output": "fm",
+            "from": 8192,
+            "until": 122880
+          }
+        ]
+      }
+    },
+    {
+      "id": "fm_ch3_single_operator_4",
+      "duration_clocks": 262144,
+      "sources": ["opn_registers", "operator_mapping", "channel3_frequency", "fm_engine"],
+      "events": [
+        {"t": 0, "op": "write_register", "register": 50, "value": 1},
+        {"t": 0, "op": "write_register", "register": 66, "value": 127},
+        {"t": 0, "op": "write_register", "register": 82, "value": 31},
+        {"t": 0, "op": "write_register", "register": 98, "value": 0},
+        {"t": 0, "op": "write_register", "register": 114, "value": 0},
+        {"t": 0, "op": "write_register", "register": 130, "value": 15},
+        {"t": 0, "op": "write_register", "register": 146, "value": 0},
+        {"t": 0, "op": "write_register", "register": 58, "value": 1},
+        {"t": 0, "op": "write_register", "register": 74, "value": 127},
+        {"t": 0, "op": "write_register", "register": 90, "value": 31},
+        {"t": 0, "op": "write_register", "register": 106, "value": 0},
+        {"t": 0, "op": "write_register", "register": 122, "value": 0},
+        {"t": 0, "op": "write_register", "register": 138, "value": 15},
+        {"t": 0, "op": "write_register", "register": 154, "value": 0},
+        {"t": 0, "op": "write_register", "register": 54, "value": 1},
+        {"t": 0, "op": "write_register", "register": 70, "value": 127},
+        {"t": 0, "op": "write_register", "register": 86, "value": 31},
+        {"t": 0, "op": "write_register", "register": 102, "value": 0},
+        {"t": 0, "op": "write_register", "register": 118, "value": 0},
+        {"t": 0, "op": "write_register", "register": 134, "value": 15},
+        {"t": 0, "op": "write_register", "register": 150, "value": 0},
+        {"t": 0, "op": "write_register", "register": 62, "value": 1},
+        {"t": 0, "op": "write_register", "register": 78, "value": 0},
+        {"t": 0, "op": "write_register", "register": 94, "value": 31},
+        {"t": 0, "op": "write_register", "register": 110, "value": 0},
+        {"t": 0, "op": "write_register", "register": 126, "value": 0},
+        {"t": 0, "op": "write_register", "register": 142, "value": 15},
+        {"t": 0, "op": "write_register", "register": 158, "value": 0},
+        {"t": 0, "op": "write_register", "register": 173, "value": 34},
+        {"t": 0, "op": "write_register", "register": 169, "value": 105},
+        {"t": 0, "op": "write_register", "register": 174, "value": 35},
+        {"t": 0, "op": "write_register", "register": 170, "value": 41},
+        {"t": 0, "op": "write_register", "register": 172, "value": 35},
+        {"t": 0, "op": "write_register", "register": 168, "value": 253},
+        {"t": 0, "op": "write_register", "register": 166, "value": 33},
+        {"t": 0, "op": "write_register", "register": 162, "value": 123},
+        {"t": 0, "op": "write_register", "register": 178, "value": 7},
+        {"t": 0, "op": "write_register", "register": 39, "value": 64},
+        {"t": 1024, "op": "write_register", "register": 40, "value": 130},
+        {"t": 131072, "op": "write_register", "register": 40, "value": 2}
+      ],
+      "expect": {
+        "silent_outputs": [
+          "ssg_a",
+          "ssg_b",
+          "ssg_c"
+        ],
+        "comparison_goals": [
+          "Isolate channel3 logical O4: only this operator is keyed on and has TL0.",
+          "All four FNUM inputs are distinct; O4 must use FNUM379, Block4, multiple1.",
+          "Compare native integer waveform and measured carrier period; reject swaps among the special frequency mappings."
+        ],
+        "constant_windows": [
+          {
+            "output": "fm",
+            "from": 0,
+            "until": 1024,
+            "value": 0
+          }
+        ],
+        "nonzero_windows": [
+          {
+            "output": "fm",
+            "from": 8192,
+            "until": 122880
+          }
+        ]
+      }
+    }
+  ]
+}

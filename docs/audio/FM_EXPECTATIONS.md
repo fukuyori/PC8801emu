@@ -69,6 +69,8 @@ envelopeの区間・feedbackの指標は、この固定人工パッチに対す�
 
 この限界は入力を黙って変更して隠さず、別の子タスクで各Oを単独KEY ONする4ケースを追加して検証する。現在の報告は`channel3_individual_special_mapping_checked: false`とする。元の18ケースの入力は変更していない。
 
+追加4ケースの単独生成・独立周期・入替え負例・exact再生成の結果は[CH3_EXPECTATIONS.md](CH3_EXPECTATIONS.md)へ記録した。追加suiteの証拠付き報告では個別対応を確認済みとし、元の18ケースだけの報告のfalseは、その確認範囲を表すものとして保持する。
+
 ## 実施結果
 
 2026-12-15、Windows/Python 3.14.3/Zig 0.17.1で18ケースを新しい`.work/fm-reference-repeat-2541`へ再生成し、`.work/audio-main-check`との全4出力バイト一致と補助判定を確認した。回帰試験17件が成功し、最下位ビット差・遅延・チャンネル順・切断・量子化違反・保持違反・誤周期・無信号指標を拒否した。
