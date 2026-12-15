@@ -1,0 +1,40 @@
+INCLUDE ./../../src/audio/beep.fs
+INCLUDE ./../support/assert.fs
+ALSO PC88-TIME ALSO PC88-BEEP ALSO PC88-TEST DEFINITIONS DECIMAL
+CREATE BEEP-A /BEEP ALLOT CREATE BEEP-B /BEEP ALLOT CREATE BEEP-SAVED /BEEP ALLOT
+: EDGE { index -- ns } index 1000000000 4800 TIME-SCALE-CEIL ;
+: TEST-PHASES { | at expected -- }
+ BEEP-A BEEP-INIT BEEP-B BEEP-INIT
+ 0 BEEP-A BEEP-SAMPLE 0 S" cold mute" CHECK
+ TRUE 0 BEEP-A BEEP-GATE!
+ 10001 1 DO
+  I EDGE TO at I 1 AND IF 1 ELSE -1 THEN TO expected
+  at 1- BEEP-A BEEP-SAMPLE expected NEGATE S" before rational half period" CHECK
+  at BEEP-A BEEP-SAMPLE expected S" first integer ns after exact edge" CHECK
+  at 1+ BEEP-A BEEP-SAMPLE expected S" after rational half period" CHECK
+ LOOP
+ TIME-MAX BEEP-A BEEP-SAMPLE
+ TIME-MAX 1000000000 MOD 4800 * 1000000000 / 1 AND IF 1 ELSE -1 THEN
+ S" maximum signed time uses double product safely" CHECK
+ 0 BEEP-B BEEP-SAMPLE 0 S" independent context" CHECK ;
+: TEST-GATES ( -- )
+ BEEP-A BEEP-INIT TRUE 100 BEEP-A BEEP-GATE!
+ 100 BEEP-A BEEP-SAMPLE -1 S" on starts first half" CHECK
+ TRUE 300100 BEEP-A BEEP-GATE!
+ 300100 BEEP-A BEEP-SAMPLE 1 S" same ON preserves phase" CHECK
+ FALSE 300101 BEEP-A BEEP-GATE!
+ 900000 BEEP-A BEEP-SAMPLE 0 S" OFF mute" CHECK
+ -77 900000 BEEP-A BEEP-GATE!
+ BEEP-A BEEP-GATE@ TRUE S" nonzero gate normalized" CHECK
+ 900000 BEEP-A BEEP-SAMPLE -1 S" ON after OFF restarts phase" CHECK
+ 900000 1 EDGE + BEEP-A BEEP-SAMPLE 1 S" edge relative to restart" CHECK ;
+: BAD-GATE ( -- ) TRUE 899999 BEEP-A BEEP-GATE! ;
+: BAD-SAMPLE ( -- ) 899999 BEEP-A BEEP-SAMPLE DROP ;
+: BAD-NULL ( -- ) TRUE 0 0 BEEP-GATE! ;
+: TEST-ERRORS ( -- )
+ BEEP-A BEEP-SAVED /BEEP MOVE
+ ['] BAD-GATE CATCH BEEP-TIME-ERROR S" old gate time rejected" CHECK
+ ['] BAD-SAMPLE CATCH BEEP-TIME-ERROR S" historical sample without history rejected" CHECK
+ ['] BAD-NULL CATCH BEEP-STATE-ERROR S" null context rejected" CHECK
+ BEEP-A /BEEP BEEP-SAVED /BEEP COMPARE 0 S" failure preserves context" CHECK ;
+TEST-PHASES TEST-GATES TEST-ERRORS TEST-END BYE
