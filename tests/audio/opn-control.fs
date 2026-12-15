@@ -118,5 +118,100 @@ VARIABLE CSLOT VARIABLE CERROR VARIABLE CSERIAL VARIABLE CCOUNT VARIABLE CFIRE V
 : TEST-C-RAW-COLD ( -- )
  C-FRESH C-ALT /OC ERASE 1 CF 48 + C!
  ['] C-ALT-INIT CATCH OC-STATE-ERROR S" noncold raw register rejected before binding" CHECK ;
+: CI-FRESH ( -- ) C-FRESH CC OC-ATTACH ;
+: CI-WRITE { value reg at -- } reg at CB OTB-ADDRESS! value at CB OTB-DATA! ;
+: CI-REACH { ns -- }
+ MAIN-CPU CPU-SELECT ns MAIN-HZ NS>T-CEIL CYCLES ! CPU-FLUSH
+ SUB-CPU CPU-SELECT ns SUB-HZ NS>T-CEIL CYCLES ! CPU-FLUSH ns SCHED-RUN ;
+: CI-REACH0 ( -- ) 0 CI-REACH ;
+: CI-REACH1 ( -- ) 1 MAIN-HZ T>NS CI-REACH ;
+: CI-PATCH ( -- )
+ 34 164 0 CI-WRITE 105 160 0 CI-WRITE 7 176 0 CI-WRITE
+ 1 48 0 CI-WRITE 31 80 0 CI-WRITE 240 40 0 CI-WRITE ;
+: TEST-CI-ATTACH ( -- )
+ CI-FRESH CC OC-ATTACHED? TRUE S" real hooks attached" CHECK CC OC-READY? TRUE S" READY2 remains boolean true" CHECK
+ CB OTB-JOURNAL-OWNER@ CC S" front owner is controller" CHECK CC OC-ATTACH
+ CI-PATCH CC OC-USED 12 S" real address/data reserve separate records" CHECK CK OB-SEQUENCE@ 0 S" frontend does not directly mutate backend" CHECK
+ 0 CI-REACH CC OC-USED 0 S" delivered records released" CHECK E-COUNT @ 0 S" dispatched queue empty" CHECK
+ CK OB-SEQUENCE@ 12 S" all raw records replayed once" CHECK 160 CK OB-FM@ FM-REG@ 105 S" frequency raw replayed" CHECK
+ 0 CK OB-NATIVE-STEP 0<> TRUE S" native step uses replayed audible patch" CHECK
+ CK OB-PHASE@ OPH-TICKS@ 1 S" manual native0 exactly once" CHECK
+ 0 40 72 CI-WRITE 72 MAIN-HZ T>NS CI-REACH CK OB-SEQUENCE@ 14 S" raw72 delivered before manual native72" CHECK
+ CK OB-PHASE@ OPH-TICKS@ 1 S" replay skips only nonnative points" CHECK
+ 72 CK OB-NATIVE-STEP DROP CK OB-PHASE@ OPH-TICKS@ 2 S" explicit second native tick" CHECK ;
+: CI-LAST-SLOT ( -- slot ) 0 CC OC-SLOT ;
+: TEST-CI-FAULTS ( -- )
+ CI-FRESH 1 1 CB OTB-ADDRESS!
+ ['] CI-REACH1 CATCH -9162 S" undriven native0 rejects real replay" CHECK
+ CC OC-POISONED? TRUE S" replay order failure poisons controller" CHECK
+ CI-LAST-SLOT OCS>POPPED + @ 1 S" real dispatch proves popped" CHECK
+ CI-LAST-SLOT OCS>STATE + @ OC-FAULT S" failed backend apply retained" CHECK
+ CK OB-DIVERGED? FALSE S" backend preflight order failure did not itself mutate" CHECK
+ CC OC-CANCEL CC OC-USED 0 S" known popped failed slot can be discarded during stop" CHECK
+ CI-FRESH 1 0 CB OTB-ADDRESS! CI-LAST-SLOT OCS>RECORD + OBR>EPOCH + 1 SWAP +!
+ ['] CI-REACH0 CATCH OC-PAYLOAD-ERROR S" corrupted immutable epoch fails actual dispatch" CHECK
+ CC OC-POISONED? TRUE S" metadata mismatch poisons" CHECK CK OB-SEQUENCE@ 0 S" corrupt record not replayed" CHECK
+ CI-FRESH 1 0 CB OTB-ADDRESS! CI-LAST-SLOT OCS>EVENT + 1 SWAP +!
+ ['] CI-REACH0 CATCH OC-PAYLOAD-ERROR S" scheduler LASTID mismatch rejected" CHECK
+ CI-LAST-SLOT OCS>POPPED + @ 0 S" invalid LASTID does not forge known-pop proof" CHECK ;
+: CI-DIRECT-FIRE ( -- ) 0 CI-LAST-SLOT OC-FIRE ;
+: TEST-CI-INLINE-REJECT ( -- )
+ CI-FRESH 1 0 CB OTB-ADDRESS!
+ ['] CI-DIRECT-FIRE CATCH OC-PAYLOAD-ERROR S" artificial directFIRE rejected" CHECK
+ CI-LAST-SLOT OCS>POPPED + @ 0 S" direct call cannot mark popped" CHECK E-COUNT @ 1 S" real event remains queued" CHECK ;
+: CI-GPIO-THROW ( value now opn -- ) 2DROP DROP -7780 THROW ;
+: CI-OUTPUT ( -- ) 165 0 CB OTB-DATA! ;
+: CI-NEXT-RESERVE ( -- ) OB-ADDRESS 1 0 0 ['] C-NO-DISPATCH CC OC-RESERVE 2DROP ;
+: TEST-CI-GPIO ( -- )
+ C-FRESH ['] CI-GPIO-THROW 0 CB OTB-OUTPUTS! CC OC-ATTACH
+ 64 7 0 CI-WRITE 14 0 CB OTB-ADDRESS!
+ ['] CI-OUTPUT CATCH -7780 S" output fails after real journal publish" CHECK
+ CC OC-USED 4 S" committed raw records retained on GPIOthrow" CHECK
+ CB OTB-JOURNAL-PHASE@ OTB-J-PUBLISHED S" front knows publication completed" CHECK
+ ['] CI-NEXT-RESERVE CATCH OC-POISON-ERROR S" next OC mutation detects front poison" CHECK
+ CC OC-POISONED? TRUE S" front fault propagated to controller" CHECK CC OC-ERROR@ -7780 S" original GPIO diagnostic retained" CHECK
+ SCHED-STOPPED @ TRUE S" idle-side front fault detection requests global scheduler stop" CHECK
+ CI-REACH0 E-COUNT @ 4 S" ordinary RUN after stop leaves all records queued" CHECK
+ SCHED-CONTINUE \ deliberate negative: clearing scheduler stop cannot repair poisoned owner
+ ['] CI-REACH0 CATCH OC-POISON-ERROR S" retained queue cannot silently replay after front fault" CHECK
+ CK OB-SEQUENCE@ 0 S" backend untouched after GPIO failure" CHECK
+ CI-LAST-SLOT OCS>STATE + @ OC-COMMITTED S" popped-but-unapplied committed record retained" CHECK ;
+: CI-ADDRESS0 ( -- ) 1 0 CB OTB-ADDRESS! ;
+: CI-ATTACH ( -- ) CC OC-ATTACH ;
+: CI-GPIO-COUNT ( value now opn -- ) 2DROP DROP 1 CFIRE +! ;
+: TEST-CI-CAPACITY ( -- )
+ CI-FRESH 16 0 DO I 0 CB OTB-ADDRESS! LOOP C-SAVE
+ ['] CI-ADDRESS0 CATCH E-FULL-ERROR S" real front reserve honors ring capacity" CHECK C-SAME
+ CB OTB-POISONED? FALSE S" ordinary actual ring rejection not front poison" CHECK
+ CC OC-POISONED? FALSE S" ordinary actual ring rejection not control poison" CHECK
+ CI-REACH0 CC OC-USED 0 S" pending ring can drain normally after rejection" CHECK
+ CI-FRESH E-CAPACITY 0 DO 1000 E-SAMPLE 99 ['] C-NO-DISPATCH 0 SCHED-EVENT DROP LOOP C-SAVE
+ ['] CI-ADDRESS0 CATCH E-FULL-ERROR S" real front reserve honors global E capacity" CHECK C-SAME ;
+: TEST-CI-IDENTITY ( -- )
+ CI-FRESH 1 0 CB OTB-ADDRESS! 1 CB OTB>GENERATION + !
+ ['] CI-REACH0 CATCH OC-STATE-ERROR S" changed front generation fails real callback" CHECK
+ CI-LAST-SLOT OCS>POPPED + @ 1 S" genuine pop proof survives source mismatch" CHECK CK OB-SEQUENCE@ 0 S" old-source raw never applied" CHECK
+ CI-FRESH 1 0 CB OTB-ADDRESS! 0 1 CK OB-INIT
+ ['] CI-REACH0 CATCH OC-STATE-ERROR S" changed backend identity rejected" CHECK
+ CK OB-SEQUENCE@ 0 S" changed backend not replayed" CHECK
+ C-FRESH 1 0 CB OTB-ADDRESS! ['] CI-ATTACH CATCH OC-STATE-ERROR S" attach revalidates cold front instead of losing prior raw" CHECK
+ CB OTB-JOURNAL-OWNER@ 0 S" failed attach leaves hook owner absent" CHECK ;
+: TEST-CI-GPIO-ONCE ( -- )
+ C-FRESH ['] CI-GPIO-COUNT 0 CB OTB-OUTPUTS! CC OC-ATTACH
+ 64 7 0 CI-WRITE 14 0 CB OTB-ADDRESS! 165 0 CB OTB-DATA!
+ CFIRE @ 1 S" front GPIO observer invoked once" CHECK
+ CI-REACH0 CFIRE @ 1 S" backend replay does not reinvoke GPIO" CHECK
+ 14 CK OB-OPN@ OPN-SSG-REG@ 165 S" backend raw GPIO latch still retained" CHECK
+ CC OC-USED 0 S" GPIO record delivered and released" CHECK ;
+: CI-INLINE-OUT ( value port -- ) 2DROP 0 CI-LAST-SLOT OC-FIRE ;
+: CI-CPU-RUN ( -- ) 100 MAIN-CPU CPU-RUN ;
+: TEST-CI-CPU-INLINE ( -- )
+ CI-FRESH 1 0 CB OTB-ADDRESS!
+ $D3 MAIN-RAM C! 0 MAIN-RAM 1+ C!
+ MAIN-CPU CPU-SELECT ['] CI-INLINE-OUT PORT-OUT-XT ! CPU-FLUSH
+ ['] CI-CPU-RUN CATCH OC-PAYLOAD-ERROR S" real CPUinline cannot impersonate scheduler FIRE" CHECK
+ CPU-RUNNING @ FALSE S" CPU error guard restored" CHECK
+ CI-LAST-SLOT OCS>POPPED + @ 0 S" CPUinline never marks known popped" CHECK
+ E-COUNT @ 1 S" CPUinline failure leaves actual queued record" CHECK ;
 TEST-C-COLD TEST-C-RESERVE TEST-C-ABORT TEST-C-CAPACITY TEST-C-CANCEL-PROOF TEST-C-PUBLISH-PROOF
-TEST-C-INIT-BOUNDARY TEST-C-ORDER-AND-REENTRY TEST-C-COLD-REJECT TEST-C-SOURCE-INPUTS TEST-C-CANCEL-OTHERS TEST-C-RAW-COLD TEST-END BYE
+TEST-C-INIT-BOUNDARY TEST-C-ORDER-AND-REENTRY TEST-C-COLD-REJECT TEST-C-SOURCE-INPUTS TEST-C-CANCEL-OTHERS TEST-C-RAW-COLD TEST-CI-ATTACH TEST-CI-FAULTS TEST-CI-INLINE-REJECT TEST-CI-GPIO TEST-CI-CAPACITY TEST-CI-IDENTITY TEST-CI-GPIO-ONCE TEST-CI-CPU-INLINE TEST-END BYE

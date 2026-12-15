@@ -1,6 +1,6 @@
-# OPN immutable slot core（2680）
+# OPN immutable slot / scheduler replay（2680・2681）
 
-`src/audio/opn-control.fs` はcaller-ownedな16slotとscheduler予約の独立MIT core。予約・内部公開・取消を実装した段階であり、**OTBへhookを登録しない**。実際のbackend replay callback、SCHED-LAST-ID検査、配送後release、front GPIO失敗との統合は2681以降で接続する。人工dispatch xtを登録する単体試験は配送せず、取消までを検証する。
+`src/audio/opn-control.fs` はcaller-ownedな16slotとscheduler予約の独立MIT glue。2680で予約・公開・取消coreを作成し、2681でOTBのtrusted hooksと固定OC-FIREによるbackend replayを接続した。OC-INITだけではhookを登録せず、OC-ATTACHで明示接続する。自動native/timer driverはまだなく、callerが未処理native点を手動で進める。
 
 ## 配置と初期化
 
@@ -14,7 +14,7 @@
 | poison/error/error-clock/error-sequence/error-event | fault診断 |
 | active-slot | CANCEL失敗位置の診断用pointer |
 
-slotの先頭12CELLはowner/controller generation/front generation/backend epoch/backend generation/state/event ID/popped flag/stamp/original CLK/sequence/dispatch xt。続く72byteは [OB record](OPN_BACKEND.md)。初期slotは全byte0（FREE）。POPPED flagとAPPLYING/FAULT stateは後続2681用であり、このleafでは配送側から更新しない。
+slotの先頭12CELLはowner/controller generation/front generation/backend epoch/backend generation/state/event ID/popped flag/stamp/original CLK/sequence/dispatch xt。続く72byteは [OB record](OPN_BACKEND.md)。初期slotは全byte0（FREE）。POPPED flagは実scheduler配送のID/class/device/stampとqueueからの取出しを検証した後だけ1にする。APPLYINGはbackend適用中、FAULTはその適用が失敗した状態。
 
 `OC-INIT ( front backend control -- )` はscheduler readyかつidle、両CPUの実markerとSCHED-NOWが0であることを要求する。front/backは別領域で、OC全体とも非重複。front OTBはjournal未bind/非poison/guard非active、backend OBは非DIVERGED/guard非activeとする。backend GPIO/IRQ observerは既存OB契約どおり0。
 
@@ -28,6 +28,7 @@ cold値はNOW0、phase index/ticks/next grid0、scale6、OPN address/BUSY/status
 | --- | --- |
 | `OC-INIT ( front backend control -- )` | cold借用contextを構築。OTB hookをbindしない |
 | `OC-RESERVE ( operation value address CLK dispatch-xt control -- token error )` | 信頼controller用予約core。成功slot token/0、通常拒否0/error |
+| `OC-ATTACH ( control -- )` | cold状態を再検証しOTBへ固定3hookを登録。READY=2、/OCサイズは維持 |
 | `OC-PUBLISH ( slot control -- )` | RESERVED→COMMITTED、公開sequenceを1進める。raw commit後に呼ぶ内部接点 |
 | `OC-ABORT ( slot control -- )` | RESERVEDのevent取消を証明してslotをFREEへ。sequenceは消費しない |
 | `OC-CANCEL ( control -- )` | scheduler/CPU idleで全保留eventを検査して取消。READYをfalseへしSTOPPEDで終了 |
@@ -35,9 +36,9 @@ cold値はNOW0、phase index/ticks/next grid0、scale6、OPN address/BUSY/status
 | `OC-FRONT@ / OC-BACKEND@ / OC-GENERATION@ / OC-SEQUENCE@` | `( control -- value )` pure getter |
 | `OC-READY? / OC-POISONED? / OC-ERROR@ / OC-ERROR-CLOCK@ / OC-ERROR-SEQUENCE@ / OC-ERROR-EVENT@` | `( control -- value )` pure fault診断 |
 
-この段階のRESERVE/PUBLISH/ABORTはtrusted内部接点であり、任意consumerへ公開するraw I/O APIではない。callerは実source marker・operationを渡し、原CLKの単調順とraw commit前後の順を守る。dispatch-xtは有効な実行tokenを指定し、その寿命をslotが解放されるまで維持する。このleafでは人工xtを使ってscheduler配送を行わない。未完成のreplay callbackやhook adapterをfrontへ登録していない。
+RESERVE/PUBLISH/ABORTはtrusted内部接点であり、任意consumerへ公開するraw I/O APIではない。単独coreのcallerは実source marker・operationを渡し、原CLKの単調順とraw commit前後の順を守る。dispatch-xtは有効な実行tokenを指定し、その寿命をslotが解放されるまで維持する。ATTACHEDでは固定hook adaptersから呼び、dispatch-xtに固定OC-FIREを使う。consumerが内部coreを迂回して人工recordを追加する契約ではない。
 
-sourceのidentityと整合は各予約/公開で検査する。front ownerは未bindの0、または同controlだけを許す。後続2681は固定hook xtとowner排他を追加する。原OTB setterを迂回した変更や別consumerによるslot/queueの直接変更は禁止。recordとsourceを呼出し中に外部threadから変更しない。
+sourceのidentityと整合は各予約/公開で検査する。front ownerは未bindの0、または同controlだけを許す。ATTACHEDでは固定3hook xtとowner一致も確認する。原OTB setterを迂回した変更や別consumerによるslot/queueの直接変更は禁止。recordとsourceを呼出し中に外部threadから変更しない。
 
 ## 予約と公開
 
@@ -49,7 +50,7 @@ ring16件満杯、共有E128件満杯、event serial枯渇、scheduler順序不�
 
 PUBLISHはsource/slotの各世代、recordのowner/epoch/generation/sequence/CLK/stampとslotの対応を検査し、event IDに対応するqueue recordが同じslot/xt/stamp/class1/device0であることを確認する。正常ならstateをCOMMITTEDへし、control sequenceを進める。reserve時点ではsequenceを進めないので、ABORT後の次予約は同じsequenceを使える。
 
-このleafのPUBLISHはfront rawを実行しない。2681のOTB trusted publish接点からraw commit後に呼び、GPIO observerより前に完了させる。既存front/backend FM contextの全copyは行わない。
+PUBLISH自体はfront rawを実行しない。OTB trusted publish接点からraw commit後に呼び、GPIO observerより前に完了させる。既存front/backend FM contextの全copyは行わない。
 
 ## 取消とslot寿命
 
@@ -57,7 +58,7 @@ ABORTはRESERVEDだけを対象にする。queueをscanしてevent IDを探し�
 
 CANCELは最初にSTOPPEDにし、全slotのidentityと全eventの取消根拠を検査してから取消を実行する。他機器eventは対象にしない。全取消成功後もSTOPPEDのままで、同じsequence列へ継続しない。新source identityのcold再INITが必要である。
 
-E-CANCEL=FALSEを、既に配送されたはずだと推測してFREEへしない。event ID不在、異なるpayload/xt/stamp/class/device、slot世代不一致ならpoisonと元errorを残し、不確定slotを保持する。このleafには配送済み証明を作るcallbackがないため、POPPED flagを使った解放は実装しない。後続2681が取出し時のSCHED-LAST-IDとsource identityを確認して初めてその経路を追加する。
+E-CANCEL=FALSEを、既に配送されたはずだと推測してFREEへしない。event ID不在、異なるpayload/xt/stamp/class/device、slot世代不一致ならpoisonと元errorを残し、不確定slotを保持する。2681のOC-FIREで正しく取出し済みと証明したPOPPED slotだけは、該当IDがqueueに存在しないことを再確認して明示CANCELで解放できる。backend適用失敗recordを再送する経路ではない。
 
 unknown eventのfault後は、保留slotが残るためOC-INITでも上書きできない。callerが実行を止め、machine全体のqueueをE-RESETで確実に清掃した上で、旧contextを診断後に破棄し、新しいzero初期化contextとcold sourceを構築する。queueが生きたままOC領域をERASEして再利用してはいけない。
 
@@ -67,7 +68,7 @@ unknown eventのfault後は、保留slotが残るためOC-INITでも上書きで
 
 通常RESERVE拒否は非poison。PUBLISH/ABORT/CANCELでslot/event整合が崩れた場合は元errorを保存してpoisonにし、guardを解除する。source、slot、queueの完了済み変更を自動rollbackしない。CANCELは事前に全proofを確認するが、予期しない途中failureも自動再試行しない。source identityが予約前に変わった場合は通常予約を拒否し、sourceへ戻す操作やcopyを行わない。
 
-poison後もpure getterと明示CANCELによる診断・取消を利用できる。その他mutable APIは拒否する。coreはまだfront GPIOthrowやOTB RAW_STARTEDを観測するhookを持たず、その失敗を統合して止める処理は2681の範囲である。
+poison後もpure getterと明示CANCELによる診断・取消を利用できる。その他mutable APIは拒否する。frontがpoisonの場合、次のOC mutable APIは元front error/CLK/公開sequenceを診断へ転記し、OCもpoison/STOPPEDにする。idle側で検出した場合もSCHED-STOPを無条件に要求し、後続CPU instructionが配送前に進むことを防ぐ。frontで公開済みのrecordを取消したり、再送したりしない。
 
 ## 2680の検証
 
@@ -79,8 +80,49 @@ poison後もpure getterと明示CANCELによる診断・取消を利用できる
 
 cold default、coldでないraw/dirty/attenuation/BUSY/CPU marker拒否、全領域alias、2つのsource identity更新、pure getter全context保持、slotとrecord、予約時sequence不変/公開時更新、abort後再予約、16ring満杯、128E満杯、serial枯渇、class順拒否、source generation変更、CLK72保持、record sequence変造、未公開二重予約、guard再入、取消proof、unknown cancel false、tamperしたevent保持、STOPPEDとpoisonを検査した。
 
-serial枯渇fixtureはtest内でE-LAST-SERIALを明示注入して検証後に戻す。自然な実行でserialを巻き戻すAPIではない。sourceのraw/phase/FM時間はこの試験で進めず、dispatch回数0である。backend native点を高速計数だけで飛ばしたり、実際の原本波形を生成したりしていない。
+serial枯渇fixtureはtest内でE-LAST-SERIALを明示注入して検証後に戻す。自然な実行でserialを巻き戻すAPIではない。2680のcore試験ではsourceのraw/phase/FM時間を進めず、dispatch回数0だった。2681の実配送試験は次節へ記録する。backend native点を高速計数だけで飛ばしたり、実際の原本波形を生成したりしていない。
 
-OTB/OBの既存APIを変更せず、実hook/配送は2681、統合境界2676、native/timer driver2664、原本比較2665、PIC2632、SSG/host PCM2359へ分離している。
+OTB/OBの既存APIは変更しない。実hook/配送は2681で接続し、追加統合境界2676、native/timer driver2664、原本比較2665、PIC2632、SSG/host PCM2359へ分離している。
 
 既存回帰はOTB1701、OB5071、events216、notifications70項目が成功した。既存sourceに変更は加えていない。
+
+## 2681：OTB接続とscheduler配送
+
+`OC-ATTACH` はscheduler/CPU idle、保留slot0を要求する。未ATTACH時は、両CPU実marker/SCHED-NOW/OC sequenceが0、front/backendのcold状態がINIT後も保たれていることを再検証する。INIT後にunhooked rawを書いた場合は、その履歴を失ったままattachしない。既ATTACHEDで保留0の同値attachはbinding確認だけで戻る。別ownerへの移譲は既存OTB契約どおりcold再構築が必要である。
+
+READYの数値は1=unattached core、2=ATTACHED、0=STOPPED。OC-READY?は従来どおりboolean。固定3hookの登録順はreserve/publish/abortであり、callbackのstackは [OPN_JOURNAL_HOOKS.md](OPN_JOURNAL_HOOKS.md) のとおり。
+
+- reserveは元operation/value/selected-address/CLKを受け取り、OC-FIREを固定dispatch xtとしてslot+E eventを事前予約する。
+- publishはOTBのRAW_STARTED段階と元metadataが予約slotと一致することを確認し、COMMITTEDへ公開する。
+- abortはOTBのRESERVED段階と元metadataを確認し、取消proofを持つ未公開slotだけを解放する。
+
+private `(OC-BINDING-CHECK)` DEFERはForthの定義順の前方参照を解くためだけに使い、file loadの最後に固定checkerへ初期化する。publicな実行時差替えAPIではない。固定checkerはowner/3hook xtとATTACHEDの各slotのdispatch xtがOC-FIREであることを確認する。
+
+### OC-FIREの順序
+
+schedulerのcallback stackは `( occurrence-ns slot -- )`。CPUを実行せず、次の手順を行う。
+
+1. SCHED-RUNNING=true、CPU-RUNNING=false、slot owner/controller generation/front generation/backend identity、SCHED-LAST-ID/AT/CLASS/DEVICE、元stamp、slotのevent ID/dispatch、POPPED=0を確認する。同じIDがqueueにまだ残る場合も拒否する。
+2. この実取出しproofが成立した場合に限りPOPPED=1とする。CPU inlineや直接の人工OC-FIRE呼出しはproofを作れない。
+3. controller READY/poisonとfront poison、ATTACHED、固定hook binding、現在source identityを確認する。COMMITTEDであること、slot/OB recordのowner/epoch/generation/sequence/元CLK/stamp、operation/value/addressの構造を検査する。元CLKをnsから逆算しない。
+4. APPLYINGへしてOB-REPLAYを一度だけ呼ぶ。正常適用後にslotを全byte0へ戻す。OB sequenceが成功済みの証拠となる。
+
+recordのpayloadをcallerが直接書き換えるAPIは提供しない。ここでのimmutable契約はcallerもslot/recordを無断変更しないことを前提とし、任意のプロセスメモリ改変を安全に扱う機構ではない。
+
+取出し後の失敗ではeventは自動再登録しない。元errorを保持してcontrollerをpoison/STOPPEDにし、SCHED-STOPも要求する。APPLYING中の失敗はFAULTとして保持する。取出しproof後、source不整合やfront poisonで適用前に止まった場合はCOMMITTEDを保持する。knownPOPPED=1でも、raw適用成功を意味しない。
+
+front GPIOthrowは既にOTB側でPUBLISHED/tokenを保持している。次のOC mutationまたは配送でfront poisonを検出し、元GPIO errorをOC診断へ保存する。COMMITTED recordをbackendへ適用しない。純粋getterでの診断後、全chainの明示cold復旧を必要とする。
+
+### native更新と未実施範囲
+
+自動FM/timer driverはまだない。callerはOC-FIREでraw@Tを適用する前に、未処理NEXT-NATIVE<Tを手動OB-NATIVE-STEPで完了する。同時刻Tはrawを先、native stepを後にする。原本に必要なFM clockを高速BEFOREの計数だけで飛ばさない。
+
+実試験ではraw@0の12recordをSCHED-RUNで配送してからnative0を手動処理し、raw@72の2recordを配送してからnative72を手動処理した。未処理native0を残してraw@1を配送する負例はOB-ORDER-ERRORを保持して停止した。これは自動driverやhost PCMの実装ではない。
+
+2681追加後は **244 checks, 0 failures**。2680の173項目を維持し、実OTB reserve/publish→SCHED配送→OB replay→解放、GPIO observerがfront1回/backend0回、実ring/E満杯のfront全state保持、source epoch/generation/record epoch/LASTID破損、knownPOPPED取消、cold attach再検証、GPIOthrow後COMMITTED保持、人工directFIREと実CPU OUT inlineからの偽造拒否を検査した。
+
+独立C++原本とのjournal統合比較、原本波形、実機、host音声は未実施。後続2665等の範囲と区別する。
+
+2681の既存回帰はOTB1701、OB5071、MAIN864、IO3726、events216、notifications70項目が成功した。
+
+idle側のfront poison検出でSCHED-STOPPED=trueとなり、通常SCHED-RUNが全recordを未配送のまま残すことも確認した。さらに試験で明示SCHED-CONTINUEした負例でも、poisoned ownerがCOMMITTEDをbackendへ適用しない。これは自動再開や復旧成功を意味しない。
