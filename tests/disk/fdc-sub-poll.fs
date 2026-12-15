@@ -141,10 +141,9 @@ VARIABLE SAVED-AT VARIABLE SAVED-GUARD VARIABLE SAVED-SERIAL
   SF-GUARD @ 0 S" proof failure leaves adapter guard untouched" CHECK
   ['] SUB-FDC-POLL-STOP CATCH SUB-FDC-LIFETIME-ERROR S" lost ID not reported as successfully cancelled" CHECK
   ['] SUB-FDC-POLL-START CATCH SUB-FDC-LIFETIME-ERROR S" retained lost ID prevents rearm" CHECK
-  \ Fixture-only teardown after proving no callback remains queued. Public
-  \ diagnostic recovery for a lost ID belongs to the later boundary leaf.
-  E-COUNT @ 0 S" fixture teardown has no queued borrowed callback" CHECK
-  0 SF-POLL-ID ! -1 SF-POLL-AT !
+  SUB-FDC-POLL-RECOVER deadline S" formal recovery returns lost deadline" CHECK
+  owned S" formal recovery returns lost serial" CHECK SUB-FDC-LIFETIME-ERROR S" formal recovery preserves proof error" CHECK
+  SUB-FDC-POLL-ID@ 0 S" formal recovery releases absent callback token" CHECK
  LOOP ;
 TEST-START-STOP TEST-OTHER-EVENT TEST-LIFETIME-EXCLUSION TEST-PROOF TEST-HALT-IRQ TEST-STALE-CALLBACK TEST-OWNED-FAILURE TEST-POPPED-PROOF-FAILURE
 SUB-FDC-POLL-STOP SUB-FDC-DETACH

@@ -1,6 +1,6 @@
 # SUB FDC port・level IRQ接続
 
-2686の`src/fdc-sub.fs`は標準PC80S31のFA IN（MSR）、FB IN/OUT（FIFO）と、FDC level→SUB IRQを接続する。2694で非同期READY pollの単体所有とHALT中IRQ配送、2695でport/coordinatorとの同居を追加した。統合例外境界は2696へ残す（親2687）。clock8MHz/SUB4MHz、固定ACK00の出典と所有API方針は[FDC_SUB_DESIGN](FDC_SUB_DESIGN.md)。新規Forth glueは独自MIT。F8 motorは2439、TCは2442であり、この段階では実装していない。
+2686の`src/fdc-sub.fs`は標準PC80S31のFA IN（MSR）、FB IN/OUT（FIFO）と、FDC level→SUB IRQを接続する。2694で非同期READY pollの単体所有とHALT中IRQ配送、2695でport/coordinatorとの同居、2701でlost IDの明示復旧を追加した。残る統合例外境界は2696配下2702/2703（親2687）。clock8MHz/SUB4MHz、固定ACK00の出典と所有API方針は[FDC_SUB_DESIGN](FDC_SUB_DESIGN.md)。新規Forth glueは独自MIT。F8 motorは2439、TCは2442であり、この段階では実装していない。
 
 `PC88-FDC-SUB` vocabularyを使用する。callerは有効なFDC/IRQ/Senseを構築・Sense BINDし、CPUとIOを初期化する。標準`SUB-MEMORY-MAP`が設定する`SUB-FIXED-ACK`が必要。人工CPU fixtureは同じxtを明示設定できる。POWER-ONだけのcallback0/BUS-BYTE FFやforeign ACKを00扱いして上書きしない。
 
@@ -79,13 +79,13 @@ timer callbackはSCHED-RUNNING・CPU非実行、現在SCHED-LAST-IDとPOP record
 
 正常proof後にPOP済み所有をID0へ解放し、IRQ ADVANCE→新NEXTを1件予約する。callback中はadapter guardを保持し、CPU境界へのlevel反映は既存observerが担当する。
 
-所有proof後のadvance/rearmでthrowしたら、既commitの理由・line・clock NEXTを残し、ID0/inactive・元errorを記録してSCHED-STOPし、guardを解除して元errorを返す。暗黙replayしない。実自POP後に外部破損が判明した場合の保持ID整理や、global RESETを先に行った場合の明示復旧は2696の診断経路で扱い、正常cancelと誤記しない。serialまでforeign値へ変わり実自POPの証拠を満たさない呼出しは、別eventの偽装と区別できないため現在の予約を変更せず拒否する。
+所有proof後のadvance/rearmでthrowしたら、既commitの理由・line・clock NEXTを残し、ID0/inactive・元errorを記録してSCHED-STOPし、guardを解除して元errorを返す。暗黙replayしない。実自POP後に外部破損が判明した場合の保持ID整理や、global RESETを先に行った場合は下記2701の明示復旧を用い、正常cancelと誤記しない。serialまでforeign値へ変わり実自POPの証拠を満たさない呼出しは、別eventの偽装と区別できないため現在の予約を変更せず拒否する。
 
 標準reset手順は引き続きidleでSTOP→DETACH→global SCHED-RESET。STOP/CONTINUEとpoll/port同居、queue-full・observer throw・外部cancel等の統合境界は後続である。
 
-`tests/disk/fdc-sub-poll.fs`は2694時点で303 checks、2695では暫定port拒否5操作を統合試験へ置き換えて243 checks。START/STOPとdisarmed、immutable全6fieldとNEXTのproof、別event保持、active中のlifetime変更3操作のclean reject、別POP eventからの偽装拒否を確認する。EI/HALT中に人工READY入力を100usでsampleし、port読出しなしにSUBがIM0/00でHALTを抜けて後続LDを実行する。ACK ownerとMAIN IRQ range/ACKは保持し、次poll1124000nsの新serial1件を予約する。event serial上限を人工注入したrearm失敗は、確定済みREADY reason/NEXT保持・元error・SCHED停止・guard cleanupを確認する注入fixtureであり、自然時間にserial上限まで動かした試験ではない。
+`tests/disk/fdc-sub-poll.fs`は2694時点で303 checks、2695では暫定port拒否5操作を統合試験へ置き換えて243 checks、2701の正式復旧利用で255 checks。START/STOPとdisarmed、immutable全6fieldとNEXTのproof、別event保持、active中のlifetime変更3操作のclean reject、別POP eventからの偽装拒否を確認する。EI/HALT中に人工READY入力を100usでsampleし、port読出しなしにSUBがIM0/00でHALTを抜けて後続LDを実行する。ACK ownerとMAIN IRQ range/ACKは保持し、次poll1124000nsの新serial1件を予約する。event serial上限を人工注入したrearm失敗は、確定済みREADY reason/NEXT保持・元error・SCHED停止・guard cleanupを確認する注入fixtureであり、自然時間にserial上限まで動かした試験ではない。
 
-queued recordのpayload/time/class/deviceを各々改変して実SCHED-STEPでPOPさせる負例では、queueからの消失、保存ID/deadline保持、clock未変更、元error・SCHED停止、STOP/再START拒否を確認した。試験末尾だけ、queued callbackが0件であることを明示assertしてからraw診断fieldを片付ける。これは後続2696の正式復旧APIの代用を公開したものではない。
+queued recordのpayload/time/class/deviceを各々改変して実SCHED-STEPでPOPさせる負例では、queueからの消失、保存ID/deadline保持、clock未変更、元error・SCHED停止、STOP/再START拒否を確認した。2701で末尾のraw token掃除を正式RECOVER APIへ置き換え、診断ID/期限/errorの返却とtoken解放を確認する。
 
 固定Sigma版/hashは前記と同じ。既存656974＋poll303＝657277 checks、repo rootと`tests/disk`両cwdで成功。2694で私有ROM・seek/media・F8へ進めた検証はない。
 
@@ -95,7 +95,7 @@ active poll中のFA/FB、RESET/READYは、入力・CPU/core/Sense/IRQ・時刻�
 
 STATUSのclock advanceはserviceをclearせず、FIFOは既存Sense副作用を持つ。READY変更は旧pinで到達済みpollを処理してから入力を変える。RESET assertは旧deadlineを取り消してactive/disarmed・event0件にし、releaseは指定nowから100us後へ新しくarmする。disarmed中のREADY変更はeventを創作しない。
 
-取消後のclock/FIFO/backend/observer/rearmがthrowした場合は、成功用finally-SYNCや再armを行わない。既commit状態と元errorを残してpoll inactive・error記録・SCHED-STOPとする。旧eventは既に消えているので、再配送済み/正常稼働として扱わない。事前検査に失敗した操作では旧eventを保持する。正式lost ID復旧、queue-full等の全負例は2696に残す。
+取消後のclock/FIFO/backend/observer/rearmがthrowした場合は、成功用finally-SYNCや再armを行わない。既commit状態と元errorを残してpoll inactive・error記録・SCHED-STOPとする。旧eventは既に消えているので、再配送済み/正常稼働として扱わない。事前検査に失敗した操作では旧eventを保持する。lost ID復旧は下記2701、queue-full等の全負例は2702/2703へ分けた。
 
 SUBがglobal MINより先にportへ達した場合、queueには既に期限を過ぎた旧pollが残り得る。port本体がそのIDを取り消して旧入力をlazy sampleし、新NEXTだけを再armするので、後からschedulerが古いpollを重ねて実行しない。schedulerが先に同時刻pollを配送した場合は、portがその次NEXTを交換する。同時刻の機器内順はpoll→FIFO service clearで共通だが、他CPUの既実行命令を巻き戻すcycle-exact保証ではない。
 
@@ -104,3 +104,20 @@ SUBがglobal MINより先にportへ達した場合、queueには既に期限を�
 人工backendのthrowでは、収集済みEXECを保持して元errorを返し、event0/inactive/error・SCHED停止・両guard cleanupとなる。これは失敗commandを成功完了させた検証ではなく、自動retryを許すものでもない。callerが診断し明示STOP/SYNC/reset/START等を選ぶ必要がある。
 
 固定Sigma版/hashは前記と同じ。全12本は既存656974＋poll243＋time125＝657342 checks、両cwdで失敗0・再定義警告なし。F8・seek/media・実ROMは未実施のまま。
+
+## 2701: lost IDの明示復旧
+
+`SUB-FDC-POLL-RECOVER ( -- error lost-id lost-at )`はcancel成功やchip resetの代用ではなく、**もう実行され得るqueued callbackがないと確認した後の予約metadata解放**である。以下をすべて事前検査する。
+
+- CPU/scheduler idle、adapter/IRQ/core/Senseの各callback guardが0、借用core/IRQは有効。
+- `SCHED-STOPPED`または`SCHED-READY=false`。正常な稼働中machineへ復旧を装って介入しない。
+- **global E-COUNT=0**。自保存IDが見つからないだけでは不足で、serial/xt/payloadを変造され別IDで残るcallbackや、foreign eventが1件でもあれば拒否し、無断cancelしない。
+- 保存IDが非0、または既存poll errorが非0という診断対象。健康なinactive/no-error/ID0やactive/disarmed/no-errorは拒否して保持し、通常STOPを使う。
+
+成功時は失われたID・期限・errorをstackへ返し、pollをinactive/ID0/deadline−1にする。元errorは診断fieldへ保持する。元error0のlost IDは、正常cancelと区別するため明示的なlifetime error −9225を記録・返却する。clock/NEXT・理由・line cache・core/Sense/CPU/ACK/port tableは変更しない。SYNC、CONTINUE、再arm、失敗commandの成功完了も行わない。完全cold resetはこの予約解放だけの必須条件ではなく、single-threadのidleとglobal queue空による実行中/将来callback不在を根拠とする。借用物自体を先に破棄してよいという意味ではない。
+
+通常はSTOP→DETACH→global SCHED-RESETを守る。先にglobal E-RESET/SCHED-RESETされた事故をこのAPIで診断整理できるが、**他controllerのstored ID/stateもそれぞれ明示再構築するまでmachineをresumeできない**。FDC RECOVERはその再構築を代行せず、not-readyをreadyにも戻さない。stale Sense bindingも自動修復せず、RECOVER後に明示DETACHと再構築を行う。
+
+`tests/disk/fdc-sub-boundaries.fs`の443 checksは、外部cancelによるlost ID、元backend errorのみでID0の状態、foreign event・変造された別IDが残る拒否、健康なinactive/disarmed保持、各guardの拒否、失敗global resetのnot-ready経路、stale core bindingの解放を人工入力で確認する。成功・失敗ともcomponent全byte、両CPU context/選択、4port table、queue、時刻・ready/stopped等を比較し、成功で変わるのは予約metadataと診断errorだけである。既存poll試験もraw token掃除を使わない。
+
+固定Sigma版/hashは前記と同じ。全13本は既存656974＋poll255＋time125＋recovery443＝657797 checks、両cwdで失敗0・再定義警告なし。容量・段階別throwは2702、stop/reset/時刻上限は2703へ残す。F8・seek/media・実ROMには進んでいない。
