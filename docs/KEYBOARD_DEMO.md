@@ -1,0 +1,62 @@
+# US物理入力の確認demo
+
+2666はROMなしの確認プログラムとrunnerまで。2667の実USキーボード操作は未実施。mockの成功、native windowが開くこと、physicalキーの押下・解放が届くことを区別する。
+
+## メインでの起動確認（2026-12-15）
+
+固定Sigmaで600frames/33ms/timeout90秒を実行し、42.421秒でreason=limit・frames600・submitted601/painted601・exit0を確認。mapped76/supported76/unsupported0、FAILED/BUSYとcleanupはすべて0だった。helperはnative pipe接続のos error2となり、再試行・kernel再初期化でも復旧しなかったため実キー操作は行っていない。raw/resync/aggregateはすべて0で、能力照会と描画の成功を入力成功として扱わない。
+
+input provider復元の修正後も30frames/16msを実native経路で再実行し、4.025秒で正常limit終了、submitted31/painted31、cleanup全0を確認した。mockは53 checks成功。実キーによるA/記号/代替キー/Enter集約と表示視認は2667で確認する。実行ログはGit除外の`.work/keyboard-native-root.log`と`.work/keyboard-native-final-root.log`へ保存した。
+
+```powershell
+pwsh -File scripts/show-keyboard.ps1 -Frames 1800 -DelayMs 16 -TimeoutSeconds 180
+```
+
+固定Sigma0.15.3とSHA256 `46f3a203f252163f7cc81562cc7e7cca529bb10a5241c2b5246f39a2d5f16c82`を、log作成・demo子process起動前に検査する。表示はexplicit nativeで、fallbackはない。runnerは別のconsoleを作らず、標準出力を既存consoleと`.work/keyboard-demo.log`へ保存する。LogPathは毎回上書き。`-Sigma`による明示パス、`-Frames`1..3600、`-DelayMs`0..250、`-TimeoutSeconds`1..300（既定180秒）を指定できる。frame数とdelayはfpsや実時間を保証しない。Windowsメインのnative測定では600frame/33ms指定が42.421秒で正常終了したため、処理時間を含めて余裕のあるwatchdogを設定する。
+
+640×400のウィンドウをクリックして入力先にする。左の十進0..15がPC88 matrixのrow、上の0..7がbit。セルは解放時gray、押下時green。数字は独自の3×5人工字形で、ROM/font assetは使用しない。予約・未使用bitもgrayで表示する。色はキー状態の表示であり、PC88の表示画面やBASIC文字出力ではない。
+
+## 確認する操作
+
+各キーを押してから離し、対応セルがgreen→grayへ戻ることを確認する。Shiftは未接続なので押さずに行う。
+
+| US側のキー | 期待するPC88 row/bit、ID |
+|---|---|
+| A | row2/bit1、17 |
+| [ | @位置：row2/bit0、16 |
+| = | caret位置：row5/bit6、46 |
+| Insert | Yen代用：row5/bit4、44 |
+| Delete | underscore位置代用：row7/bit7、63 |
+| 上 / 右 / 下 / 左 | row8/bit1 ID65、row8/bit2 ID66、row10/bit1 ID81、row10/bit2 ID82 |
+| Return / KPEnter | 共にrow1/bit7、15 |
+
+Returnを押したままKPEnterも押し、Returnだけ離す。この間は同じセルがgreenを維持し、KPEnterを最後に離すとgrayへ戻る。logの`return-max-sources=2`が二入力源の保持を示す。テンキーのないキーボードではKPEnter確認を未実施として記録する。
+
+Xで閉じると途中終了する。最大frame数でも自動終了する。loopは各frameでclose counterをSHOWより先に検査し、閉じたwindowを再表示しない。Xを押した後に入力を処理する保証はないので、キー確認はXの前に終える。focus loss時の自動解放は後続2418であり、このdemoでは追加しない。
+
+## logの読み方
+
+- `KEY SUPPORT`はwindowを開いた後に76mapped scanへ`SCAN-SUPPORTED?`を照会した結果。`KEY UNSUPPORTED`は不足scanとtarget IDを列挙する。unsupportedを文字入力で代用しない。これは能力照会で、実押下の証明ではない。
+- `KEY READY`は初回frame送信後のsubmitted/painted counterを記録する。画面の視認を意味しない。
+- `KEY RAW scan=... kind=...`はSigma KEY-EVENT経由の記録。kind1=press、2=release、3=resync。`KEY RESYNC`はKEY-RESYNCの32byte snapshotをKNへ渡したことを示す。snapshot内容はlogへ列挙しない。
+- `KEY AGG`はKHの更新後observer。matrix ID、row/bit、down0/1、source countを出す。Returnの二つ目の押下・途中解放ではaggregate edgeを出さないため、rawと件数が一致するとは限らない。
+- `KEY TARGET`は75基本IDのpress/release数と終了時held。短い押下が描画間に終わっても、両edgeのlog/counterで確認できる。`KEY SUMMARY`はraw/resync/aggregate数、Return最大source数、FAILED/BUSY診断を残す。
+- 詳細raw/resync/aggregate logは合計512recordが上限。その後も入力とcounterは継続し、`dropped-log-records`へ省略数を加える。最終75target行・summary・cleanupは別の固定量で出す。
+- `KEY CLEANUP owner=0 binding=0 open=0 cleanup-error=0`と`KEY DONE`、process exit0が正常終了の条件。元のHOST-FRAME callbackは所有条件に従って復元する。他のHOST callbacksは変更しない。
+
+例外時は元errorを伝播し、windowのCLOSEを試みてcleanup結果を記録する。入力例外のsticky FAILEDと解除済みguardはsummaryに残す。cleanupそのものが失敗した場合は成功扱いにしない。runner timeoutではprocessを停止し、**Forth側cleanup未確認**と記録する。
+
+## 人工検査と未確認範囲
+
+```powershell
+.\.work\sigma-fixed\bin\sigma.exe scripts/check-keyboard-demo.fs
+pwsh -File scripts/show-keyboard.ps1 -CheckOnly -LogPath .work/keyboard-check-only.log
+```
+
+固定Sigma0.15.3でmock53 checks、0 failures。人工KEY-EVENT queue→KN→US profile→matrix、press/releaseとReturn集約、resync snapshot、gray/green pixel、frame上限、X相当のclose counter、描画例外・入力例外のcleanup/FAILED/guard、log上限を確認した。CheckOnlyはwindowを開かず人工matrix描画と子process/log処理を確認し、`window-open=0`だった。
+
+PREPARE/CheckOnlyはKNの入力DEFERを変更しない。実DEMO経路のATTACHで以前のKN-NEXT/KN-RESYNCを保存して記録wrapperへ設定し、正常終了・元error・CLOSE失敗のいずれでもDETACHする。各DEFERがまだ自分のwrapperの場合だけ以前のproviderを復元し、途中の別ownerによる置換は保持する。mockはこの復元、別置換保持、cleanup失敗後の明示CLOSE再試行も確認した。
+
+demoは専用process内で使う。通常実行ではwrapperの下流がSigmaの実KEY-EVENT/KEY-RESYNC、mockでは人工queueである。汎用アプリへ読込んで既存入力chainを置き換える用途にはしない。
+
+Windowsメインはnativeで600frame、mapped76/supported76、painted601、正常limit終了とcleanup全0を確認した。raw0でphysical操作は行っていない。これらは実キーの押下・解放や画面視認の証明ではない。USキー全76scan、押下・解放、OS配列差、X操作、focus/IME、Shift/CTRL、BASIC出力を確認済みとはしない。実操作の結果は2667でlogと視認を照合する。
