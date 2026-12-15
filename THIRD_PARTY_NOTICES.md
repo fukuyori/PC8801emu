@@ -137,3 +137,5 @@ FM SSG-EGの反転減衰、hold/alternate境界、位相reset/restart要求と4�
 `src/audio/opn-timer.fs`のtimer lifecycle、status/IRQstate、mode書込・満了・resetは固定ymfm `ymfm_fm.ipp` の `update_timer` / `engine_timer_expired` / `engine_check_interrupts` / `engine_mode_write` / resetからForthへ移したBSD-3-Clause派生です。Copyright (c) 2021, Aaron Giles。全文通知を先頭に保持。caller-owned配置/APIと原本検証wrapperは独自MIT。[OPN timer](docs/audio/OPN_TIMER.md)にIRQ observer・CPU bus未接続の範囲を記録します。
 
 FM SSG-EGの実行時接続では、同固定ymfmの `start_attack` / `start_release` / operator `clock` に従う通常KEYとSSG再attackの区別、KEY OFFの反転補正、毎tickのSSG状態更新とdivider後のEG更新順、反転後TL加算を `fm-envelope.fs` / `fm-operator.fs` へ移しました。BSD-3-Clause、Copyright (c) 2021, Aaron Giles、各ファイルの全文通知を保持。独自Forth API/テストと新比較器はMIT。
+
+`src/gvram.fs`は固定MAME `pc8801.cpp`（BSD-3-Clause、Angelo Salese）のplane stride/行80byte/bit順という仕様事実を参照した独自MITコードです。原本コード・コメントの転載や逐語翻訳はなく、borrowed memory APIと引数検証は新規実装。[GVRAM](docs/GVRAM.md)に範囲と人工CPU bank共有の検証を記録します。
