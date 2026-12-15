@@ -27,6 +27,11 @@
       "path": "emu/z80/z80.fs",
       "git_blob": "ed5b517f9b7d4134352af7411747eeae56aa8597",
       "sha256": "4033e6623ee1ae0e2592ca5a01d9acc582f385b5a0586034a674998814da5f9d"
+    },
+    {
+      "path": "emu/z80/tests/run.fs",
+      "git_blob": "9cca5654760a4464d89739289d76d25e3ecb5f23",
+      "sha256": "07813a9c4af63d535d4cdb8e0a47aa6b90ea74a1706299a9528c2cb7354c4bef"
     }
   ]
 }

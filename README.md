@@ -11,6 +11,14 @@ Forth Sigmaで実装するPC-8801mkIISRエミュレータです。BASIC、ゲー
 
 開発にはForth Sigma 0.15.3のフル機能版を基準に使用します。初版の対象はWindows、Linux実機、macOSです。WSLは検証環境に使用しません。
 
+Z80の回帰試験は、リポジトリのルートで次のように実行します。
+
+```powershell
+.\scripts\test-core.ps1 -Sigma <sigma実行ファイルのパス>
+```
+
+Linux・macOSでは `sigma tests/z80/run.fs` でも実行できます。テストはROMやデスクトップを必要としません。
+
 ROM・ゲーム・ディスクイメージは含みません。手元のデータはGit除外対象の `roms/` に置きます。単独実行ファイルにも含めず、起動後に外部ファイルから読み込みます。
 
 新規コードのライセンスはMITです。取り込むコードのライセンスは各出典に従います。
