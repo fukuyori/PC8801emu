@@ -36,6 +36,12 @@ $765A51 CONSTANT FDC-SENSE-MAGIC
  THEN sense ;
 : (FSENSE-MUTATE) ( sense -- )
  FDC-SENSE-CHECK FSENSE>GUARD + @ IF FDC-SENSE-REENTRY-ERROR THROW THEN ;
+: (FSENSE-HANDLER-CHECK) { sense | guard -- }
+ sense FDC-SENSE-CHECK DROP sense FSENSE>GUARD + @ TO guard
+ guard 0<> IF
+  guard 2 <> sense FSENSE>CORE + @ FDC>EXECUTING + @ 0= OR
+  IF FDC-SENSE-REENTRY-ERROR THROW THEN
+ THEN ;
 : FDC-SENSE-OF { core | sense -- sense }
  core FDC-OWNER@ TO sense sense FDC-SENSE-CHECK DROP
  sense FSENSE>CORE + @ core <> sense FSENSE>BOUND-XT + @ 0= OR IF FDC-SENSE-OWNER-ERROR THROW THEN sense ;
@@ -53,7 +59,7 @@ $765A51 CONSTANT FDC-SENSE-MAGIC
  sense /FDC-SENSE ERASE FDC-SENSE-MAGIC sense FSENSE>MARK + !
  core sense FSENSE>CORE + ! irq sense FSENSE>IRQ + ! ;
 : (FDC-SENSE-INTERRUPT) { core | sense irq unit st0 pcn kind filled -- }
- core FDC-SENSE-OF TO sense sense (FSENSE-MUTATE)
+ core FDC-SENSE-OF TO sense sense (FSENSE-HANDLER-CHECK)
  core FDC-PHASE@ FDC-PHASE-EXECUTION <>
  core FDC-COMMAND-ID@ FDC-CMD-SENSE-INTERRUPT <> OR IF FDC-PHASE-ERROR THROW THEN
  sense FSENSE>IRQ + @ TO irq irq (FIRQ-MUTATE)
@@ -77,7 +83,7 @@ $765A51 CONSTANT FDC-SENSE-MAGIC
  wp unit FSENSE>WP sense (FSENSE-PIN!) track0 unit FSENSE>TRACK0 sense (FSENSE-PIN!)
  two-sided unit FSENSE>TWOSIDE sense (FSENSE-PIN!) ;
 : (FDC-SENSE-DRIVE) { core | sense irq parameter unit mask status -- }
- core FDC-SENSE-OF TO sense sense (FSENSE-MUTATE)
+ core FDC-SENSE-OF TO sense sense (FSENSE-HANDLER-CHECK)
  core FDC-PHASE@ FDC-PHASE-EXECUTION <>
  core FDC-COMMAND-ID@ FDC-CMD-SENSE-DRIVE <> OR IF FDC-PHASE-ERROR THROW THEN
  sense FSENSE>IRQ + @ TO irq irq (FIRQ-MUTATE)
@@ -102,5 +108,35 @@ $765A51 CONSTANT FDC-SENSE-MAGIC
  ['] (FDC-SENSE-DRIVE) FDC-CMD-SENSE-DRIVE core FDC-HANDLER!
  ['] (FDC-SENSE-INTERRUPT) sense FSENSE>BOUND-XT + !
  ['] (FDC-SENSE-DRIVE) sense FSENSE>BOUND-SDS-XT + ! ;
+: (FSENSE-FIFO-CHECK) { now sense | core -- }
+ sense (FSENSE-MUTATE) sense FSENSE>CORE + @ TO core core FDC-MUTATE-CHECK
+ core FDC-PHASE@ 0 4 WITHIN 0= IF FDC-STATE-ERROR THROW THEN
+ core FDC-SENSE-OF sense <> IF FDC-SENSE-OWNER-ERROR THROW THEN
+ now sense FSENSE>IRQ + @ (FIRQ-TIME) ;
+: (FSENSE-SEEK-PENDING?) { irq | st0 pcn kind filled -- flag }
+ 4 0 DO I irq FDC-IRQ-REASON@ TO filled TO kind TO pcn TO st0
+  filled kind FDC-REASON-SEEK = AND IF TRUE UNLOOP EXIT THEN LOOP FALSE ;
+: (FSENSE-FIFO-READ) { now sense | core irq phase remaining byte -- byte }
+ sense FSENSE>CORE + @ TO core sense FSENSE>IRQ + @ TO irq
+ now irq FDC-IRQ-ADVANCE FALSE now irq FDC-IRQ-SERVICE!
+ core FDC-PHASE@ TO phase core FDC-RESULT-REMAINING TO remaining
+ 2 sense FSENSE>GUARD + ! core FDC-DATA@ TO byte 1 sense FSENSE>GUARD + !
+ phase FDC-PHASE-RESULT = IF
+  core FDC-RESULT-REMAINING 1 = IF 0 core FDC-DRIVE-BUSY! THEN
+  remaining 1 = IF irq (FSENSE-SEEK-PENDING?) now irq FDC-IRQ-SERVICE! THEN
+ THEN irq FDC-IRQ-SYNC byte ;
+: (FSENSE-FIFO-WRITE) { byte now sense | core irq -- }
+ sense FSENSE>CORE + @ TO core sense FSENSE>IRQ + @ TO irq
+ now irq FDC-IRQ-ADVANCE FALSE now irq FDC-IRQ-SERVICE!
+ 2 sense FSENSE>GUARD + ! byte core FDC-DATA! 1 sense FSENSE>GUARD + !
+ irq FDC-IRQ-SYNC ;
+: FDC-SENSE-DATA@ { now sense | error -- byte }
+ now sense (FSENSE-FIFO-CHECK) 1 sense FSENSE>GUARD + !
+ now sense ['] (FSENSE-FIFO-READ) CATCH DUP IF >R 2DROP R> THEN TO error
+ 0 sense FSENSE>GUARD + ! error THROW ;
+: FDC-SENSE-DATA! { byte now sense | error -- }
+ now sense (FSENSE-FIFO-CHECK) 1 sense FSENSE>GUARD + !
+ byte now sense ['] (FSENSE-FIFO-WRITE) CATCH DUP IF >R DROP 2DROP R> THEN TO error
+ 0 sense FSENSE>GUARD + ! error THROW ;
 PREVIOUS PREVIOUS PREVIOUS DEFINITIONS
 BASE !

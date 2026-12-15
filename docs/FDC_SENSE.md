@@ -1,6 +1,6 @@
 # FDC Sense・FIFO IRQ副作用の採用仕様
 
-2658の根拠と採用API・例外契約、2659のSIS core、2671のSDS実装記録。`src/fdc-sense.fs`はSIS/SDS handlerとowner bindingを実装した。時刻付きFIFO wrapperと結合境界は2672/2673へ残す（親2660）。既存[reset/IRQ](FDC_RESET_IRQ.md)の標準UPD765A profileを継続する。実seek、drive/media、SUB port接続は別タスク。
+2658の根拠と採用API・例外契約、2659のSIS core、2671のSDS、2672の時刻付きFIFO wrapper実装記録。`src/fdc-sense.fs`はSIS/SDS handler、owner bindingとFIFO wrapperを実装した。全結合境界は2673へ残す（親2660）。既存[reset/IRQ](FDC_RESET_IRQ.md)の標準UPD765A profileを継続する。実seek、drive/media、SUB port接続は別タスク。
 
 ## 出典と採用範囲
 
@@ -82,8 +82,8 @@ layoutは11個の8byte cell、`/FDC-SENSE=88`。cell0 magic、1 core、2 IRQ、3
 | `FDC-SENSE-DRIVE! ( present wp track0 two-sided unit sense -- )` | 実装済み。正論理flagを正規化。unitを変更前検査しmask更新。READY/PCNは変更しない |
 | `FDC-IRQ-FIRST ( irq -- unit-or-minus1 )` | 実装済み。filledの最小unit。read-only、pendingなし−1 |
 | `FDC-IRQ-CONSUME ( unit irq -- )` | 実装済み。unit/filled/own callback guardを検査後、filledだけclear。line、service、PCN、kindは保持。SIS以外の成功を作らない |
-| `FDC-SENSE-DATA@ ( now-ns sense -- byte )` | poll advance→service clear→core DATA@→result副作用→line同期 |
-| `FDC-SENSE-DATA! ( byte now-ns sense -- )` | poll advance→service clear→core DATA!→line同期 |
+| `FDC-SENSE-DATA@ ( now-ns sense -- byte )` | 実装済み。poll advance→service clear→core DATA@→result副作用→line同期 |
+| `FDC-SENSE-DATA! ( byte now-ns sense -- )` | 実装済み。poll advance→service clear→core DATA!→line同期 |
 
 SIS handlerはphase EXECとSIS ID、owner、選択pending、result長を先に確認する。存在するrecordをpeekしてfrontend所有resultへpublishし、同じhandler内でfilledを消費する。publish自体は通知callbackを持たないため、通常の事前検査後に外部例外を挟まない。pendingなしは既存metadataに従う80H/1byteだけをpublishする。
 
@@ -98,6 +98,8 @@ DRIVE!はSense own guardと借用IRQ callback guardを先に検査する。SDS h
 ## callback・失敗契約
 
 wrapperは時刻/owner/core phase・core実行guard・Sense own guardを事前検査する。wrapper進行中の同Sense objectへの再入・INIT/BIND/DRIVE変更を拒否し、IRQ backendのPOST/SERVICE/SYNCを許す既存guard区分を維持する。readonly getterは許可する。IRQ observerから生coreやraw fieldを変更してwrapperを迂回しないcaller契約も必要になる。
+
+2672のcell7 guardは0=idle、1=wrapper外部段階（old poll/FIFO入口clear/result後処理/SYNC）、2=wrapperがnative DATAを呼んでいる間。public mutatorは非0をすべて拒否する。SIS/SDS handler専用検査は0、または2かつcoreのEXECUTING guardが真の正規callbackだけを許す。phase2の数値だけを置いて直接handlerを呼ぶ経路も拒否する。wrapper内のIRQ observer→生SISはphase1でpublish前に拒否し、core backend中の生DATA再入はcore自身のguardで拒否する。layoutサイズは88byteのまま。
 
 外部callbackはpostcommitであり、全体rollbackを行わない。
 
@@ -125,3 +127,13 @@ foreign owner/SIS/SDSのbind衝突で全context保持、同binding再登録、co
 READY入力high→poll直前/丁度、切断直後の古いREADY保持、partial commandによるpoll skip、将来idle pollの更新、resetでlastReady0を確認した。未接続driveのWP/T0/TS0、Forth TRUEやbitmask値の正規化、2owner分離、invalid unitで全context保持、Sense/IRQ callback guard、SDS handler置換によるstaleと拒否も検証する。既存SISのforeign SDS preflight・同binding再登録・88byte layout回帰を維持する。
 
 固定Sigmaで既存20535＋SDS 525355＝545890 checks、失敗0、repo rootと`tests/disk`両cwdで確認。この試験は人工のdrive入力を生frontendへ渡したものであり、FIFOのservice clear・busy clear・再assertはまだ2672、結合境界は2673へ残る。実drive接続、実SUB/ROM、media/seekは未実装のまま。
+
+## 2672の検証と残作業
+
+`tests/disk/fdc-sense-fifo.fs`は532 checks。全16 busy maskで、SIS最初のST0 read後のglobal busy clear、最後PCN read後の残SEEK再assert、残READYだけなら非再assertを確認する。1/2/7byte resultを使い、1byteのSDS/invalid resultはbusyをclearせず、7byte resultでも残り1になった時点で全busyをclearする。人工の7byte backendは結果drain用fixtureで、media command実行を模擬した成功報告ではない。
+
+empty/partial command read、ignored result write、held read/writeの入口service clear、ND byte-requestによるhigh維持、転送成功後request clearのSYNC、wrong-direction callbackとno-requestを確認した。poll/入口clear/backend/最終result再assertのthrow、過去時刻の全context保持、public wrapperと生SIS再入拒否、guard cleanup、明示SYNCによる診断状態回復を含む。
+
+`FDC-COMMAND-COMPLETE`は完全command収集後・backend前にTRANSFER active/requestを0にする。partial収集中は消さない。通常の前command終結経路では既に0だが、明示的に残requestを置いた診断fixtureでもhandler前のclearを確認した。その診断状態のIRQ cacheは正常wrapper末尾でSYNCし、backend throwなら自動SYNCせず元errorを返す。MAMEの`start_command`内check_irqと例外時のcallback時系列が完全同一とは主張しない。
+
+固定Sigmaで既存545890＋FIFO 532＝546422 checks、失敗0、repo rootと`tests/disk`両cwdで確認。全結合throw/binding/時間境界の追加は2673、実SUB port接続は2649に残す。実drive接続、実SUB/ROM、media/seek実行は未実装のまま。
