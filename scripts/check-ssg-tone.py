@@ -14,7 +14,7 @@ import types
 ROOT = Path(__file__).resolve().parents[1]
 BASE = types.SimpleNamespace(**runpy.run_path(str(ROOT / 'scripts/check-audio-reference.py')))
 CASE_IDS = ('ssg_three_tones', 'ssg_zero_and_one_tone_period',
-            'ssg_mixer_gate_and_volume_mute', 'ssg_noise_lfsr')
+            'ssg_mixer_gate_and_volume_mute', 'ssg_noise_lfsr', 'ssg_envelope_repeat_and_hold')
 
 
 def digest(path):
@@ -25,13 +25,16 @@ def program(case):
     text = '\n'.join([
         f'INCLUDE {(ROOT / "src/audio/opn-io.fs").as_posix()}',
         f'INCLUDE {(ROOT / "src/audio/ssg-noise.fs").as_posix()}',
-        'ONLY FORTH ALSO PC88-FM ALSO PC88-OPN ALSO PC88-SSG ALSO PC88-SSG-NOISE DEFINITIONS DECIMAL',
+        f'INCLUDE {(ROOT / "src/audio/ssg-envelope.fs").as_posix()}',
+        'ONLY FORTH ALSO PC88-FM ALSO PC88-OPN ALSO PC88-SSG ALSO PC88-SSG-NOISE ALSO PC88-SSG-ENVELOPE DEFINITIONS DECIMAL',
         'CREATE FM-C /FM ALLOT CREATE OPN-C /OPN ALLOT CREATE TONE-C /SSG-TONE ALLOT',
         'CREATE NOISE-C /SSG-NOISE ALLOT',
+        'CREATE ENV-C /SSG-ENVELOPE ALLOT VARIABLE ENV-LEVEL',
         'CREATE HELD 3 CELLS ALLOT',
         'FM-C FM-RESET FM-C OPN-C OPN-INIT OPN-C OPN>SSG + TONE-C SSG-TONE-INIT',
         'OPN-C OPN>SSG + NOISE-C SSG-NOISE-INIT',
-        ': UPDATE-TONE ( -- ) TONE-C SSG-TONE-CLOCK NOISE-C SSG-NOISE-CLOCK 3 0 DO NOISE-C SSG-NOISE-BIT@ I TONE-C SSG-FIXED-OUTPUT HELD I CELLS + ! LOOP ;',
+        'OPN-C OPN>SSG + ENV-C SSG-ENVELOPE-INIT',
+        ': UPDATE-TONE ( -- ) TONE-C SSG-TONE-CLOCK NOISE-C SSG-NOISE-CLOCK ENV-C SSG-ENVELOPE-CLOCK ENV-C SSG-ENVELOPE-VOLUME ENV-LEVEL ! 3 0 DO NOISE-C SSG-NOISE-BIT@ ENV-LEVEL @ I TONE-C SSG-OUTPUT HELD I CELLS + ! LOOP ;',
         ': ROW ( -- ) 3 0 DO HELD I CELLS + @ . LOOP CR ;',
         ': RUN ( -- )',
     ]) + '\n'
@@ -45,6 +48,8 @@ def program(case):
     for t in range(0, case['duration_clocks'], 4):
         for event in events.get(t, []):
             text += f' {event["register"]} {t} OPN-C OPN-ADDRESS! {event["value"]} {t} OPN-C OPN-DATA!\n'
+            if event['register'] == 13:
+                text += ' ENV-C SSG-ENVELOPE-RETRIGGER\n'
         if t % 16 == 0:
             text += ' UPDATE-TONE\n'
         text += ' ROW\n'
@@ -125,6 +130,7 @@ def main():
             'sigma_sha256': digest(Path(sigma)), 'checker_sha256': digest(Path(__file__)),
             'tone_source_sha256': digest(ROOT / 'src/audio/ssg-tone.fs'),
             'noise_source_sha256': digest(ROOT / 'src/audio/ssg-noise.fs'),
+            'envelope_source_sha256': digest(ROOT / 'src/audio/ssg-envelope.fs'),
             'opn_source_sha256': digest(ROOT / 'src/audio/opn-io.fs'),
             'hardware_checked': False, 'host_audio_checked': False}
     report.write_text(json.dumps(data, indent=2) + '\n', encoding='utf-8', newline='\n')
