@@ -1,0 +1,102 @@
+INCLUDE ./../../src/sub-memory.fs
+INCLUDE ./../support/assert.fs
+ONLY FORTH
+ALSO Z80 ALSO PC88-CPU ALSO PC88-ROMS ALSO PC88-IO ALSO PC88-SUB-MEMORY ALSO PC88-TEST DEFINITIONS DECIMAL
+CREATE SAVED-MAIN /CPU ALLOT CREATE SAVED-SUB /CPU ALLOT
+CREATE SAVED-MAIN-RAM 65536 ALLOT CREATE SAVED-SUB-RAM 65536 ALLOT
+CREATE SAVED-ROM SUB-ROM-BYTES ALLOT
+: PATTERN ( index -- byte ) 13 * $A5 XOR 255 AND ;
+: PREPARE ( -- )
+ ROM-RESET SUB-ROM-BYTES 0 DO I PATTERN ROM-SUB ROM-BUFFER I + C! LOOP
+ TRUE ROM-SUB ROM-READY-ADDR !
+ MAIN-RAM 65536 $6A FILL MAIN-RAM MAIN-CPU CPU-INIT
+ MAIN-CPU CPU-SELECT $8123 R.PC ! 123 CYCLES ! $7654 R.SP ! CPU-FLUSH
+ MAIN-CPU SAVED-MAIN /CPU MOVE MAIN-RAM SAVED-MAIN-RAM 65536 MOVE
+ ROM-SUB ROM-BUFFER SAVED-ROM SUB-ROM-BYTES MOVE
+ IO-RESET SUB-MEMORY-INIT ;
+: EXPECT-READ ( address -- byte )
+ DUP SUB-ROM-BYTES < IF PATTERN EXIT THEN
+ SUB-ROM-REGION-BYTES < IF 255 ELSE 0 THEN ;
+: TEST-FULL-MAP ( -- )
+ PREPARE
+ 65536 0 DO I READ I EXPECT-READ S" complete standard read map" CHECK LOOP
+ 65536 0 DO I PATTERN I WRITE LOOP
+ 65536 0 DO
+  I SUB-WORK-START SUB-WORK-START SUB-WORK-BYTES + WITHIN IF
+   I READ I PATTERN S" physical RAM writes and reads" CHECK
+   SUB-RAM I + C@ I PATTERN S" RAM address has no alias" CHECK
+  ELSE
+   I READ I EXPECT-READ S" ROM and holes ignore writes" CHECK
+   SUB-RAM I + C@ 0 S" writes outside physical RAM leave backing untouched" CHECK
+  THEN
+ LOOP
+ ROM-SUB ROM-BUFFER SUB-ROM-BYTES SAVED-ROM SUB-ROM-BYTES COMPARE 0 S" original ROM bytes never patched" CHECK
+ MAIN-CPU /CPU SAVED-MAIN /CPU COMPARE 0 S" MAIN context and page maps unchanged" CHECK
+ MAIN-RAM 65536 SAVED-MAIN-RAM 65536 COMPARE 0 S" MAIN RAM unchanged" CHECK
+ $0800 READ 255 S" no QUASI ROM mirror at 0800" CHECK
+ $2000 READ 0 S" no QUASI ROM mirror at 2000" CHECK
+ $8000 READ 0 S" high half is unmapped low in fixed MAME program map" CHECK
+ $C000 READ 0 S" RAM is not mirrored at C000" CHECK ;
+: BYTE! ( byte address -- ) ROM-SUB ROM-BUFFER + C! ;
+: TEST-CPU ( -- )
+ PREPARE
+ $21 0 BYTE! $00 1 BYTE! $07 2 BYTE!
+ $36 3 BYTE! $12 4 BYTE! $7E 5 BYTE!
+ $32 6 BYTE! $00 7 BYTE! $40 8 BYTE! $76 9 BYTE!
+ 100 SUB-CPU CPU-RUN
+ R.A @ $0700 PATTERN S" real LD A reads unchanged ROM after LD HL write" CHECK
+ SUB-RAM $4000 + C@ $0700 PATTERN S" real LD absolute writes work RAM" CHECK
+ ROM-SUB ROM-BUFFER $0700 + C@ $0700 PATTERN S" instruction write does not modify ROM" CHECK
+ HALTED @ 1 S" artificial ROM program reaches HALT" CHECK
+ MAIN-CPU /CPU SAVED-MAIN /CPU COMPARE 0 S" SUB instructions preserve MAIN context" CHECK
+ PREPARE $6000 R.PC ! $7000 R.SP ! 0 R.IM ! 1 IFF1 ! 1 IFF2 ! 1 HALTED !
+ 255 BUS-BYTE ! 0 NEVER INT-SET CPU-FLUSH 1 SUB-CPU CPU-RUN
+ CYCLES @ 6 S" standard SUB IM0 fixed ACK is six T NOP" CHECK
+ BUS-BYTE @ 0 S" fixed callback overrides previous bus byte" CHECK
+ R.PC @ $6000 S" IM0 NOP keeps PC" CHECK R.SP @ $7000 S" IM0 NOP does not push stack" CHECK
+ HALTED @ 0 S" IM0 NOP acknowledges out of HALT" CHECK ;
+: TEST-PORT-PROFILE ( -- )
+ PREPARE SUB-IO-ATTACH
+ SUB-TC-MOTOR-PORT $F8 S" TC read and motor write address" CHECK
+ SUB-FDC-STATUS-PORT $FA S" FDC status address" CHECK
+ SUB-FDC-DATA-PORT $FB S" FDC FIFO address" CHECK
+ SUB-PPI-A-PORT $FC S" PPI port A address" CHECK
+ SUB-PPI-CONTROL-PORT $FF S" PPI control address" CHECK
+ SUB-DRIVE-RPM 300 S" standard drive metadata RPM" CHECK
+ SUB-DISK-BITRATE 250000 S" standard double-density bit rate metadata" CHECK
+ SUB-FDC-CLOCK 8000000 S" FDC reference input clock metadata" CHECK
+ $F0 SUB-PORT-IN 255 S" K vector port not registered" CHECK
+ $F4 SUB-PORT-IN 255 S" K drive-mode port not registered" CHECK
+ $AA $F0 SUB-PORT-OUT $BB $F4 SUB-PORT-OUT
+ SUB-FIXED-ACK 0 S" unsupported writes do not change fixed vector" CHECK
+ SUB-IN-HANDLERS $FA CELLS + @ 0 S" FDC handler is explicitly a later task" CHECK
+ SUB-IN-HANDLERS $FC CELLS + @ 0 S" 8255 handler is explicitly a later task" CHECK ;
+: REMEMBER ( -- )
+ SUB-CPU CPU-SELECT CPU-FLUSH SUB-CPU SAVED-SUB /CPU MOVE SUB-RAM SAVED-SUB-RAM 65536 MOVE ;
+: UNCHANGED ( -- )
+ SUB-CPU /CPU SAVED-SUB /CPU COMPARE 0 S" rejected reset keeps full SUB context" CHECK
+ SUB-RAM 65536 SAVED-SUB-RAM 65536 COMPARE 0 S" rejected reset keeps full SUB RAM" CHECK ;
+: BAD-RESET ( -- ) SUB-MEMORY-INIT ;
+: TRY-BUSY { context | error -- error }
+ context CPU-SELECT TRUE CPU-RUNNING ! ['] BAD-RESET CATCH TO error FALSE CPU-RUNNING ! error ;
+: TEST-FAILURES-RESET ( -- )
+ PREPARE $55 $4000 WRITE REMEMBER FALSE ROM-SUB ROM-READY-ADDR !
+ ['] BAD-RESET CATCH SUB-ROM-NOT-READY S" missing ROM fails before clearing RAM or CPU" CHECK UNCHANGED
+ TRUE ROM-SUB ROM-READY-ADDR ! 2047 ROM-SIZES ROM-SUB CELLS + !
+ ['] BAD-RESET CATCH SUB-ROM-SIZE-ERROR S" wrong standard ROM size rejected" CHECK UNCHANGED
+ SUB-ROM-BYTES ROM-SIZES ROM-SUB CELLS + !
+ SUB-CPU TRY-BUSY -8803 S" SUB running blocks destructive reset" CHECK UNCHANGED
+ MAIN-CPU TRY-BUSY -8803 S" MAIN running blocks destructive reset" CHECK UNCHANGED
+ SUB-MEMORY-INIT $4000 READ 0 S" explicit reset clears physical RAM" CHECK
+ R.PC @ 0 S" explicit reset restarts SUB PC" CHECK
+ INT-ACK-XT @ ['] SUB-FIXED-ACK = TRUE S" reset restores fixed ACK callback" CHECK
+ MAIN-CPU /CPU SAVED-MAIN /CPU COMPARE 0 S" repeated SUB reset leaves MAIN intact" CHECK ;
+: TEST-NONDESTRUCTIVE-MAP ( -- )
+ PREPARE $55 $4000 WRITE 99 CYCLES ! CPU-FLUSH MAIN-CPU CPU-SELECT
+ SUB-MEMORY-MAP
+ ACTIVE-CPU @ SUB-CPU = TRUE S" direct map selects SUB safely" CHECK
+ CYCLES @ 99 S" direct map retains SUB elapsed cycles" CHECK
+ $4000 READ $55 S" direct map retains work RAM" CHECK
+ MAIN-CPU /CPU SAVED-MAIN /CPU COMPARE 0 S" direct map never modifies MAIN page maps" CHECK ;
+TEST-FULL-MAP TEST-CPU TEST-PORT-PROFILE TEST-FAILURES-RESET TEST-NONDESTRUCTIVE-MAP
+TEST-END BYE

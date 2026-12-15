@@ -96,6 +96,8 @@ TESTにはraw40bit一括carry・wrap、独立normal保持と元expiryへのcatch
 
 cursorと文字blink・RVVの優先順位も固定MAME `draw_text`由来のBSD-3-Clause部分です。mode2を非点滅block、mode3を明示phaseで点滅する選択はQUASI88のbit仕様を照合して採用しました。caller-owned phase APIはMIT。underline mode0/1の形状は資料未確定として、有効な画面内cursorの場合に描画前エラーへ制限しています。実機cursor形状や点滅周期を確認済みとはしません。
 
+`src/sub-memory.fs`は固定MAME `pc80s31k.cpp`内の標準`pc80s31_device`のmap・port・固定ACKという事実を参照し、既存Z80 APIへ結線した独自MITコードです。MAME原本はBSD-3-Clause、Angelo Salese / Olivier Galibert。原本コード・コメントの転載や逐語翻訳はしていません。QUASI88はmirror/alias差異の照合用で、標準mapへは採用していません。[SUBメモリ](docs/SUB_MEMORY.md)にROM paddingとprogram未割当値の根拠・K型との差異を記録します。ROM自体の変更・同梱は行いません。
+
 ## MAME由来の第1水準漢字ROM I/O
 
 `src/kanji.fs`は固定MAME `922fe7634458e210f17941c021cf597fa391323e`の`src/mame/nec/pc8801.cpp`にある`kanji_r/kanji_w`からForthへ移したBSD-3-Clause派生物です。copyright-holder: Angelo Salese。全文は`LICENSES/BSD-3-Clause-MAME.txt`に保持。第1水準限定のcaller-owned借用ROM view、ready/size検査、独立16bit latchとMAIN専用I/O登録を追加しました。EA/EBのFF/no-opは参照実装由来の未解明register方針です。第2水準、漢字描画、ANK抽出とは分けて扱います。[漢字ROM I/O](docs/KANJI.md)に範囲を記録します。
