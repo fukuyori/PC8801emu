@@ -83,3 +83,5 @@ framepixels×10^9は最大2985984000000000でsigned64内。実際の128bit積、
 | 400／25 | 848 | 448 | 26 | 3 |
 
 128bitを要する100万frame、剰余carryで1ns変わる境界、signed最大付近の最後のframe・次frame・offset・origin overflow、encoded最小/最大、skipbit非二重反映、VE無関係、2context、RESET parameter途中、失敗時の全context不変も検査する。実機周波数、CRTC pin波形、event配送、画像の再現は未検証。
+
+2463では計算を再実装せず、既存の整数時刻APIと時刻付き設定epochを照合した。[VIDEO_TIMING_ACCEPTANCE.md](VIDEO_TIMING_ACCEPTANCE.md)に対象HEAD、固定実行版、10本338434 checksの結果、15/24kHz帯presetとpixelclockの区別、およびHRTC波形・DMA競合・wait・走査画像を含まない受入範囲を記録する。
