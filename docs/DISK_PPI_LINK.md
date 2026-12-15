@@ -1,6 +1,6 @@
 # ディスクPPI接続：参照仕様と初版adapter方針
 
-これは2429の事前設計、2604の成果物。接続runtimeはまだ実装していない。以下の「採用」はメインで決定した方針、「API案」は後続実装の候補を表す。8255 coreのmode0/1/2検証は[PPI.md](PPI.md)、CPU時刻は[TIME.md](TIME.md)、配送は[NOTIFICATIONS.md](NOTIFICATIONS.md)を参照する。
+これは2429の設計と接続実装の記録。2604で方針を決定し、2612で`src/disk-ppi-link.fs`のmailbox基盤を実装した。CPU read/write wrapperとoriginは2613、実CPUのport登録は2611の後続範囲。以下の「API案」はまだ実装していない候補を表す。8255 coreのmode0/1/2検証は[PPI.md](PPI.md)、CPU時刻は[TIME.md](TIME.md)、配送は[NOTIFICATIONS.md](NOTIFICATIONS.md)を参照する。
 
 ## 調査対象と出典
 
@@ -71,7 +71,7 @@ MAINは`CYCLES @ MAIN-HZ T>NS`、SUBは`CYCLES @ SUB-HZ T>NS`。元はCPU port h
 
 ## API案・所有権・失敗
 
-以下は後続実装へ渡すAPI案で、まだ存在しないword。
+以下は設計時のAPI候補。READ/WRITE/ATTACHは後続範囲で、実装済み基盤の正確なwordと制約は直後の節に示す。
 
 | 候補API | 契約案 |
 | --- | --- |
@@ -81,6 +81,33 @@ MAINは`CYCLES @ MAIN-HZ T>NS`、SUBは`CYCLES @ SUB-HZ T>NS`。元はCPU port h
 | `DISK-PPI-WRITE ( byte reg cycles source-cpu link -- )` | 同じorigin契約でcore write。D7 mode設定・BSRはcoreへ委譲 |
 | `DISK-PPI-ATTACH ( link -- )` | 単一マシンのMAIN/SUB各FC〜FF IN/OUTを登録し、2PPIのobserverをlink専用に設定。chip・CPU時刻・mailboxはresetしない |
 | mailbox診断getter | 配送済み値/mask・発生/適用時刻を読み、core pinとは区別する |
+
+### 実装済み基盤（2612）
+
+`PC88-DISK-PPI-LINK` vocabulary。`/DISK-PPI-LINK`は30cells、64bit Sigmaで240bytes。最初に両PPIとCPUを初期化し、schedulerのcold windowでlinkを構築・bindする。
+
+| API | スタック・実装した契約 |
+| --- | --- |
+| `DISK-PPI-LINK-INIT` | `( main-ppi sub-ppi link -- )`、両PPIを借用して現在のdrive値から6mailbox baselineを構成。PPI pin/state/observerは変更しない。baselineの発生/適用時刻は−1 |
+| `DISK-PPI-BIND` | `( link -- )`、単一bindと両observerを確保。同一linkへの再bindはpendingイベントとmailboxを保持。foreign observerがあれば−9093で先に拒否 |
+| `DISK-PPI-CORE` | `( side link -- ppi )`、MAIN0/SUB1の借用context診断view。寿命と領域の非重複はcaller管理 |
+| `DISK-PPI-PACK` | `( value mask port side -- payload )`、byte/maskは0〜255、portはA0/B1/C2、sideはMAIN0/SUB1。値域外は切捨てず−9091 |
+| `DISK-PPI-UNPACK` | `( payload -- value mask port side )`、19bit範囲・reserved port3を検査してdecode |
+| `DISK-PPI-POST` | `( value mask port cycles source-cpu link -- id )`、値を1cellへsnapshotして`SCHED-NOTIFY`へ登録。source CPUは既存MAIN/SUBだけ。両CPUは先にCPU-INIT済み、schedulerもreadyが必要 |
+| `DISK-PPI-MAILBOX@` | `( port source-side link -- value mask )`、**source側**を指定した配送済みmailbox。Cのvalue/maskは右shift済み下位4bit |
+| `DISK-PPI-TIMES@` | `( port source-side link -- occurrence-ns applied-ns )`、同じmailboxの診断時刻 |
+
+配送はsource-side/portで6mailboxを更新するだけで、PPI coreは変更しない。CPU受信側の逆port検索・C read合成は2613で追加する。実装済みPOSTは検証や後続source observer接続の低水準入口であり、CPU port接続が済んだという意味ではない。
+
+現段階の排他observerは、originのない直接core mutationに−9090を返すguardとして予約する。CPU READ/WRITE wrapperが未接続なので、bindしたPPIへ直接WRITE/READ消費を行って自動通知できる状態ではない。coreでcommitしてからguard例外になることがある。2613でorigin対応observerへ置き換えるまでは、POSTによる人工通知と診断viewを使う。
+
+状態/nullは−9090、不正引数は−9091、cold/bind寿命違反は−9092、observer所有権違反は−9093。cold検査はCPU非実行・scheduler not ready・queue空を確認する。既存schedulerにはRESET世代を照合するAPIがないため、これだけで本当にSCHED-RESET initializer内かを証明することはできない。初回起動またはqueue清掃済みmachine reset内だけでINIT/別linkへのBINDを行うのはcaller契約。同じbound領域を再INITする場合は借用MAIN/SUB pointerの変更も拒否する。別領域へ置き換えるcold bindは、先に旧PPIのobserverを解放する。
+
+```powershell
+.\.work\sigma-fixed\bin\sigma.exe tests/disk/ppi-link.fs
+```
+
+固定Sigma0.15.3、SHA256 `46f3a203f252163f7cc81562cc7e7cca529bb10a5241c2b5246f39a2d5f16c82`で1573485 checksが成功。全393216組のside/port/value/maskのpack/decode、baselineと標準91Hの実drive取得、時刻7TのMAIN/SUB並替え、1750/1752ns発生と2000ns適用、payload不変、Cの全byte shift、mode1/2 core全bytes不変、STOP/CONTINUE、reset清掃、bind排他と保留中rebind拒否、old observer解放を検査する。リポジトリ直下と`tests`から実行する。
 
 MAIN/SUB handlerはそれぞれ`port AND FFH - FCH`でregを得て、呼出し時のCYCLESと正しいsource CPUを渡す。CPU実行中に別CPUを発生元として指定する操作を先に拒否する。readもmode1/2なら通知し得るのでwriteと同じorigin管理を必要とする。core observerはlinkが独占し、直接のcore mutator呼出しでorigin契約を迂回しない。単一のMAIN/SUB I/O登録先を使うため、同時に複数マシンをbindするAPIとはしない。
 
@@ -98,4 +125,4 @@ linkと両PPIは保留イベントより長く生存させる。初版は単一b
 - real Z80 IN/OUTのMAIN/SUB CYCLES marker、高位port bit、時刻0・同時刻・遅配・WAIT・先行INの限界。
 - immutable payload、複数保留、queue満杯・callback例外、停止/続行、reset後の古い通知不在、2CPU context/RAM非混在。
 
-この調査では新runtime・実ROM通信・ディスク起動を実行していない。資料差と標準mode0 adapterの採用方針を確定した段階である。
+実ROM通信・ディスク起動は未実施。現在の基盤試験でCPU readadapter・自動source通知・実port接続が完成したとはしない。

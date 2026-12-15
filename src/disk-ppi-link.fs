@@ -1,0 +1,113 @@
+\ Standard PC80S31 six-mailbox adapter. Independent Forth, MIT; see LICENSE.
+\ Facts: MAME 922fe763 pc80s31k.cpp callback/latch connections.
+\ No electrical net resolution or STB/ACK pin propagation; docs/DISK_PPI_LINK.md.
+[UNDEFINED] PC88-PPI [IF] INCLUDE ./ppi.fs [THEN]
+[UNDEFINED] PC88-SCHED [IF] INCLUDE ./scheduler.fs [THEN]
+BASE @ DECIMAL
+VOCABULARY PC88-DISK-PPI-LINK
+ALSO Z80 ALSO PC88-CPU ALSO PC88-PPI ALSO PC88-TIME ALSO PC88-EVENTS ALSO PC88-SCHED ALSO PC88-DISK-PPI-LINK DEFINITIONS
+-9090 CONSTANT DISK-PPI-STATE-ERROR
+-9091 CONSTANT DISK-PPI-ARGUMENT-ERROR
+-9092 CONSTANT DISK-PPI-LIFETIME-ERROR
+-9093 CONSTANT DISK-PPI-OBSERVER-ERROR
+$D18825 CONSTANT DISK-PPI-MAGIC
+0 CONSTANT DPL>MARK
+1 CELLS CONSTANT DPL>MAIN
+2 CELLS CONSTANT DPL>SUB
+3 CELLS CONSTANT DPL>VALUES
+9 CELLS CONSTANT DPL>MASKS
+15 CELLS CONSTANT DPL>AT
+21 CELLS CONSTANT DPL>APPLIED
+27 CELLS CONSTANT DPL>ORIGIN
+28 CELLS CONSTANT DPL>CYCLES
+29 CELLS CONSTANT DPL>CPU
+30 CELLS CONSTANT /DISK-PPI-LINK
+VARIABLE DISK-PPI-BOUND 0 DISK-PPI-BOUND !
+: DISK-PPI-CHECK ( link -- link )
+ DUP 0= IF DISK-PPI-STATE-ERROR THROW THEN
+ DUP DPL>MARK + @ DISK-PPI-MAGIC <> IF DISK-PPI-STATE-ERROR THROW THEN ;
+: DISK-PPI-SIDE-CHECK ( side -- ) 0 2 WITHIN 0= IF DISK-PPI-ARGUMENT-ERROR THROW THEN ;
+: DISK-PPI-PORT-CHECK ( port -- ) 0 3 WITHIN 0= IF DISK-PPI-ARGUMENT-ERROR THROW THEN ;
+: DISK-PPI-INDEX { port side -- index }
+ port DISK-PPI-PORT-CHECK side DISK-PPI-SIDE-CHECK side 3 * port + ;
+: DISK-PPI-CORE { side link -- ppi }
+ link DISK-PPI-CHECK DROP side DISK-PPI-SIDE-CHECK
+ link side IF DPL>SUB ELSE DPL>MAIN THEN + @ PPI-CHECK ;
+: DISK-PPI-MAILBOX@ { port side link | index -- value mask }
+ link DISK-PPI-CHECK DROP port side DISK-PPI-INDEX CELLS TO index
+ link DPL>VALUES + index + @ link DPL>MASKS + index + @ ;
+: DISK-PPI-TIMES@ { port side link | index -- occurrence-ns applied-ns }
+ link DISK-PPI-CHECK DROP port side DISK-PPI-INDEX CELLS TO index
+ link DPL>AT + index + @ link DPL>APPLIED + index + @ ;
+: DISK-PPI-PACK { value mask port side -- payload }
+ port side DISK-PPI-INDEX DROP
+ value 0 256 WITHIN mask 0 256 WITHIN AND 0= IF DISK-PPI-ARGUMENT-ERROR THROW THEN
+ side port 1 LSHIFT OR value 3 LSHIFT OR mask 11 LSHIFT OR ;
+: DISK-PPI-UNPACK { payload -- value mask port side }
+ payload 0 $80000 WITHIN 0= IF DISK-PPI-ARGUMENT-ERROR THROW THEN
+ payload 1 RSHIFT 3 AND DISK-PPI-PORT-CHECK
+ payload 3 RSHIFT 255 AND payload 11 RSHIFT 255 AND
+ payload 1 RSHIFT 3 AND payload 1 AND ;
+: DISK-PPI-COLD-WINDOW ( -- )
+ CPU-RUNNING @ SCHED-READY @ OR E-COUNT @ 0<> OR
+ IF DISK-PPI-LIFETIME-ERROR THROW THEN ;
+: DISK-PPI-BIND-BOUNDARY ( -- )
+ CPU-RUNNING @ SCHED-RUNNING @ SCHED-READY @ AND OR
+ IF DISK-PPI-LIFETIME-ERROR THROW THEN ;
+: DISK-PPI-STORE { value mask port side occurrence applied link | index -- }
+ port side DISK-PPI-INDEX CELLS TO index
+ port 2 = IF value 4 RSHIFT 15 AND TO value mask 4 RSHIFT 15 AND TO mask THEN
+ value link DPL>VALUES + index + ! mask link DPL>MASKS + index + !
+ occurrence link DPL>AT + index + ! applied link DPL>APPLIED + index + ! ;
+: (DISK-PPI-BASELINE) { link | value mask -- }
+ 2 0 DO 3 0 DO
+  I J link DISK-PPI-CORE PPI-DRIVE@ TO mask TO value
+  value mask I J -1 -1 link DISK-PPI-STORE
+ LOOP LOOP ;
+: DISK-PPI-LINK-INIT { main sub link -- }
+ DISK-PPI-COLD-WINDOW
+ link 0= IF DISK-PPI-STATE-ERROR THROW THEN
+ main PPI-IDLE sub PPI-IDLE
+ main sub = link main = OR link sub = OR IF DISK-PPI-ARGUMENT-ERROR THROW THEN
+ DISK-PPI-BOUND @ link = IF
+  link DISK-PPI-CHECK DROP
+  link DPL>MAIN + @ main <> link DPL>SUB + @ sub <> OR
+  IF DISK-PPI-LIFETIME-ERROR THROW THEN
+ THEN
+ link /DISK-PPI-LINK ERASE DISK-PPI-MAGIC link DPL>MARK + !
+ main link DPL>MAIN + ! sub link DPL>SUB + ! link (DISK-PPI-BASELINE) ;
+\ Source mutation wrappers/origin support are the following task, 2613.
+\ Until then the exclusive observer rejects unscoped direct core mutation.
+: (DISK-PPI-OBSERVE) ( value mask port ppi -- )
+ 2DROP 2DROP DISK-PPI-STATE-ERROR THROW ;
+: DISK-PPI-OWNER-CHECK { link -- }
+ 2 0 DO I link DISK-PPI-CORE DUP PPI-IDLE
+  PPI>OBSERVER + @ DUP IF ['] (DISK-PPI-OBSERVE) <> IF DISK-PPI-OBSERVER-ERROR THROW THEN ELSE DROP THEN
+ LOOP ;
+: DISK-PPI-BIND { link | previous -- }
+ DISK-PPI-BIND-BOUNDARY link DISK-PPI-CHECK DROP link DISK-PPI-OWNER-CHECK
+ DISK-PPI-BOUND @ TO previous
+ previous link <> IF
+  DISK-PPI-COLD-WINDOW
+  previous IF previous DISK-PPI-OWNER-CHECK
+   2 0 DO 0 I previous DISK-PPI-CORE PPI-OBSERVE! LOOP
+  THEN
+ THEN
+ link DISK-PPI-BOUND !
+ 2 0 DO ['] (DISK-PPI-OBSERVE) I link DISK-PPI-CORE PPI-OBSERVE! LOOP ;
+: DISK-PPI-BOUND-CHECK { link -- }
+ link DISK-PPI-CHECK DROP DISK-PPI-BOUND @ link <> IF DISK-PPI-STATE-ERROR THROW THEN ;
+: (DISK-PPI-DELIVER) { occurrence payload | value mask port side link -- }
+ DISK-PPI-BOUND @ DISK-PPI-CHECK TO link
+ payload DISK-PPI-UNPACK TO side TO port TO mask TO value
+ value mask port side occurrence SCHED-NOW @ link DISK-PPI-STORE ;
+: DISK-PPI-CPU-SIDE { context -- side }
+ context MAIN-CPU = IF 0 EXIT THEN context SUB-CPU = IF 1 EXIT THEN
+ DISK-PPI-ARGUMENT-ERROR THROW ;
+: DISK-PPI-POST { value mask port cycles context link | payload -- id }
+ link DISK-PPI-BOUND-CHECK
+ context DISK-PPI-CPU-SIDE { side -- }
+ value mask port side DISK-PPI-PACK TO payload
+ cycles context ['] (DISK-PPI-DELIVER) payload SCHED-NOTIFY ;
+PREVIOUS PREVIOUS PREVIOUS PREVIOUS PREVIOUS PREVIOUS PREVIOUS DEFINITIONS
+BASE !

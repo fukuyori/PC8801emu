@@ -1,0 +1,138 @@
+INCLUDE ./../../src/disk-ppi-link.fs
+INCLUDE ./../support/assert.fs
+ALSO Z80 ALSO PC88-CPU ALSO PC88-PPI ALSO PC88-TIME ALSO PC88-EVENTS ALSO PC88-SCHED ALSO PC88-DISK-PPI-LINK ALSO PC88-TEST DEFINITIONS DECIMAL
+CREATE MAIN-PPI /PPI ALLOT CREATE SUB-PPI /PPI ALLOT
+CREATE MAIN-PPI2 /PPI ALLOT CREATE SUB-PPI2 /PPI ALLOT
+CREATE GUARDED $1234 , /DISK-PPI-LINK ALLOT $5678 , GUARDED CELL+ CONSTANT LINK
+CREATE LINK2 /DISK-PPI-LINK ALLOT CREATE SAVED /DISK-PPI-LINK ALLOT
+CREATE CORE-SAVED /PPI ALLOT CREATE CORE-SAVED2 /PPI ALLOT
+VARIABLE TEST-VALUE VARIABLE TEST-MASK VARIABLE BAD-PAYLOAD
+: MACHINE ( -- )
+ MAIN-RAM 65536 ERASE SUB-RAM 65536 ERASE
+ MAIN-RAM MAIN-CPU CPU-INIT SUB-RAM SUB-CPU CPU-INIT
+ MAIN-PPI PPI-INIT SUB-PPI PPI-INIT MAIN-PPI SUB-PPI LINK DISK-PPI-LINK-INIT LINK DISK-PPI-BIND ;
+: PREPARE ( -- ) ['] MACHINE SCHED-RESET ;
+: CHECK-MAIL { port side value mask -- }
+ port side LINK DISK-PPI-MAILBOX@ mask S" mailbox diagnostic mask" CHECK value S" mailbox diagnostic value" CHECK ;
+: TEST-BASELINE ( -- )
+ PREPARE
+ /DISK-PPI-LINK 240 S" caller context layout" CHECK
+ 2 0 DO 3 0 DO
+  I J I 2 = IF 15 ELSE 255 THEN 0 CHECK-MAIL
+  I J LINK DISK-PPI-TIMES@ -1 S" baseline has no application time" CHECK -1 S" baseline has no occurrence" CHECK
+ LOOP LOOP
+ MAIN-PPI PPI>OBSERVER + @ ['] (DISK-PPI-OBSERVE) S" bind owns main observer" CHECK
+ SUB-PPI PPI>OBSERVER + @ ['] (DISK-PPI-OBSERVE) S" bind owns sub observer" CHECK
+ 3 0 DO I MAIN-PPI PPI-INPUT@ 255 S" baseline never modifies core main pins" CHECK
+ I SUB-PPI PPI-INPUT@ 255 S" baseline never modifies core sub pins" CHECK LOOP ;
+: PACK-PAIR { value mask port side -- }
+ value mask port side DISK-PPI-PACK DISK-PPI-UNPACK
+ side S" payload side" CHECK port S" payload port" CHECK
+ mask S" payload mask" CHECK value S" payload byte" CHECK ;
+: PACK-MASKS { port side -- }
+ 256 0 DO 256 0 DO J I port side PACK-PAIR LOOP LOOP ;
+: TEST-ALL-PACK ( -- ) 2 0 DO 3 0 DO I J PACK-MASKS LOOP LOOP ;
+: BAD-UNPACK ( -- ) BAD-PAYLOAD @ DISK-PPI-UNPACK 2DROP 2DROP ;
+: BAD-PORT ( -- ) 0 0 3 0 DISK-PPI-PACK DROP ;
+: BAD-SIDE ( -- ) 0 0 0 2 DISK-PPI-PACK DROP ;
+: BAD-VALUE ( -- ) 256 0 0 0 DISK-PPI-PACK DROP ;
+: BAD-MASK ( -- ) 0 -1 0 0 DISK-PPI-PACK DROP ;
+: TEST-PAYLOAD-ERRORS ( -- )
+ -1 BAD-PAYLOAD ! ['] BAD-UNPACK CATCH DISK-PPI-ARGUMENT-ERROR S" negative payload rejected" CHECK
+ $80000 BAD-PAYLOAD ! ['] BAD-UNPACK CATCH DISK-PPI-ARGUMENT-ERROR S" reserved upper bit rejected" CHECK
+ 6 BAD-PAYLOAD ! ['] BAD-UNPACK CATCH DISK-PPI-ARGUMENT-ERROR S" reserved port3 rejected" CHECK
+ ['] BAD-PORT CATCH DISK-PPI-ARGUMENT-ERROR S" pack invalid port" CHECK
+ ['] BAD-SIDE CATCH DISK-PPI-ARGUMENT-ERROR S" pack invalid side" CHECK
+ ['] BAD-VALUE CATCH DISK-PPI-ARGUMENT-ERROR S" pack does not truncate invalid byte" CHECK
+ ['] BAD-MASK CATCH DISK-PPI-ARGUMENT-ERROR S" pack does not truncate invalid mask" CHECK ;
+: TEST-DELIVERY ( -- )
+ PREPARE $12 TEST-VALUE ! $A5 TEST-MASK !
+ TEST-VALUE @ TEST-MASK @ 0 7 MAIN-CPU LINK DISK-PPI-POST DROP
+ $34 255 0 7 SUB-CPU LINK DISK-PPI-POST DROP
+ $77 TEST-VALUE ! 0 TEST-MASK !
+ 0 0 255 0 CHECK-MAIL 0 1 255 0 CHECK-MAIL
+ 0 E-ENTRY E-TIME + @ 1750 S" source CPU rate orders earlier sub timestamp first" CHECK
+ 0 E-ENTRY E-DEVICE + @ 1 S" sub notification device identity" CHECK
+ 1 E-ENTRY E-TIME + @ 1752 S" main occurrence uses main clock" CHECK
+ 1 E-ENTRY E-CLASS + @ E-CPU-NOTIFY S" CPU notification class" CHECK
+ LINK DISK-PPI-BIND E-COUNT @ 2 S" same-link rebind preserves queued events" CHECK
+ 1750 SCHED-RUN
+ 0 1 $34 255 CHECK-MAIL 0 0 255 0 CHECK-MAIL
+ E-COUNT @ 1 S" deadline retains later main event despite instruction overshoot" CHECK
+ 1752 SCHED-RUN 0 0 $12 $A5 CHECK-MAIL
+ 0 0 LINK DISK-PPI-TIMES@ 2000 S" delayed application uses global CPU frontier" CHECK 1752 S" immutable event retains occurrence" CHECK
+ 0 1 LINK DISK-PPI-TIMES@ 2000 S" earlier event can share application frontier" CHECK 1750 S" sub occurrence retained" CHECK
+ 0 MAIN-PPI PPI-INPUT@ 255 S" A delivery does not update core pins" CHECK
+ 0 SUB-PPI PPI-INPUT@ 255 S" other A core pins remain unchanged" CHECK ;
+: TEST-C-MASK ( -- )
+ PREPARE
+ MAIN-PPI CORE-SAVED /PPI MOVE SUB-PPI CORE-SAVED2 /PPI MOVE
+ 256 0 DO
+  I I 255 XOR 2 0 MAIN-CPU LINK DISK-PPI-POST DROP 0 SCHED-RUN
+  2 0 I 4 RSHIFT I 255 XOR 4 RSHIFT CHECK-MAIL
+ LOOP
+ 2 MAIN-PPI PPI-INPUT@ 255 S" C mailbox does not drive source handshake pins" CHECK
+ 2 SUB-PPI PPI-INPUT@ 255 S" C mailbox does not drive destination handshake pins" CHECK
+ MAIN-PPI /PPI CORE-SAVED /PPI COMPARE 0 S" delivery preserves complete source core" CHECK
+ SUB-PPI /PPI CORE-SAVED2 /PPI COMPARE 0 S" delivery preserves complete destination core" CHECK ;
+: CUSTOM-MACHINE ( -- )
+ MACHINE MAIN-PPI PPI-INIT SUB-PPI PPI-INIT
+ $91 MAIN-PPI PPI-MODE! $91 SUB-PPI PPI-MODE!
+ $5A 1 MAIN-PPI PPI-WRITE $B0 2 MAIN-PPI PPI-WRITE
+ $A5 1 SUB-PPI PPI-WRITE $60 2 SUB-PPI PPI-WRITE
+ MAIN-PPI SUB-PPI LINK DISK-PPI-LINK-INIT LINK DISK-PPI-BIND ;
+: HANDSHAKE-MACHINE ( -- )
+ MACHINE MAIN-PPI PPI-INIT SUB-PPI PPI-INIT
+ $D0 MAIN-PPI PPI-MODE! $B6 SUB-PPI PPI-MODE!
+ MAIN-PPI SUB-PPI LINK DISK-PPI-LINK-INIT LINK DISK-PPI-BIND ;
+: TEST-NONDEFAULT ( -- )
+ ['] CUSTOM-MACHINE SCHED-RESET
+ 0 0 255 0 CHECK-MAIL 1 0 $5A 255 CHECK-MAIL 2 0 $0B 15 CHECK-MAIL
+ 0 1 255 0 CHECK-MAIL 1 1 $A5 255 CHECK-MAIL 2 1 6 15 CHECK-MAIL
+ E-COUNT @ 0 S" baseline reads current drives without posting events" CHECK
+ ['] HANDSHAKE-MACHINE SCHED-RESET
+ MAIN-PPI CORE-SAVED /PPI MOVE SUB-PPI CORE-SAVED2 /PPI MOVE
+ 0 255 2 0 MAIN-CPU LINK DISK-PPI-POST DROP
+ $5A 255 0 0 SUB-CPU LINK DISK-PPI-POST DROP 0 SCHED-RUN
+ MAIN-PPI /PPI CORE-SAVED /PPI COMPARE 0 S" mode2 core unchanged by incoming mailbox" CHECK
+ SUB-PPI /PPI CORE-SAVED2 /PPI COMPARE 0 S" mode1 core unchanged by incoming mailbox" CHECK ;
+: TEST-STOP ( -- )
+ PREPARE 55 255 1 0 MAIN-CPU LINK DISK-PPI-POST DROP SCHED-STOP 0 SCHED-RUN
+ E-COUNT @ 1 S" STOP retains pending notification" CHECK 1 0 255 0 CHECK-MAIL
+ SCHED-CONTINUE 0 SCHED-RUN E-COUNT @ 0 S" CONTINUE delivers original pending event" CHECK 1 0 55 255 CHECK-MAIL
+ 66 255 1 100 MAIN-CPU LINK DISK-PPI-POST DROP PREPARE
+ E-COUNT @ 0 S" machine reset removes old notification before baseline" CHECK
+ 1 0 255 0 CHECK-MAIL ;
+: FOREIGN ( value mask port ppi -- ) 2DROP 2DROP ;
+: BIND ( -- ) LINK DISK-PPI-BIND ;
+: INIT ( -- ) MAIN-PPI SUB-PPI LINK DISK-PPI-LINK-INIT ;
+: REBIND ( -- ) LINK2 DISK-PPI-BIND ;
+: CONSTRUCT-SECOND ( -- )
+ MAIN-PPI2 PPI-INIT SUB-PPI2 PPI-INIT MAIN-PPI2 SUB-PPI2 LINK2 DISK-PPI-LINK-INIT ;
+: SECOND-MACHINE ( -- ) CONSTRUCT-SECOND LINK2 DISK-PPI-BIND ;
+: SNAPSHOT ( -- ) LINK SAVED /DISK-PPI-LINK MOVE ;
+: UNCHANGED ( -- ) LINK /DISK-PPI-LINK SAVED /DISK-PPI-LINK COMPARE 0 S" failed lifetime operation preserves link" CHECK ;
+: TEST-BIND-ERRORS ( -- )
+ PREPARE SNAPSHOT
+ ['] INIT CATCH DISK-PPI-LIFETIME-ERROR S" cold init while scheduler ready rejected" CHECK UNCHANGED
+ TRUE CPU-RUNNING ! ['] BIND CATCH FALSE CPU-RUNNING ! DISK-PPI-LIFETIME-ERROR S" bind during CPU execution rejected" CHECK UNCHANGED
+ ['] FOREIGN SUB-PPI PPI-OBSERVE!
+ ['] BIND CATCH DISK-PPI-OBSERVER-ERROR S" bind cannot overwrite a foreign observer" CHECK
+ MAIN-PPI PPI>OBSERVER + @ ['] (DISK-PPI-OBSERVE) S" failed bind leaves main observer unchanged" CHECK
+ SUB-PPI PPI>OBSERVER + @ ['] FOREIGN S" failed bind leaves foreign observer unchanged" CHECK
+ PREPARE
+ \ Construct second context only in a queue-empty not-ready window; rebind after ready is denied.
+ FALSE SCHED-READY ! CONSTRUCT-SECOND SCHED-INIT
+ ['] REBIND CATCH DISK-PPI-LIFETIME-ERROR S" different binding denied while scheduler ready" CHECK
+ DISK-PPI-BOUND @ LINK S" rejected rebind preserves current singleton" CHECK
+ 88 255 0 0 MAIN-CPU LINK DISK-PPI-POST DROP FALSE SCHED-READY !
+ ['] REBIND CATCH DISK-PPI-LIFETIME-ERROR S" pending events prohibit rebind even if ready flag is false" CHECK
+ E-COUNT @ 1 S" rejected rebind retains old pending payload" CHECK
+ TRUE SCHED-READY ! 0 SCHED-RUN 0 0 88 255 CHECK-MAIL
+ ['] SECOND-MACHINE SCHED-RESET
+ DISK-PPI-BOUND @ LINK2 S" cold machine reset permits replacement link" CHECK
+ MAIN-PPI PPI>OBSERVER + @ 0 S" replacement releases prior main observer" CHECK
+ SUB-PPI PPI>OBSERVER + @ 0 S" replacement releases prior sub observer" CHECK
+ PREPARE GUARDED @ $1234 S" leading link guard" CHECK GUARDED CELL+ /DISK-PPI-LINK + @ $5678 S" trailing link guard" CHECK ;
+TEST-BASELINE TEST-ALL-PACK TEST-PAYLOAD-ERRORS TEST-DELIVERY TEST-C-MASK TEST-NONDEFAULT TEST-STOP TEST-BIND-ERRORS
+TEST-END BYE

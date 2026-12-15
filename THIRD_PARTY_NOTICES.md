@@ -129,3 +129,5 @@ FMのdirty maskとprepare counter、dirty優先とclean4097tick cadence、warm r
 CSMのTimerA通知・dirty更新とnormal KEYとの合成、prepare後のCSM source消費も固定ymfm `ymfm_fm.ipp::engine_timer_expired` / `prepare` から `fm-state.fs` / `fm-envelope.fs` へ移したBSD-3-Clause派生です。Copyright (c) 2021, Aaron Giles、既存ソース先頭の全文通知を維持します。CSM API/配置・検証wrapperは独自MIT、Timer期限生成は別モジュールです。
 
 `src/audio/beep.fs`は固定MAME `pc8801.cpp`（BSD-3-Clause、Angelo Salese）の分周値と `beep.cpp`（BSD-3-Clause、Kevin Thacker）のgate再開規則という仕様事実を参照した独自MIT実装です。原本コード・コメントの転載や逐語翻訳はありません。整数ns analytic波形はMAME resamplerの移植ではなく、正規化振幅として扱います。[BEEP](docs/audio/BEEP.md)にbit7未解明と検証範囲を記録します。
+
+`src/disk-ppi-link.fs`は固定MAME `pc80s31k.cpp` のA/B交差・C上位→相手下位というmailbox接続事実を参照した独自MITコードです。原本はBSD-3-Clause、Angelo Salese / Olivier Galibert。原本コード・コメントの転載や逐語翻訳はありません。immutable payload、時刻配送、caller-owned APIは新規実装。[接続仕様](docs/DISK_PPI_LINK.md)にmode0互換範囲と未接続APIを記録します。
