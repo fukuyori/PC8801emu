@@ -41,6 +41,8 @@ VARIABLE OLD-NEXT VARIABLE OLD-RESYNC VARIABLE REPLACE-INPUT
 ' HOST-FRAME DEFER@ OLD-FRAME !
 ' KN-NEXT DEFER@ OLD-NEXT ! ' KN-RESYNC DEFER@ OLD-RESYNC !
 KD-PREPARE KD-DRAW
+KD-MAPPED 94 S" selected full US profile has 94 physical scans" CHECK
+KD-TARGETS 90 S" standard keyboard has 90 virtual targets" CHECK
 INPUT-SAME
 81 25 PIXEL $FF606060 S" released matrix cell gray" CHECK
 KB-PAD0 KD-KEYS KB-PRESS KD-DRAW
@@ -83,6 +85,44 @@ MOCKS TRUE REPLACE-INPUT ! RUN-DEMO
 ' KN-RESYNC DEFER@ ' OTHER-RESYNC S" replacement snapshot provider retained" CHECK
 KD-INPUT-BOUND @ FALSE S" replacement does not retain demo ownership" CHECK
 OLD-NEXT @ IS KN-NEXT OLD-RESYNC @ IS KN-RESYNC
+\ Both sides, GRAPH+A, latch ON/OFF, and the selected special keys in one poll.
+CREATE SPECIAL-EVENTS
+ 225 , 1 , 229 , 1 , 225 , 2 , 229 , 2 ,
+ 224 , 1 , 228 , 1 , 224 , 2 , 228 , 2 ,
+ 226 , 1 , 230 , 1 , 226 , 2 , 230 , 2 ,
+ 226 , 1 , 4 , 1 , 4 , 2 , 226 , 2 ,
+ 63 , 1 , 63 , 2 , 63 , 1 , 63 , 2 ,
+ 64 , 1 , 64 , 2 , 64 , 1 , 64 , 2 ,
+ 68 , 1 , 68 , 2 , 69 , 1 , 69 , 2 , 77 , 1 , 77 , 2 ,
+ 75 , 1 , 75 , 2 , 78 , 1 , 78 , 2 ,
+ 58 , 1 , 58 , 2 , 59 , 1 , 59 , 2 , 60 , 1 , 60 , 2 ,
+ 61 , 1 , 61 , 2 , 62 , 1 , 62 , 2 ,
+HERE SPECIAL-EVENTS - 2 CELLS / CONSTANT SPECIAL-EVENT-COUNT
+VARIABLE SPECIAL-POS
+: SPECIAL-NEXT ( -- scan kind true | false )
+ SPECIAL-POS @ SPECIAL-EVENT-COUNT >= IF FALSE EXIT THEN
+ SPECIAL-EVENTS SPECIAL-POS @ 2* CELLS + DUP @ SWAP CELL+ @
+ 1 SPECIAL-POS +! TRUE ;
+: CHECK-SPECIAL { id -- }
+ KD-PRESSES id CELLS + @ 1 S" selected special target switched on once" CHECK
+ KD-RELEASES id CELLS + @ 1 S" selected special target switched off once" CHECK
+ id KD-KEYS KB-HELD? FALSE S" selected special target ends off" CHECK ;
+: TEST-SPECIAL ( -- )
+ MOCKS 0 SPECIAL-POS ! ['] SPECIAL-NEXT IS KD-RAW-NEXT RUN-DEMO INPUT-SAME
+ KD-RAW-COUNT @ 44 S" all synthetic physical edges consumed" CHECK
+ KD-EDGES @ 34 S" physical and virtual transition counts differ as expected" CHECK
+ KD-SHIFT-MAX @ 2 S" left and right Shift maximum captured within one batch" CHECK
+ KD-CTRL-MAX @ 2 S" left and right Ctrl maximum captured within one batch" CHECK
+ KD-GRAPH-MAX @ 2 S" left and right Alt maximum captured within one batch" CHECK
+ KB-SHIFT CHECK-SPECIAL KB-CTRL CHECK-SPECIAL KB-KANA CHECK-SPECIAL KB-CAPS CHECK-SPECIAL
+ KB-STOP CHECK-SPECIAL KB-COPY CHECK-SPECIAL KB-HELP CHECK-SPECIAL
+ KB-ROLL-UP CHECK-SPECIAL KB-ROLL-DOWN CHECK-SPECIAL
+ KB-F1 CHECK-SPECIAL KB-F2 CHECK-SPECIAL KB-F3 CHECK-SPECIAL KB-F4 CHECK-SPECIAL KB-F5 CHECK-SPECIAL
+ KD-PRESSES KB-GRAPH CELLS + @ 2 S" GRAPH toggles for alias group and GRAPH+A" CHECK
+ KD-RELEASES KB-GRAPH CELLS + @ 2 S" GRAPH releases after the final physical source" CHECK
+ 16 0 DO I KD-KEYS KB-ROW@ 255 S" all matrix rows finish released including latches" CHECK LOOP
+ KD-DRAW 337 201 PIXEL $FF606060 S" GRAPH cell finishes gray" CHECK ;
+TEST-SPECIAL
 0 KD-LOGGED ! 0 KD-DROPPED !
 : FILL-LOG ( -- ) 520 0 DO KD-LOG? DROP LOOP ; FILL-LOG
 KD-LOGGED @ 512 S" verbose event records bounded" CHECK KD-DROPPED @ 8 S" excess logs counted" CHECK

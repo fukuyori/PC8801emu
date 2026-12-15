@@ -1,6 +1,46 @@
 # US物理入力の確認demo
 
-2666はROMなしの確認プログラムとrunnerまで。2667の実USキーボード操作は未実施。mockの成功、native windowが開くこと、physicalキーの押下・解放が届くことを区別する。
+基本キーは2667で利用者の実操作を確認済み。2691で特殊キー対応のデモへ更新した。現行は94scan/90targetで、左右Shift/Ctrl/Alt、機能キー、かな/Capsの保持を表示する。追加特殊キーの実操作は2697で確認する。人工試験、native能力照会、実キー操作を区別する。ROMやBASIC文字出力の確認画面ではない。
+
+## 現行の特殊キー確認手順
+
+```powershell
+pwsh -File scripts/show-keyboard.ps1 -Frames 3600 -DelayMs 16 -TimeoutSeconds 300 -LogPath .work/keyboard-special-user.log
+```
+
+ウィンドウをクリックし、次の順で操作する。行は左の十進表示、bitは上の0〜7。momentaryキーは押下中green、離すとgray。かな/Capsは押して離してもgreenを保持し、次の押下・解放でgrayへ戻る。
+
+1. 左Altと右Altをそれぞれ押して離す。どちらもrow8/bit4（ID68、GRAPH）がgreen→grayとなる。
+2. 左Altを保持して右Altも押し、左だけ離す。この時点でもGRAPHはgreenのまま。右を最後に離すとgrayへ戻る。
+3. Altを保持してAを押し、A→Altの順で離す。GRAPHとrow2/bit1（ID17、A）が独立に点灯・消灯する。
+4. 左右Shift、左右Ctrlも同じ二入力源の順序で確認する。SHIFTはrow8/bit6 ID70、CTRLはrow8/bit7 ID71。
+5. F6を押して離すと、かなrow8/bit5 ID69がONを保持する。もう一度押して離すとOFF。F7もCaps row10/bit7 ID87で同じ切替になる。
+6. 次表のmomentaryキーを押して離す。最後に全momentaryを離し、かな/CapsをOFFへ戻してからXで閉じる。frame上限でも自動終了する。
+
+| host key | target row/bit、ID |
+| --- | --- |
+| F1〜F5 | row9/bit1〜5、ID73〜77 |
+| F11 (STOP) | row9/bit0、ID72 |
+| F12 (COPY) | row10/bit4、ID84 |
+| End (HELP) | row10/bit3、ID83 |
+| PageUp (ROLL DOWN) | row11/bit1、ID89 |
+| PageDown (ROLL UP) | row11/bit0、ID88 |
+
+左右AltのRAW scanは226/230、Shiftは225/229、Ctrlは224/228。各scanにkind1/2の対があることを確認する。二入力源を同時に保持すればsummaryの`graph-max-sources=2`、`shift-max-sources=2`、`ctrl-max-sources=2`となる。片方のreleaseではAGG releaseを出さず、最後のreleaseでだけvirtual OFFとなる。
+
+かな/CapsのAGGは物理upではなくvirtual ON/OFFを示すため、physical source count0でもvirtual held1が正常にあり得る。最後に両方OFFへ戻した場合はID69/87もheld0となる。snapshotは既知のかな/Capsを保持し、失われたtoggle回数を復元したとは扱わない。終了直前の入力はXの後に処理される保証がないので、releaseを済ませてから閉じる。
+
+固定SigmaはAltのsystem key通知もtrackerへ渡すが、Windowsの予約操作を抑止していない。**Alt+F4はこの確認で使わない**。Windowsでは[ウィンドウを閉じる操作](https://learn.microsoft.com/en-us/windows/win32/learnwin32/closing-the-window)である。Alt+Tab等も通常のGRAPH+文字確認と区別する。Altが実キーボードで安定して使えることは、この手順の結果を受け取るまで未確認とする。
+
+`KEY SUPPORT mapped=94 supported=94 unsupported=0`はメインWindowsで確認済みの能力照会。unsupportedがある場合はscan/targetを記録し、文字入力で代用しない。最終summaryのfailed/host-busy/native-busy、CLEANUPのowner/binding/open/cleanup-error/last-errorが0、RUNNER EXIT code0を確認する。自動runnerの末尾`physical-key-input=not-verified`は実操作を自動判定しないという意味で、利用者の確認結果は別に記録する。
+
+## 2691の実行証拠
+
+固定Sigma0.15.3、SHA256は後述と同じ。人工demo試験は124 checks、失敗0。追加44rawを1batchで処理し、34virtual edge、左右3modifierの最大source2、かな/CapsのON/OFF、全90targetの最終行列FF、GRAPHセルgrayを確認した。これは人工providerによる試験である。
+
+CheckOnlyはwindow-open0/mapped94/targets90、exit0。初回にGRAPHICS vocabulary切替後のKD-MAPPED解決が失敗したため、ALSO/PREVIOUSで元の検索順を保つ式へ修正し、再実行して成功した。引数は変更せず、実際のGet-Help -Fullも確認した。
+
+nativeは30frames/16ms/timeout30秒、4.351秒で正常limit終了。mapped94/supported94/unsupported0、submitted31/painted31、cleanupとerrorは全0だった。raw0なので実キー操作や画面視認を確認した証拠ではない。Computer Use helperは再初期化後もnative pipeのos error2で接続できなかったため、実操作は上記手順で2697へ残す。ログはGit除外の`.work/keyboard-special-check-only.log`と`.work/keyboard-special-native-root.log`に保存した。
 
 ## メインでの起動確認（2026-12-15）
 
@@ -18,7 +58,7 @@ pwsh -File scripts/show-keyboard.ps1 -Frames 1800 -DelayMs 16 -TimeoutSeconds 18
 
 ## 確認する操作
 
-各キーを押してから離し、対応セルがgreen→grayへ戻ることを確認する。Shiftは未接続なので押さずに行う。
+次表は基本キーの確認項目。各キーを押してから離し、対応セルがgreen→grayへ戻ることを確認する。追加修飾キーの確認は冒頭の手順を使う。
 
 | US側のキー | 期待するPC88 row/bit、ID |
 |---|---|
@@ -36,12 +76,12 @@ Xで閉じると途中終了する。最大frame数でも自動終了する。lo
 
 ## logの読み方
 
-- `KEY SUPPORT`はwindowを開いた後に76mapped scanへ`SCAN-SUPPORTED?`を照会した結果。`KEY UNSUPPORTED`は不足scanとtarget IDを列挙する。unsupportedを文字入力で代用しない。これは能力照会で、実押下の証明ではない。
+- `KEY SUPPORT`はwindowを開いた後にprofileのmapped scan（現行94）へ`SCAN-SUPPORTED?`を照会した結果。`KEY UNSUPPORTED`は不足scanとtarget IDを列挙する。unsupportedを文字入力で代用しない。これは能力照会で、実押下の証明ではない。
 - `KEY READY`は初回frame送信後のsubmitted/painted counterを記録する。画面の視認を意味しない。
 - `KEY RAW scan=... kind=...`はSigma KEY-EVENT経由の記録。kind1=press、2=release、3=resync。`KEY RESYNC`はKEY-RESYNCの32byte snapshotをKNへ渡したことを示す。snapshot内容はlogへ列挙しない。
 - `KEY AGG`はKHの更新後observer。matrix ID、row/bit、down0/1、source countを出す。Returnの二つ目の押下・途中解放ではaggregate edgeを出さないため、rawと件数が一致するとは限らない。
-- `KEY TARGET`は75基本IDのpress/release数と終了時held。短い押下が描画間に終わっても、両edgeのlog/counterで確認できる。`KEY SUMMARY`はraw/resync/aggregate数、Return最大source数、FAILED/BUSY診断を残す。
-- 詳細raw/resync/aggregate logは合計512recordが上限。その後も入力とcounterは継続し、`dropped-log-records`へ省略数を加える。最終75target行・summary・cleanupは別の固定量で出す。
+- `KEY TARGET`は90 IDのvirtual ON/OFF数（press/release）と終了時held。短い押下が描画間に終わってもlog/counterで確認できる。`KEY SUMMARY`はraw/resync/aggregate数、Returnと左右modifierの最大source数、FAILED/BUSY診断を残す。
+- 詳細raw/resync/aggregate logは合計512recordが上限。その後も入力とcounterは継続し、`dropped-log-records`へ省略数を加える。最終90target行・summary・cleanupは別の固定量で出す。
 - `KEY CLEANUP owner=0 binding=0 open=0 cleanup-error=0`と`KEY DONE`、process exit0が正常終了の条件。元のHOST-FRAME callbackは所有条件に従って復元する。他のHOST callbacksは変更しない。
 
 例外時は元errorを伝播し、windowのCLOSEを試みてcleanup結果を記録する。入力例外のsticky FAILEDと解除済みguardはsummaryに残す。cleanupそのものが失敗した場合は成功扱いにしない。runner timeoutではprocessを停止し、**Forth側cleanup未確認**と記録する。

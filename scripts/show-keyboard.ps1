@@ -4,10 +4,11 @@ Shows the bounded artificial PC-88 physical-key demo with fixed Sigma.
 .DESCRIPTION
 Uses explicit native display. Defaults to 1800 frames; X closes early. Captures
 readiness, backend paint counters, cleanup, executable version and SHA256.
-This runner does not prove physical presentation. No ROM or game files are used.
+Reports the US profile, modifier source counts, and Kana/Caps latch transitions.
+This runner does not prove physical input or presentation. No ROM or game files are used.
 .PARAMETER CheckOnly
-Prepares artificial matrix pixels without opening a window, and checks child-process
-logging. Frames and DelayMs do not run in this mode.
+Prepares artificial matrix pixels without opening a window, reports mapped scans
+and targets, and checks child-process logging. Frames and DelayMs do not run in this mode.
 .PARAMETER LogPath
 Evidence log, replaced on each invocation. Default: .work/keyboard-demo.log.
 .EXAMPLE
@@ -57,7 +58,7 @@ $process.StartInfo.StandardErrorEncoding = [Text.Encoding]::UTF8
 $process.StartInfo.ArgumentList.Add($demoPath)
 $process.StartInfo.ArgumentList.Add('-e')
 if ($CheckOnly) {
-    $process.StartInfo.ArgumentList.Add('ALSO PC88-KEYBOARD-DEMO KD-PREPARE KD-DRAW ." KEY PREPARED window-open=" GRAPHICS WINDOW-OPEN? . CR BYE')
+    $process.StartInfo.ArgumentList.Add('ALSO PC88-KEYBOARD-DEMO KD-PREPARE KD-DRAW ." KEY PREPARED window-open=" ALSO GRAPHICS WINDOW-OPEN? . PREVIOUS ." mapped=" KD-MAPPED . ." targets=" KD-TARGETS . CR BYE')
 }
 else { $process.StartInfo.ArgumentList.Add("ALSO PC88-KEYBOARD-DEMO $Frames $DelayMs KEYBOARD-DEMO BYE") }
 $taskStopwatch = [Diagnostics.Stopwatch]::new()
