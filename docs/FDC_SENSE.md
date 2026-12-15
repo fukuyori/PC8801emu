@@ -1,0 +1,103 @@
+# FDC Sense・FIFO IRQ副作用の採用仕様
+
+2658の根拠と採用API・例外契約。2659でSIS、2660でSDSと時刻付きFIFO wrapperを実装する前の記録で、ここに挙げる新wordはまだ存在しない。既存[reset/IRQ](FDC_RESET_IRQ.md)の標準UPD765A profileを継続する。実seek、drive/media、SUB port接続は別タスク。
+
+## 出典と採用範囲
+
+| 資料 | 確認箇所 |
+| --- | --- |
+| NEC [μPD765A/7265 datasheet](https://hxc2001.com/download/datasheet/floppy/thirdparty/FDC/NEC/upd765A.pdf) | 印刷6-22〜6-24、SISのIRQ理由、Table9、SDS、Invalid |
+| NEC [μPD765A/μPD765B datasheet](https://hxc2001.com/download/datasheet/floppy/thirdparty/FDC/NEC/UPD765_Datasheet_OCRed.pdf) | 印刷5-12のST3、5-17のSense命令形式 |
+| MAME `922fe7634458e210f17941c021cf597fa391323e` [upd765.cpp](https://github.com/mamedev/mame/blob/922fe7634458e210f17941c021cf597fa391323e/src/devices/machine/upd765.cpp) | `fifo_r/w` L654〜747、`execute_command` SIS/SDS L1594〜1647、`get_st3` L1759〜1775、`check_irq` L2701〜2708 |
+| 同版 [upd765.h](https://github.com/mamedev/mame/blob/922fe7634458e210f17941c021cf597fa391323e/src/devices/machine/upd765.h) | ST0/ST3定数、`clr_drive_busy()` L365 |
+
+NEC原文・図は転載しない。MAMEはBSD-3-Clause、copyright Olivier Galibert。今回の文書と独自API案は事実の整理であり、実装時も独自ForthはMITとし、MAMEコードを移植する場合は別途BSD表示全文を保持する。
+
+一次資料では、byte転送・データ命令終了はデータaccessでIRQを解除し、seek/recalibrate終了・READY変化はSISで理由を識別する。複数理由の細かい保持・再通知は、MAME自身が資料間の差をコメントしている部分である。以下は固定MAME profileを採用し、すべてを実chip測定済みと主張しない。
+
+## SIS: 理由消費と結果
+
+SIS opcode08Hはparameterなし。実行handlerはunit0→3の順でfilledを探す。
+
+| 状態 | result | 消費 |
+| --- | --- | --- |
+| pendingなし | 80Hの1byte | PCNや架空の成功理由を作らない |
+| pendingあり | 選択unitのST0、現在のPCNの2byte | 選択unitのfilledだけをclear。他unitとST0/PCN/kind値は保持 |
+
+SIS handler実行時の消費であり、ST0をCPUが読んだ時点の消費ではない。resultは既存frontendの所有bufferへcopyするので、後続unit更新によって既発行resultを変えない。SISが読むPCNはreason発生時の別snapshotではなく、選択unitの現在のPCN fieldである。
+
+FIFO access入口でservice IRQがclearされるため、SIS command byteを書いた時点でIRQ線が下がり得る。pending maskをlineへ直ORしない既存契約を保つ。残pendingがREADYだけなら、SIS resultを最後まで読んでも自動再assertしない。残pendingにSEEK種があれば、最終result byteをdrainしてCOMMANDへ戻る時点でserviceを再assertする。複数unitを先に全消費してから返す方式にはしない。
+
+SISのST0読出し後、残result数が1になった時点でbusy clearが行われる。固定MAMEの実装は`clr_drive_busy()`で**global drive-busy mask全体を0**にする。SISで消費したunitだけのbit clearではない。加えて、MAME内部seek/recalibrate main-stateのうちsub-state IDLEかつfilled=falseのものをIDLEへ戻す。この内部seek状態は現contextに未表現で、実seek backend実装時に接続が必要である。
+
+この残数1の条件は、source codeではSIS opcodeによる限定がない。7byte data result等も、最後から2番目のbyteを読んで残り1になればglobal busy clearの対象となる。コメントの「SIS最初のbyte」を全commandに対する条件と混同しない。
+
+## FIFOのIRQ副作用と方向
+
+標準の副作用付きFIFO read/writeは、core data処理の**前**にservice latchを0にしてlineを再計算する。command空read、partial command readのFF注入、RESULT中write無視、EXEC中wrong-direction/no-requestを含む。MSR readにはこのservice clearを追加しない。
+
+byte-request因子は入口のservice clearとは別で、NDかつrequestがあればlineはhighのままになり得る。MAME `start_command`はfull commandを実行する際にinternal byte-requestもclearする。統合時はfull command受理の位置で既存frontendのrequest/active初期化も確認し、parameter収集中にrequestを勝手にclearしない。
+
+readはRESULT byteをcopyし、残数を進めた後で以下を適用する。
+
+1. まだ1byte残るならglobal busy clear。
+2. 最終byteならCOMMANDへ戻り、filledかつSEEK kindの残理由だけからserviceを再assert。
+3. coreの現在のND/requestを含めlineを同期。
+
+RESULT writeは結果を消費せず、入口service clearだけは行う。EXECでrequestがある際のwrong-direction read/writeは、既存frontendの固定MAME互換方針どおり指定data callbackへ渡す。未接続callbackは診断エラーのままで、FFや成功完了を注入しない。debugger用のside-effects-disabled readは今回提供しない。
+
+RESET-heldでは既採用のMSR0/dataFF/write無視を維持する。FIFO wrapperを通してもheld解除や架空のSense resultを生成しない。
+
+## SDS: ST3とdrive入力
+
+SDS opcode04H、parameter1byte、result ST3の1byte。parameterのlow3bitを使い、bit0/1がunit、bit2がhead。上位5bitはST3へ転送しない。
+
+| ST3 bit | 採用する入力 |
+| --- | --- |
+| 0/1 US | parameterのunit0〜3 |
+| 2 HD | parameterのhead bit |
+| 3 TS | connected driveのtwo-sided論理入力 |
+| 4 T0 | connected driveのtrack-zero論理入力 |
+| 5 RY | IRQ contextのlastReady（直近のREADY pollでsampleした値） |
+| 6 WP | connected driveのwrite-protected論理入力 |
+| 7 FT | 固定標準MAMEは設定しないので0。このprofileではfault入力未実装と明記 |
+
+MAMEの`trk00_r()`と`twosid_r()`はactive-lowを反転している。公開APIには正論理flagを渡し、符号やactive-low線を二重反転しない。WPはsourceの`wpt_r()`trueに対応する正論理flagとする。
+
+dev未接続ならTS/T0/WPは0、RYは別に保持するlastReadyに従う。cold時のlastReady0により、未接続初期値はparameter&7だけになる。two-sided、track0、ready、write-protectを「driveがあるはず」と推定して立てない。実READY入力は既存`FDC-IRQ-READY!`へboard/backendが供給し、connected状態と整合させる。切断直後の古いlastReadyは次pollまでは残るので、SDSで独自に再sampleしない。現boardは2driveでもchipのunit2/3をaliasしない。
+
+## 所有権と採用API
+
+1coreに1IRQ objectという契約を継続し、global singletonによるhandler lookupは避ける。新caller-owned `/FDC-SENSE`はcore/IRQの借用pointer、4unit分のconnected/WP/T0/two-sided mask、wrapper guardとmagicを持つ。SISとSDSは同じcontextを共有する。cold時のdrive maskはすべて0。
+
+既存coreの予約cell15を`FDC>OWNER`（Sense context pointer）として公開し、handler `( fdc -- )`から正規に所有contextを取得する。1coreに1Sense contextとし、`/FDC=320`と既存offsetを維持する。owner getter/setterはborrowed coreのvalid/guardを検査し、foreign ownerを黙って置換しない。setterはcore backend実行中の再bindを拒否する。Sense bindはownerとSIS/SDS handlerの既存値を**すべて事前検査**し、freeまたは同じbindingだけを許す。他command handlerは変更しない。
+
+| API案 | 契約 |
+| --- | --- |
+| `FDC-SENSE-INIT ( irq sense -- )` | 借用IRQ/coreを確認し、caller領域のaliasを拒否してcold構築。core/IRQはまだ変更しない |
+| `FDC-SENSE-BIND ( sense -- )` | owner登録とSIS/SDS handler登録。まず2659でSISのみ、2660でSDSを追加 |
+| `FDC-SENSE-CHECK / FDC-SENSE-OF ( sense -- sense ) / ( fdc -- sense )` | handlerからcore→owner→core/IRQ相互参照を検査 |
+| `FDC-SENSE-DRIVE! ( present wp track0 two-sided unit sense -- )` | 正論理flagを正規化。unitを変更前検査しmask更新。READY/PCNは変更しない |
+| `FDC-IRQ-FIRST ( irq -- unit-or-minus1 )` | filledの最小unit。read-only、pendingなし−1 |
+| `FDC-IRQ-CONSUME ( unit irq -- )` | unit/filled/own callback guardを検査後、filledだけclear。line、service、PCN、kindは保持。SIS以外の成功を作らない |
+| `FDC-SENSE-DATA@ ( now-ns sense -- byte )` | poll advance→service clear→core DATA@→result副作用→line同期 |
+| `FDC-SENSE-DATA! ( byte now-ns sense -- )` | poll advance→service clear→core DATA!→line同期 |
+
+SIS handlerはphase EXECとSIS ID、owner、選択pending、result長を先に確認する。存在するrecordをpeekしてfrontend所有resultへpublishし、同じhandler内でfilledを消費する。publish自体は通知callbackを持たないため、通常の事前検査後に外部例外を挟まない。pendingなしは既存metadataに従う80H/1byteだけをpublishする。
+
+owner binding・Sense contextはcore/IRQより先に破棄しない。bind中の操作は時刻付きSense wrapperを通す。coreの生`FDC-DATA@/!`はfrontend単体診断用で、bind済みchipのIRQ副作用を自動で保証しない。この制限をAPI名と文書に残し、SUB glueは必ずwrapperを選ぶ。FRONTEND-RESETやraw fieldによるheld迂回も禁止する。
+
+## callback・失敗契約
+
+wrapperは時刻/owner/core phase・core実行guard・Sense own guardを事前検査する。wrapper進行中の同Sense objectへの再入・INIT/BIND/DRIVE変更を拒否し、IRQ backendのPOST/SERVICE/SYNCを許す既存guard区分を維持する。readonly getterは許可する。IRQ observerから生coreやraw fieldを変更してwrapperを迂回しないcaller契約も必要になる。
+
+外部callbackはpostcommitであり、全体rollbackを行わない。
+
+- 旧poll observerがthrowしたら、そのpollまでcommitし、FIFO accessへ進まない。
+- FIFO入口のservice clear通知がthrowしたら、clearと時刻までcommitし、command/result byteは未消費。
+- core backendがthrowしたら、既存frontend契約どおり収集済みcommandやpublish済みresultを保持する。wrapper guardは必ず解除する。後続result-drain副作用を成功扱いで進めない。
+- 正常readでresult byteを消費した後のbusy clear/再assert通知がthrowすれば、byteは消費済み。呼出しが値を返せなくてもresult位置を戻さない。
+
+core backendがthrowした場合は元errorを保持してguardを解除し、成功用result-drain副作用を実行しない。finallyで追加のobserver SYNCも行わない。既にcommitしたcore/result/IRQ状態は残り、callerが明示SYNCまたはchip resetを行う診断経路とする。命令の自動retry・そのままresumeできる安全性は保証しない。追加callback errorで元errorを置き換える経路は作らない。これはMAMEの例外にないproject固有方針としてメインが採用した契約である。
+
+2659/2660の人工試験は全pending mask・種混在・lowest unit・PCN/result snapshot、SIS first/last resultと全busy mask、SDS全unit/headとdrive入力・未接続、wrong-direction/empty/no-request FIFO、ND request保持、2context、binding衝突、再入と段階別throwを対象とする。ここではruntimeを変更・実行していない。
