@@ -1,6 +1,6 @@
 # FMエンベロープ：通常KEYとADSR（2480〜2482）
 
-`src/audio/fm-envelope.fs` はYM2203の通常KEY源、keyscale、attack/decay/sustain/release進行を実装する。CSM、SSG-EGの反転・hold・再周期は後続。音声出力やネイティブ実行時ライブラリは追加しない。
+`src/audio/fm-envelope.fs` はYM2203の通常KEY源、keyscale、attack/decay/sustain/release進行を実装する。CSM合成は [FM_CSM.md](FM_CSM.md)（2599）で追加した。SSG-EGの反転・hold・再周期は後続。音声出力やネイティブ実行時ライブラリは追加しない。
 
 ## 状態・API
 
@@ -122,3 +122,6 @@ python scripts/check-fm-envelope.py --help
 32bit位相wrap検証では、公開save_restoreで取得した10byteのphase部分だけを `0xfffffff0 + logical_op_index` へ変更して原本へrestoreし、Forthも `FM-PHASE!` で同じ値を設定する。他の状態・原本コードは変更しない。その後の実engine.clockで、全opのraw32更新を照合する。これは検証用の状態注入であり、実行版に原本C++を組み込むものではない。
 
 固定Sigma0.15.3でrelease単体 **116 checks, 0 failures**、原本 **1610716行exact**、破壊負例8件を2回確認。正規化列SHA-256は `213438a8012eda53e8ae38b9f457c5746300c974f2971372f2685e7b97413cab` で両回一致。旧attackの533488行と旧D/Sを含む1101160行のprefix hashをそれぞれ保持する。release cache rateと全opのraw phase/applied keyにも破壊負例を追加した。既存attack73/D-S45/state2412/phase79/table67343項目の回帰も固定0.15.3で成功。CSM/SSG-EGは依然として範囲外で、実機音声・Forth合成波形一致を主張しない。
+
+
+2599でprepare時にnormalとCSM liveを合成し、edge適用後にCSM liveを消費する処理を追加した。旧2480〜2482のCSM範囲外という記述は当時の履歴。engineのdirty/cadenceと低level毎回prepareの違い、現行CSM範囲と原本比較結果は [FM_CSM.md](FM_CSM.md)。

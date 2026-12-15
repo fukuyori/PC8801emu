@@ -125,3 +125,5 @@ ROM・フォントROM・ゲーム・市販ディスクイメージは本プロ�
 FMのdirty maskとprepare counter、dirty優先とclean4097tick cadence、warm resetのcounter保持は同固定ymfm `ymfm_fm.ipp` のengine prepare/reset規則をForthへ翻訳したBSD-3-Clause部分です。Copyright (c) 2021, Aaron Giles、既存の条件・免責通知を維持します。独自header/APIと専用検証器はMIT、原本engineへのアクセスは検証専用です。
 
 `src/audio/ssg-envelope.fs`の周期counter、16形状のvolumeとhold clamp、`ssg-tone.fs`のEG/固定音量選択は同固定ymfm由来のBSD-3-Clause派生です。Copyright (c) 2021, Aaron Giles、条件・免責全文を各ソース先頭と `vendor/ymfm/LICENSE` に保持します。借用API・明示retrigger接続は独自MIT。[SSG envelope](docs/audio/SSG_ENVELOPE.md)に副作用と検証範囲を記録します。
+
+CSMのTimerA通知・dirty更新とnormal KEYとの合成、prepare後のCSM source消費も固定ymfm `ymfm_fm.ipp::engine_timer_expired` / `prepare` から `fm-state.fs` / `fm-envelope.fs` へ移したBSD-3-Clause派生です。Copyright (c) 2021, Aaron Giles、既存ソース先頭の全文通知を維持します。CSM API/配置・検証wrapperは独自MIT、Timer期限生成は別モジュールです。

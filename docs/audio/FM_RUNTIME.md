@@ -1,6 +1,6 @@
 # Forth FMレジスタ状態（2477）
 
-`src/audio/fm-state.fs` はYM2203の3チャネル・12オペレータのレジスタ状態を扱う。このファイル自体は波形・位相・EGの進行を行わない。位相の独立更新は [FM_PHASE.md](FM_PHASE.md)（2479）に追加した。attack/decay/sustain/releaseのEG進行は [FM_ENVELOPE.md](FM_ENVELOPE.md)（2480〜2482）に追加した。単一operatorと全8algorithm/feedbackは [FM_CHANNEL.md](FM_CHANNEL.md)（2483〜2486）で扱う。CSMの自動キー、タイマー、BUSY、IRQ、SSGの動作は後続。C++を実行時にリンクしない。
+`src/audio/fm-state.fs` はYM2203の3チャネル・12オペレータのレジスタ状態を扱う。このファイル自体は波形・位相・EGの進行を行わない。位相の独立更新は [FM_PHASE.md](FM_PHASE.md)（2479）に追加した。attack/decay/sustain/releaseのEG進行は [FM_ENVELOPE.md](FM_ENVELOPE.md)（2480〜2482）に追加した。単一operatorと全8algorithm/feedbackは [FM_CHANNEL.md](FM_CHANNEL.md)（2483〜2486）で扱う。CSMの明示Timer満了通知と自動キーは [FM_CSM.md](FM_CSM.md)（2599）で接続した。実Timer期限の生成・SSG-EGは後続。C++を実行時にリンクしない。
 
 ## APIと配置
 
@@ -22,7 +22,7 @@
 
 channel=0..2、slot=0..3、register/value=0..255。範囲外や不正なparameter baseは `FM-ARGUMENT-ERROR` (-8900)。書込み引数の検証は状態変更より先に行う。contextポインタの有効性・確保サイズは呼出側の責任。
 
-配置定数はバイト単位。先頭256バイトが有効レジスタ像、`FM-LATCHES` から2CELLが通常/特殊の共有上位ラッチ。続く `FM-EG-COUNTER` (=272byte) の1CELLが全operator共通のuint32 EG x.2カウンタ。続く `FM-PREPARE-COUNT` (=280byte) と `FM-MODIFIED` (=288byte) の各1CELLを2598で追加した。`FM-CHANNELS` (=296byte) から3個の `/FM-CHANNEL` (=8CELL)：キーmask、algorithm、feedback、FB older/newer/in/capture-pending（cell3..6）、予約1CELL。`FM-OPERATORS` から論理channel-major・slot順の12個の `/FM-OPERATOR` (=16CELL)：通常key Boolean、`FM-OP-PHASE` (=1CELL) のuint32位相、cell2..5にEG attenuation/stage/applied normal-key/inverted（最後はSSG-EG後続用）、予約10CELL。`/FM` はSigmaの8バイトCELLで **2024バイト**（2480で2008、2598で2024へ拡張）。予約領域はresetで0にし、今回のwriteでは更新しない。将来の拡張を可能にする余白であり、実機内部状態の配置を表さない。
+配置定数はバイト単位。先頭256バイトが有効レジスタ像、`FM-LATCHES` から2CELLが通常/特殊の共有上位ラッチ。続く `FM-EG-COUNTER` (=272byte) の1CELLが全operator共通のuint32 EG x.2カウンタ。続く `FM-PREPARE-COUNT` (=280byte) と `FM-MODIFIED` (=288byte) の各1CELLを2598で追加した。`FM-CHANNELS` (=296byte) から3個の `/FM-CHANNEL` (=8CELL)：キーmask、algorithm、feedback、FB older/newer/in/capture-pending（cell3..6）、予約1CELL。`FM-OPERATORS` から論理channel-major・slot順の12個の `/FM-OPERATOR` (=16CELL)：通常key Boolean、`FM-OP-PHASE` (=1CELL) のuint32位相、cell2..5にEG attenuation/stage/applied normal-key/inverted（最後はSSG-EG後続用）、cell6にCSM live、予約9CELL。`/FM` はSigmaの8バイトCELLで **2024バイト**（2480で2008、2598で2024へ拡張）。予約領域はresetで0にし、今回のwriteでは更新しない。将来の拡張を可能にする余白であり、実機内部状態の配置を表さない。
 
 2480ではglobal counter1CELLを追加したため、FM-CHANNELS以降のoffsetは8byte移動した。callerは再ロードした `/FM` と配置定数で領域を再確保する。旧raw contextの保存互換は対象外。EGステージ定数と配置定数は循環includeを避けるためfm-state.fsに置く。
 
@@ -67,3 +67,6 @@ PowerShellで `& ./.work/sigma-fixed/bin/sigma.exe tests/audio/fm-state.fs`。
 `.work/fm-prepare/result.json` に実compiler版/command、入力/出力/Sigma hashを保存。Zig0.17.1 C++14 O2、Sigma0.15.3。canonical SHA256: `9c978510d3b56628a7a4f2eb26d36723eec324748a5eac459347a4df1f8c935c`。`--help`確認済み。原本10ファイルsnapshot verify成功、C++は検証専用でruntimeへリンクしない。
 
 既存channel checkerの2583549 scalar行（canonical `0809612f05df28cc8480778a59d87938885c905c2ea825b212d1be31f2ba1c58`）、11一般case753664frame、4CH3 case262144frame、feedback/CH3各81920frameの実ym2203 native波形を再比較し、全て整数exact・旧hash維持。CSM通知/自動KEYは次2599、実TimerA接続・SSG-EG・実機一致は未検証。
+
+
+2599: operator予約cell6をFM-OP-CSM-LIVEへ割当て、normal|CSMのprepare時合成とCSM消費を追加した。サイズ2024/offsetは不変。TimerA mode80専用通知・IRQ enableとの独立・warm reset・原本4000000整数と実ym2203 720000frame exactは [FM_CSM.md](FM_CSM.md)。低level PREPAREとengine cadenceの区別を維持する。

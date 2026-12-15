@@ -48,12 +48,13 @@ FM-OPERATORS 12 /FM-OPERATOR * + CONSTANT /FM
 4 CELLS CONSTANT FM-CH-FB-NEWER
 5 CELLS CONSTANT FM-CH-FB-IN
 6 CELLS CONSTANT FM-CH-FB-PENDING
-\ Operator cells: normal key, phase, EG attenuation/stage/applied-key/invert, ten reserved.
+\ Operator cells: normal key, phase, EG attenuation/stage/applied-key/invert/CSM-live, nine reserved.
 1 CELLS CONSTANT FM-OP-PHASE
 2 CELLS CONSTANT FM-OP-EG-ATTEN
 3 CELLS CONSTANT FM-OP-EG-STAGE
 4 CELLS CONSTANT FM-OP-EG-KEY
 5 CELLS CONSTANT FM-OP-EG-INVERT
+6 CELLS CONSTANT FM-OP-CSM-LIVE
 1 CONSTANT FM-EG-ATTACK
 2 CONSTANT FM-EG-DECAY
 3 CONSTANT FM-EG-SUSTAIN
@@ -78,6 +79,13 @@ FM-OPERATORS 12 /FM-OPERATOR * + CONSTANT /FM
 : FM-REG@ { reg fm -- byte } reg FM-BYTE-CHECK fm + C@ ;
 : FM-KEY-MASK@ ( ch fm -- mask ) FM-CHANNEL @ ;
 : FM-KEY@ ( ch slot fm -- flag ) FM-OPERATOR @ ;
+: FM-CSM-LIVE@ ( ch slot fm -- live ) FM-OPERATOR FM-OP-CSM-LIVE + @ ;
+: FM-CSM-TIMER-EXPIRED { timer fm -- }
+ timer 0 2 WITHIN 0= IF FM-ARGUMENT-ERROR THROW THEN
+ timer 0<> IF EXIT THEN
+ 39 fm FM-REG@ 192 AND 128 <> IF EXIT THEN
+ 4 0 DO 1 2 I fm FM-OPERATOR FM-OP-CSM-LIVE + ! LOOP
+ 4 fm FM-MODIFIED + DUP @ ROT OR SWAP ! ;
 : FM-ALGORITHM@ ( ch fm -- algorithm ) FM-CHANNEL CELL+ @ ;
 : FM-FEEDBACK@ ( ch fm -- feedback ) FM-CHANNEL 2 CELLS + @ ;
 : FM-KEY-WRITE { value fm | ch mask -- }

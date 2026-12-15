@@ -83,9 +83,8 @@ CREATE FM-EG-INCREMENT-TABLE
  ch slot fm FM-SSG-EG-ENABLE? IF FM-EG-UNSUPPORTED-ERROR THROW THEN ;
 : FM-EG-VALIDATE { fm -- }
  3 0 DO 4 0 DO J I fm FM-EG-VALIDATE-OP LOOP LOOP ;
-: FM-EG-PREPARE-OP { ch slot fm | key operator -- }
- ch slot fm FM-EG-VALIDATE-OP
- ch slot fm FM-KEY@ 1 AND TO key ch slot fm FM-OPERATOR TO operator
+: FM-EG-KEY-EDGE { key ch slot fm | operator -- }
+ ch slot fm FM-OPERATOR TO operator
  key operator FM-OP-EG-KEY + @ = IF EXIT THEN
  key operator FM-OP-EG-KEY + !
  key IF
@@ -96,6 +95,11 @@ CREATE FM-EG-INCREMENT-TABLE
  ELSE
   operator FM-OP-EG-STAGE + @ FM-EG-RELEASE < IF FM-EG-RELEASE operator FM-OP-EG-STAGE + ! THEN
  THEN ;
+: FM-EG-PREPARE-OP { ch slot fm | key -- }
+ ch slot fm FM-EG-VALIDATE-OP
+ ch slot fm FM-KEY@ 0<> ch slot fm FM-CSM-LIVE@ 0<> OR 1 AND TO key
+ key ch slot fm FM-EG-KEY-EDGE
+ 0 ch slot fm FM-OPERATOR FM-OP-CSM-LIVE + ! ;
 : FM-EG-PREPARE { fm -- }
  fm FM-EG-VALIDATE 3 0 DO 4 0 DO J I fm FM-EG-PREPARE-OP LOOP LOOP ;
 : FM-EG-OP-CLOCK { counter ch slot fm | operator stage rate shift scaled increment attenuation -- }
