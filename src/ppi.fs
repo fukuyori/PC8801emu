@@ -1,6 +1,6 @@
 \ Intel 8255A caller-owned state. New code, MIT; see LICENSE.
-\ Mode/BSR facts: Intel 8255A/8255A-5 figs6-12, pp3-104/105,3-110..112.
-\ Mode1 INTR includes STB/ACK-high gates from the primary Intel diagrams.
+\ Mode/BSR facts: Intel 8255A/8255A-5 figs6-16, pp3-104/105,3-110..114.
+\ Handshake INTR includes STB/ACK-high gates from primary Intel diagrams.
 \ Control readback follows fixed MAME i8255; not a hardware read guarantee.
 BASE @ DECIMAL
 VOCABULARY PC88-PPI
@@ -56,6 +56,7 @@ $825541 CONSTANT PPI-MAGIC
   THEN port PPI>INTE ppi PPI-FLAG@ AND TO level
  THEN
  mode 2 = IF
+  \ Input and output requests share INTRA but retain independent enables.
   0 PPI>IBF ppi PPI-FLAG@ ppi PPI>INTE2 + @ AND 4 ppi PPI-PC-HIGH? AND
   0 PPI>OBF ppi PPI-FLAG@ ppi PPI>INTE1 + @ AND 6 ppi PPI-PC-HIGH? AND OR TO level
  THEN level port PPI>INTR ppi PPI-FLAG! ;
@@ -85,6 +86,7 @@ $825541 CONSTANT PPI-MAGIC
 : PPI-DRIVE-MASK { port ppi | control -- mask }
  ppi PPI-CHECK DROP port PPI-PORT-CHECK ppi PPI-CONTROL@ TO control
  port CASE
+  \ In mode2 D4 is ignored: ACK low enables A, ACK high tri-states it.
   0 OF 0 ppi PPI-GROUP-MODE 2 = IF 6 ppi PPI-PC-HIGH? IF 0 ELSE 255 THEN
        ELSE control $10 AND IF 0 ELSE 255 THEN THEN ENDOF
   1 OF control 2 AND IF 0 ELSE 255 THEN ENDOF
@@ -127,13 +129,12 @@ $825541 CONSTANT PPI-MAGIC
  ppi PPI-IDLE port PPI-PORT-CHECK
  0 ppi PPI-DRIVE@ TO am TO av 2 ppi PPI-DRIVE@ TO cm TO cv
  byte 255 AND ppi PPI>PINS + port CELLS + ! ppi PPI-SAMPLE-PINS
+ \ Commit all pin/flag changes before publishing A drive then C status.
  0 ppi PPI-DRIVE@ am <> SWAP av <> OR IF 0 ppi PPI-NOTIFY THEN
  2 ppi PPI-DRIVE@ cm <> SWAP cv <> OR IF 2 ppi PPI-NOTIFY THEN ;
 : PPI-MODE! { byte ppi -- }
  ppi PPI-IDLE byte 255 AND TO byte
  byte 128 AND 0= IF PPI-ARGUMENT-ERROR THROW THEN
- \ Mode2 implementation remains private until its separate verification task.
- byte $40 AND IF PPI-UNSUPPORTED-ERROR THROW THEN
  byte ppi PPI>CONTROL + !
  ppi PPI>OUTPUT + 3 CELLS ERASE
  ppi PPI>INPUT-LATCH + 12 CELLS ERASE
@@ -187,7 +188,7 @@ $825541 CONSTANT PPI-MAGIC
  THEN
  1 ppi PPI-GROUP-MODE IF
   bit 0 = IF state 1 PPI>INTR ppi PPI-FLAG! THEN
-   bit 1 = IF state 1 1 ppi PPI-PORT-INPUT? IF PPI>IBF ELSE PPI>OBF THEN ppi PPI-FLAG! 1 ppi PPI-INTR-UPDATE THEN
+  bit 1 = IF state 1 1 ppi PPI-PORT-INPUT? IF PPI>IBF ELSE PPI>OBF THEN ppi PPI-FLAG! 1 ppi PPI-INTR-UPDATE THEN
   bit 2 = IF state 1 PPI>INTE ppi PPI-FLAG! 1 ppi PPI-INTR-UPDATE THEN
  THEN 2 ppi PPI-NOTIFY ;
 : PPI-WRITE { byte reg ppi -- }
