@@ -1,6 +1,6 @@
 # ディスクPPI接続：参照仕様と初版adapter方針
 
-これは2429の設計と接続実装の記録。2604で方針を決定し、2612で`src/disk-ppi-link.fs`のmailbox基盤、2613でCPU read/write wrapperとoriginを実装した。実CPUのport登録は2611の後続範囲。8255 coreのmode0/1/2検証は[PPI.md](PPI.md)、CPU時刻は[TIME.md](TIME.md)、配送は[NOTIFICATIONS.md](NOTIFICATIONS.md)を参照する。
+これは2429の設計と接続実装の記録。2604で方針を決定し、2612で`src/disk-ppi-link.fs`のmailbox基盤、2613でCPU read/write wrapperとoriginを実装した。2611の[MAIN/SUB port接続](DISK_PPI_IO.md)は別モジュール。8255 coreのmode0/1/2検証は[PPI.md](PPI.md)、CPU時刻は[TIME.md](TIME.md)、配送は[NOTIFICATIONS.md](NOTIFICATIONS.md)を参照する。
 
 ## 調査対象と出典
 
@@ -71,7 +71,7 @@ MAINは`CYCLES @ MAIN-HZ T>NS`、SUBは`CYCLES @ SUB-HZ T>NS`。元はCPU port h
 
 ## API案・所有権・失敗
 
-以下は設計時のAPI候補。ATTACHは後続範囲で、実装済みwordと制約は直後の節に示す。
+以下は設計時のAPI候補。実装済みwordと制約は直後の節に示す。ATTACHの実装は[port接続](DISK_PPI_IO.md)を参照する。
 
 | 候補API | 契約案 |
 | --- | --- |
@@ -132,4 +132,4 @@ linkと両PPIは保留イベントより長く生存させる。初版は単一b
 - real Z80 IN/OUTのMAIN/SUB CYCLES marker、高位port bit、時刻0・同時刻・遅配・WAIT・先行INの限界。
 - immutable payload、複数保留、queue満杯・callback例外、停止/続行、reset後の古い通知不在、2CPU context/RAM非混在。
 
-実ROM通信・ディスク起動は未実施。現在のadapter試験で実CPU port接続が完成したとはしない。
+実ROM通信・ディスク起動は未実施。このadapter単体試験とは別に、[port接続](DISK_PPI_IO.md)で人工Z80による通信を検証する。
