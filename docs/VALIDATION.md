@@ -21,6 +21,8 @@ zig build -Doptimize=fast --prefix <リポジトリ>/.work/sigma-fixed --cache-d
 
 ## 固定実行版で確認した範囲
 
+以下は2402の基盤統合時点の再検証記録。後続の機能追加で試験数や構造サイズが増えた場合は、各機能文書とtqueに追加結果を記録する。
+
 | 系列 | 結果 |
 | --- | --- |
 | core（Z80・context・I/O） | 2720項目成功 |

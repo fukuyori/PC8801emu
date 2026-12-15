@@ -75,9 +75,12 @@ Sigmaの指定リビジョンでは以下が連続することを実行時に確
 | RUN-LIMIT〜BUS-BYTE CELL+（6セル） | 48 |
 | READ-PAGES、WRITE-PAGES（各256セル） | 4096 |
 | CONTEND-PAGES | 256 |
-| 合計（CPUごとの退避） | 4656 |
+| INT-ACK-XT（追加1セル、保存先CTX-ACK=4656） | 8 |
+| 合計（CPUごとの退避） | 4664 |
 
 OPS、HL-VAR、INDEXEDは命令生成用の作業変数なので退避対象外。CPU別RAMは別途確保し、切り替え時に64KiB全体をコピーしない。共有命令表とフラグ表は変更しない。
+
+追加のINT応答hookはBUS-BYTE直後に宣言するが、既存6セルのevent範囲には含めない。保存先は既存ページ表の後ろに置き、READ/WRITE/CONTEND-PAGESのoffsetと既存38セルの配置を維持する。hookは全IMのINT受理時に1回呼び、R/IFF更新後・サイクル加算前の返値下位8bitをBUS-BYTEへ保存する。0なら従来の固定BUS-BYTEを使い、POWER-ONはhookを0に戻す。
 
 初版のCPU APIは `CPU-SAVE`、`CPU-RESTORE`、`CPU-SELECT`、`CPU-INIT`、`CPU-RUN`、`CPU-FLUSH` を基準とする。RUNの期限はCPU自身のT-stateで、終了時に命令の超過分がある。I/Oハンドラから別CPUを再帰実行せず、イベントを通知して命令境界で切り替える。
 

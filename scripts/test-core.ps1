@@ -18,6 +18,7 @@ try {
         'tests/z80/context-select.fs',
         'tests/z80/context-instructions.fs',
         'tests/z80/context-interrupts.fs',
+        'tests/z80/context-ack.fs',
         'tests/z80/context-im0-io.fs',
         'tests/z80/context-run.fs',
         'tests/io/dispatch.fs'

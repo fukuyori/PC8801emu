@@ -151,6 +151,7 @@ TEXT: SZP ( byte -- flags ) SZP-FLAGS + C@
 VARIABLE RUN-LIMIT VARIABLE STOP-AT
 VARIABLE INT-FROM VARIABLE INT-UNTIL VARIABLE NMI-AT
 VARIABLE BUS-BYTE \ what the CPU reads from the data bus when it takes an interrupt; 255 on most machines
+VARIABLE INT-ACK-XT \ local extension: 0 or accepted-INT callback ( -- byte ), CPU-specific
 : EVENT-AT ( -- cycle ) RUN-LIMIT @ NMI-AT @ MIN IFF1 @ IF INT-FROM @ MIN THEN ;
 : STOP-UPDATE ( -- ) HALTED @ IF 0 ELSE EVENT-AT THEN STOP-AT ! ;
 : INT-SET ( from until -- ) INT-UNTIL ! INT-FROM ! STOP-UPDATE ;
@@ -162,6 +163,7 @@ VARIABLE BUS-BYTE \ what the CPU reads from the data bus when it takes an interr
 : TAKE-INT ( -- )
  P-AT @ R.R @ = IF R.F @ 251 AND R.F ! THEN \ just after LD A,I or LD A,R, P/V reads as 0
  1 R.R +! 0 IFF1 ! 0 IFF2 !
+ INT-ACK-XT @ ?DUP IF EXECUTE 255 AND BUS-BYTE ! THEN
  \ Local extension: IM0 NOP is normal NOP (4T) + two interrupt wait states.
  \ It clears HALT but does not push a return address or change PC/SP/WZ.
  R.IM @ 0= BUS-BYTE @ 0= AND IF 6 +T 0 HALTED ! EXIT THEN
@@ -438,5 +440,5 @@ $BB OP: -1 OUT-BLOCK R.BC 1+ C@ IF R.BC @ SWAP IO-AGAIN ELSE DROP THEN ;OP
 : POWER-ON ( -- )
  0 CYCLES ! 0 R.R ! 65535 AF! 65535 R.SP ! 0 R.BC ! 0 R.DE ! 0 R.HL ! 0 R.IX ! 0 R.IY !
  0 R.AF' ! 0 R.BC' ! 0 R.DE' ! 0 R.HL' ! 255 BUS-BYTE ! NEVER NMI-AT ! NEVER INT-FROM ! NEVER INT-UNTIL !
- 0 RUN-LIMIT ! RESET ;
+ 0 INT-ACK-XT ! 0 RUN-LIMIT ! RESET ;
 POWER-ON
