@@ -45,6 +45,13 @@ $7FFFFFFFFFFFFFFF CONSTANT FDC-IRQ-TIME-MAX
 : FDC-IRQ-NEXT@ ( irq -- ns-or-minus1 ) FDC-IRQ-CHECK FIRQ>NEXT + @ ;
 : FDC-IRQ-PCN@ { unit irq -- byte }
  irq FDC-IRQ-CHECK DROP unit (FIRQ-UNIT) irq FIRQ>PCN + unit CELLS + @ ;
+: FDC-IRQ-FIRST { irq -- unit-or-minus1 }
+ irq FDC-IRQ-CHECK DROP
+ 4 0 DO irq FIRQ>PENDING + @ 1 I LSHIFT AND IF I UNLOOP EXIT THEN LOOP -1 ;
+: FDC-IRQ-CONSUME { unit irq -- }
+ irq (FIRQ-MUTATE) unit (FIRQ-UNIT)
+ irq FIRQ>PENDING + @ 1 unit LSHIFT AND 0= IF FDC-IRQ-STATE-ERROR THROW THEN
+ irq FIRQ>PENDING + @ 1 unit LSHIFT INVERT AND irq FIRQ>PENDING + ! ;
 : FDC-IRQ-REASON@ { unit irq -- st0 pcn kind filled }
  irq FDC-IRQ-CHECK DROP unit (FIRQ-UNIT)
  irq FIRQ>ST0 + unit CELLS + @ unit irq FDC-IRQ-PCN@
