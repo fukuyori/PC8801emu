@@ -1,0 +1,74 @@
+\ Integer CRTC geometry/timestamps. New Forth code, MIT; docs/VIDEO_TIME.md.
+[UNDEFINED] PC88-CRTC [IF] INCLUDE ./crtc.fs [THEN]
+[UNDEFINED] PC88-TIME [IF] INCLUDE ./time.fs [THEN]
+BASE @ DECIMAL
+VOCABULARY PC88-VIDEO-TIME
+ALSO PC88-CRTC ALSO PC88-TIME ALSO PC88-VIDEO-TIME DEFINITIONS
+-9050 CONSTANT VT-STATE-ERROR
+-9051 CONSTANT VT-CONFIG-ERROR
+-9052 CONSTANT VT-INDEX-ERROR
+$5654494D CONSTANT VT-MAGIC
+14318181 CONSTANT VT-15-HZ
+21052600 CONSTANT VT-24-HZ
+0 CONSTANT VT>MAGIC
+1 CELLS CONSTANT VT>READY
+2 CELLS CONSTANT VT>ORIGIN
+3 CELLS CONSTANT VT>HZ
+4 CELLS CONSTANT VT>HVISIBLE
+5 CELLS CONSTANT VT>HTOTAL
+6 CELLS CONSTANT VT>VVISIBLE
+7 CELLS CONSTANT VT>VTOTAL
+8 CELLS CONSTANT VT>FRAME-PIXELS
+9 CELLS CONSTANT VT>SKIP
+10 CELLS CONSTANT VT>FORMAT
+11 CELLS CONSTANT /VIDEO-TIME
+: VT-CHECK ( context -- context )
+ DUP 0= IF VT-STATE-ERROR THROW THEN
+ DUP VT>MAGIC + @ VT-MAGIC <> IF VT-STATE-ERROR THROW THEN ;
+: VT-READY ( context -- context )
+ VT-CHECK DUP VT>READY + @ 0= IF VT-STATE-ERROR THROW THEN ;
+: VT-INIT ( context -- )
+ DUP 0= IF VT-STATE-ERROR THROW THEN
+ DUP /VIDEO-TIME ERASE VT-MAGIC SWAP VT>MAGIC + ! ;
+: VT-RATE ( khz -- hz )
+ CASE 15 OF VT-15-HZ ENDOF 24 OF VT-24-HZ ENDOF VT-CONFIG-ERROR THROW ENDCASE ;
+: VT-CONFIG { crtc khz origin context | hz htotal hv vv vtotal -- }
+ context VT-CHECK DROP crtc CRTC-CHECK DROP khz VT-RATE TO hz
+ origin TIME-NONNEGATIVE DROP
+ crtc CRTC>COMMAND + @ $E0 AND 0= crtc CRTC>COUNT + @ 4 < AND
+ IF VT-CONFIG-ERROR THROW THEN
+ crtc CRTC-COLUMNS 8 * TO hv
+ crtc CRTC-COLUMNS crtc CRTC-HBLANK-COLUMNS + 8 * TO htotal
+ crtc CRTC-ROWS crtc CRTC-SCANLINES * TO vv
+ crtc CRTC-ROWS crtc CRTC-VBLANK-ROWS + crtc CRTC-SCANLINES * TO vtotal
+ hz context VT>HZ + ! origin context VT>ORIGIN + !
+ hv context VT>HVISIBLE + ! htotal context VT>HTOTAL + !
+ vv context VT>VVISIBLE + ! vtotal context VT>VTOTAL + !
+ htotal vtotal * context VT>FRAME-PIXELS + !
+ crtc CRTC-SKIP? context VT>SKIP + !
+ crtc CRTC>FORMAT + context VT>FORMAT + 5 MOVE TRUE context VT>READY + ! ;
+: VT-ADD { left right -- sum }
+ left TIME-NONNEGATIVE DROP right TIME-NONNEGATIVE DROP
+ right TIME-MAX left - > IF TIME-RANGE-ERROR THROW THEN left right + ;
+\ Keep both remainders: floor(a)+floor(b) alone loses their carry.
+: VT-PIXEL-AT { index offset context | hz ra qa rb qb carry -- ns }
+ context VT-READY DROP index TIME-NONNEGATIVE DROP
+ offset 0 context VT>FRAME-PIXELS + @ WITHIN 0= IF VT-INDEX-ERROR THROW THEN
+ context VT>HZ + @ TO hz
+ index context VT>FRAME-PIXELS + @ NS-PER-SECOND * hz TIME-SCALE/MOD TO qa TO ra
+ offset NS-PER-SECOND hz TIME-SCALE/MOD TO qb TO rb
+ ra rb + hz >= IF 1 ELSE 0 THEN TO carry
+ qa qb VT-ADD carry VT-ADD context VT>ORIGIN + @ VT-ADD ;
+: VT-FRAME-AT ( index context -- ns ) 0 SWAP VT-PIXEL-AT ;
+: VT-LINE-OFFSET { line context -- pixels }
+ context VT-READY DROP
+ line 0 context VT>VTOTAL + @ WITHIN 0= IF VT-INDEX-ERROR THROW THEN
+ line context VT>HTOTAL + @ * ;
+: VT-LINE-AT { index line context -- ns }
+ index line context VT-LINE-OFFSET context VT-PIXEL-AT ;
+: VT-HBLANK-AT { index line context -- ns }
+ index line context VT-LINE-OFFSET context VT>HVISIBLE + @ + context VT-PIXEL-AT ;
+: VT-VBLANK-AT { index context -- ns }
+ context VT-READY DROP index context VT>VVISIBLE + @ context VT>HTOTAL + @ * context VT-PIXEL-AT ;
+PREVIOUS PREVIOUS PREVIOUS DEFINITIONS
+BASE !
