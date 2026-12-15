@@ -1,6 +1,6 @@
 # YM2203のレジスタbusとSSG I/O
 
-`src/audio/opn-io.fs` はYM2203のaddress/data/status bus、SSGのraw registerとPA/PB方向、BUSY、prescale選択metadataを提供する。timer進行・IRQは2475、SSGのtone/noise/envelopeは2472〜2474、warm resetとMAIN44/45への接続は2578の担当で、今回のstatus読出しをtimer完成とは扱わない。
+`src/audio/opn-io.fs` はYM2203のaddress/data/status bus、SSGのraw registerとPA/PB方向、BUSY、prescale選択metadata、表現済状態のwarm resetを提供する。timer進行・IRQは2475、SSGのtone/noise/envelopeは2472〜2474、MAIN44/45への接続は2584の担当で、今回のstatus読出しをtimer完成とは扱わない。
 
 固定ymfm `7c14828549bcfc0fde5347aa32518eb25386d68b` の[ym2203 bus](https://github.com/aaronsgiles/ymfm/blob/7c14828549bcfc0fde5347aa32518eb25386d68b/src/ymfm_opn.cpp#L693)、[ssg read/write](https://github.com/aaronsgiles/ymfm/blob/7c14828549bcfc0fde5347aa32518eb25386d68b/src/ymfm_ssg.cpp#L237)、[方向bit定義](https://github.com/aaronsgiles/ymfm/blob/7c14828549bcfc0fde5347aa32518eb25386d68b/src/ymfm_ssg.h#L124)をForthへ移したBSD-3-Clause派生物。Copyright(c)2021 Aaron Giles、全文をsource先頭に保持する。独自caller-owned配置・時間検査・callback APIはMIT。
 
@@ -11,6 +11,7 @@
 | API | スタックと契約 |
 | --- | --- |
 | `OPN-INIT` | `( fm opn -- )` cold bus初期化。nullは変更前に拒否 |
+| `OPN-WARM-RESET` | `( opn -- )` 現時刻のまま表現済engine/register状態をreset。EG counterなどを保持 |
 | `OPN-ADDRESS!` | `( byte now opn -- )` addressを選び、2D/2E/2Fならprescale metadataを変更 |
 | `OPN-DATA!` | `( byte now opn -- )` 選択registerへ書込み、BUSY期限を更新 |
 | `OPN-DATA@` | `( now opn -- byte )` SSG dataだけを読む。選択addressが10H以上なら0 |
@@ -33,7 +34,7 @@ address書込みはBUSYを開始しない。data書込みはSSG/FMのどちら�
 
 00〜0Fのdata書込みは16byteのraw SSG latchへ格納し、10〜FFは既存FM-WRITEへ渡す。SSG各registerの不要bitもreadbackではそのまま返し、音声側のbit maskは消費側の担当。FM registerをdata portから読み返すことはできず0を返す。タイマーflagの自動設定、mode27Hによるtimer制御/flag解除、IRQ出力は未接続。
 
-SSG reg7 bit6/7はそれぞれPA/PBで、1=output、0=input。input modeではinput callbackを呼び、0xtならFFを返す。output modeのreadは保存済みE/F latchを返す。input中でもE/Fのwriteはlatchに残るが外部outputを呼ばず、output中のE/F writeだけobserverを呼ぶ。方向reg7の変更だけではlatchを外部へflushしない。0xtのoutputは無操作。
+SSG reg7 bit6/7はそれぞれPA/PBで、1=output、0=input。input modeではinput callbackを呼び、0xtなら本プロジェクトの未接続入力方針としてFFを返す。ymfm_interface基底のexternal_read既定値は0であり、基底と同じ既定値という意味ではない。output modeのreadは保存済みE/F latchを返す。input中でもE/Fのwriteはlatchに残るが外部outputを呼ばず、output中のE/F writeだけobserverを呼ぶ。方向reg7の変更だけではlatchを外部へflushしない。0xtのoutputは無操作。
 
 SSG0D shape書込みは今回raw保存のみ。同値を書き直したときも本来のenvelope resetが必要になるので、後続SSG実装はraw値のpollだけで完結させず各writeを受け取る接続を追加する。今回tone/noise/envelopeの進行を実装したとはしない。
 
@@ -53,7 +54,15 @@ outputはlatchまたはFM、BUSY期限、NOWをcommitした後に呼ぶobserver�
 
 dataの値ではなくaddressの選択だけで変わる。prescale 6/3/2のnative FM dividerは72/36/24 chipclocks、SSG effective clock比は1/2、1、2。出力fidelityごとの `ym2203::sample_rate()` とnative tickは区別する。今回変更するのはmetadataとBUSY長だけで、FM tick進行、timer予約、SSG再標本化を動かす接続は後続で行う。
 
-constructorのprescale6と、既存ymfm engineのwarm resetは別である。warm resetはaddress/prescaleを保持し、FMのEG counter等もconstructor状態へ戻さない。既存FM-RESETはcold初期化なので、今回warm reset APIとして流用しない。
+constructorのprescale6と、既存ymfm engineのwarm resetは別である。ym2203自身にm_prescaleというfieldはなく、実体はm_fm.clock_prescaleで、update_prescaleがfidelity用のFM samples/outputとSSG resampler関数を設定する。warm resetはこの値を保持し、update_prescaleを呼ばない。native周期metadataとfidelity/output rateを混同しない。
+
+## warm resetの範囲
+
+`OPN-WARM-RESET` は、address、prescale、NOW、hostのBUSY期限、callback設定、borrowed FM bindingを保持する。診断statusflagsとSSG raw16を0へ戻し、FMは既存FM-RESETでregister/周波数latch/phase/EG/operator key/SSG invert/channel feedback historyをresetするが、FM-EG-COUNTERだけを退避・復元する。未完captureのpending bookkeepingも0へ戻す。外部GPIO callbackは呼ばない。
+
+固定ymfmのfm_engine.resetはEG counterを保持し、channel.resetは古い/新しいfeedbackとfeedback-inを0にする。operator.resetはphase0、attenuation1023、release、invert/key0に戻す。既存FM-RESETはcold resetなので単独ではEG counterも0になり、warmとしてはそのまま使えない。
+
+wholechipのpublic save_restoreでは、warm後にaddress、clock_prescale、EG counterに加えてengine total-clocks/IRQ mask、ym2203 last-FM、resamplerのsample index/last SSG outputが保持されることも確認した。後者の未表現fieldを新しく作ったり、完全chip warm状態と一致したと称したりしない。SSG発振器/timer等を接続する後続作業では、そのengine resetとtimer取消も統合する必要がある。今回のAPIは表現済FM/register/bus状態のwarm resetで、最終音声やresamplerの復元試験ではない。
 
 ## PC-88の配線参照
 
@@ -63,6 +72,11 @@ constructorのprescale6と、既存ymfm engineのwarm resetは別である。war
 
 ```text
 <Sigma実行ファイル> tests/audio/opn-io.fs
+python scripts/check-opn-bus.py --sigma <Sigma実行ファイル> --zig <Zig実行ファイル>
 ```
 
-固定Sigma 0.15.3、SHA-256 `46f3a203f252163f7cc81562cc7e7cca529bb10a5241c2b5246f39a2d5f16c82` で3692件が成功した。SSG00〜0Dの全raw byte、4方向組合せ、E/F read latch、callback有無・時刻・例外前後commit、FM register転送、BUSY前/期限/後、prescale metadata、過去/負/巨大時刻、null/未初期化、2chip/FMの全状態独立を含む。warm reset、MAIN44/45、音声波形、実timer/IRQの完成を意味しない。
+固定Sigma 0.15.3、SHA-256 `46f3a203f252163f7cc81562cc7e7cca529bb10a5241c2b5246f39a2d5f16c82` で3724件が成功した。既存bus/GPIO/BUSY試験にwarm field保持、raw SSGとpending bookkeeping reset、callback非通知、同時刻の繰返しwarmを追加した。
+
+検証専用 `tests/audio/reference/opn-bus.cpp` は未改変ymfmをincludeし、公開save_restoreだけで前後状態を取得・検査する。private/protectedのアクセス変更は行わない。固定保存長はwholechip482、engine405、operator10、channel6bytesとしてguardし、serialized fieldとdebug operator/channelの公開save_restoreを照合する。prescale6/3/2×EG counter5値（0、1、2、12345678H、FFFFFFFFH）で、表現済状態の**5445行がForthとexact一致**、checkerの5変異も拒否した。入力hostは本プロジェクトの未接続入力方針へ合わせ、external_readを明示FFで実装する。
+
+generated Forth、実行体、cacheは `.work/opn-bus/` に置く。原本manifest、compile/実行終了codeと完了行も検査する。referenceのC++は検証専用で、実行時音源へリンクしない。MAIN44/45、音声波形、実timer/IRQの完成を意味しない。

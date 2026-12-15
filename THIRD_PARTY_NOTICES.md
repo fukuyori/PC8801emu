@@ -56,6 +56,8 @@ routingとcarrier合成を分離し、各carrierを個別にsigned shiftしま�
 
 `src/audio/opn-io.fs`のaddress/data/status、BUSY、SSG port方向とprescalerは、同固定ymfm `ymfm_opn.cpp/ymfm_ssg.cpp/.h`からForthへ移したBSD-3-Clause派生物です。Copyright (c) 2021, Aaron Giles、条件・免責全文をForth先頭に保持。独自104byte配置、borrowed FM、整数chipclock検査、callbackのcommit契約はMIT。timer/IRQ・SSG波形とwarm reset/MAIN配線はこの段階では未接続です。[OPN I/O](docs/audio/OPN_IO.md)に採用範囲を記録します。
 
+OPNの表現済状態にはwarm resetを追加し、EGcounter・address・prescale・BUSY等を保持してregister/履歴をresetします。原本の公開save_restoreと5445行を比較しました。未表現のlastFM/resampler/SSG発振器の状態までForthが一致したとはしません。未接続inputのFFは本プロジェクト方針で、ymfm基底external_readの既定0とは異なります。
+
 ## MAME由来のIRQ制御
 
 `src/irq.fs`は固定MAME `922fe7634458e210f17941c021cf597fa391323e`の`src/mame/nec/pc8001.cpp`（Curt Coder, Angelo Salese）と`src/devices/machine/i8214.cpp`（Curt Coder）の制御を、正規化したPC-88用状態へForthで移したBSD-3-Clause派生物です。著作権表示と条件全文は`LICENSES/BSD-3-Clause-MAME.txt`に保持します。割込番号の反転をlogical source番号へ統一し、caller-owned配置・診断API・引数検証を追加しました。MAMEの`int_dis_hack`を含む採用方針とQUASI88との差異は [IRQ](docs/IRQ.md) を参照。原本の実行コードをネイティブ部品としてリンクしません。

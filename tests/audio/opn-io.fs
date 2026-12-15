@@ -132,4 +132,28 @@ VARIABLE SEEN-NOW VARIABLE SEEN-CONTEXT VARIABLE SEEN-DATA VARIABLE SEEN-BUSY
  $34 $30 0 OPN-A WRITE-REG $A5 $E 10 OPN-A WRITE-REG $2F 20 OPN-A OPN-ADDRESS!
  OPN-B /OPN SAVED /OPN COMPARE 0 S" independent other chip complete state" CHECK
  FM-B /FM SAVED-FM /FM COMPARE 0 S" independent other borrowed FM" CHECK ;
-TEST-COLD TEST-REGISTERS TEST-GPIO TEST-BUSY TEST-PRESCALE TEST-ERRORS TEST-INDEPENDENCE TEST-END BYE
+: TEST-WARM ( -- )
+ FRESH ['] INPUT-A ['] INPUT-B OPN-A OPN-INPUTS!
+ ['] OUTPUT-A ['] OUTPUT-B OPN-A OPN-OUTPUTS!
+ $2F 100 OPN-A OPN-ADDRESS! $C0 7 100 OPN-A WRITE-REG $55 $E 100 OPN-A WRITE-REG
+ 3 OPN-A OPN-STATUS-FLAGS! FM-A /FM $5A FILL $12345678 FM-A FM-EG-COUNTER + !
+ OPN-A OPN-WARM-RESET
+ OPN-A OPN-ADDRESS@ $E S" warm reset retains address" CHECK
+ OPN-A OPN-PRESCALE@ 2 S" warm reset retains prescale" CHECK
+ OPN-A OPN>NOW + @ 100 S" warm reset retains host time" CHECK
+ OPN-A OPN>BUSY-END + @ 164 S" warm reset retains host BUSY deadline" CHECK
+ OPN-A OPN>INPUT-A + @ ['] INPUT-A S" warm reset retains input configuration" CHECK
+ OPN-A OPN>OUTPUT-A + @ ['] OUTPUT-A S" warm reset retains output configuration" CHECK
+ OPN-A OPN>FM + @ FM-A S" warm reset retains FM binding" CHECK
+ OPN-A OPN>STATUS + @ 0 S" warm reset clears represented status flags" CHECK
+ FM-A FM-EG-COUNTER + @ $12345678 S" warm reset retains EG counter" CHECK
+ 16 0 DO I OPN-A OPN-SSG-REG@ 0 S" warm reset clears raw SSG registers" CHECK LOOP
+ 3 0 DO
+  I FM-A FM-CHANNEL FM-CH-FB-PENDING + @ 0 S" warm reset clears pending capture bookkeeping" CHECK
+ LOOP
+ FM-B FM-RESET $12345678 FM-B FM-EG-COUNTER + !
+ FM-A /FM FM-B /FM COMPARE 0 S" all other represented FM fields return to reset state" CHECK
+ OUT-A-COUNT @ 1 S" warm reset does not emit GPIO callback" CHECK
+ 100 OPN-A OPN-DATA@ $23 S" cleared direction returns port to configured input" CHECK
+ OPN-A OPN-WARM-RESET 100 OPN-A OPN-STATUS@ $80 S" repeated warm reset keeps host BUSY" CHECK ;
+TEST-COLD TEST-REGISTERS TEST-GPIO TEST-BUSY TEST-PRESCALE TEST-ERRORS TEST-INDEPENDENCE TEST-WARM TEST-END BYE
