@@ -12,6 +12,7 @@ UPSTREAM = "https://github.com/fukuyori/ForthSigma"
 FILES = (
     "LICENSE", "VERSION", "emu/6502/bus.fs", "emu/z80/cpu.fs", "emu/z80/z80.fs",
     "emu/z80/tests/run.fs",
+    "emu/z80/tests/steps.fs", "emu/z80/tests/public.py", "emu/z80/bench/mix.fs",
 )
 ROOT = Path(__file__).resolve().parents[1]
 

@@ -19,6 +19,15 @@ Z80の回帰試験は、リポジトリのルートで次のように実行し�
 
 Linux・macOSでは `sigma tests/z80/run.fs` でも実行できます。テストはROMやデスクトップを必要としません。
 
+単命令のレジスタ・メモリ・各T-stateを比較する最小試験と、CPUだけの人工ベンチもあります。
+
+```text
+python tests/z80/public.py <Sigma実行ファイル> tests/z80/synthetic
+sigma tests/z80/mix.fs -e "ALSO Z80 1 MIX-TIME BYE"
+```
+
+ベンチはZX Spectrum相当の人工負荷で、PC-88の画面・ディスク・音源や実動作速度を測ったものではありません。
+
 ROM・ゲーム・ディスクイメージは含みません。手元のデータはGit除外対象の `roms/` に置きます。単独実行ファイルにも含めず、起動後に外部ファイルから読み込みます。
 
 新規コードのライセンスはMITです。取り込むコードのライセンスは各出典に従います。

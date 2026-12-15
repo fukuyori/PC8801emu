@@ -32,6 +32,21 @@
       "path": "emu/z80/tests/run.fs",
       "git_blob": "9cca5654760a4464d89739289d76d25e3ecb5f23",
       "sha256": "07813a9c4af63d535d4cdb8e0a47aa6b90ea74a1706299a9528c2cb7354c4bef"
+    },
+    {
+      "path": "emu/z80/tests/steps.fs",
+      "git_blob": "410a6b7859fa4ea1bb0bd2f9323b7d03c3d92ae4",
+      "sha256": "557693d485e6ec5478277f2e1f756b99e357f5d6141d43db01a348719e0a56c5"
+    },
+    {
+      "path": "emu/z80/tests/public.py",
+      "git_blob": "c8e492944c47d22bd0474fe8f76d8f3c61b6b6b9",
+      "sha256": "aa2ad4dd10ce9c81d91c1ddaea7f6edfb99c70c32e03f7c4e56aaa395c64e01a"
+    },
+    {
+      "path": "emu/z80/bench/mix.fs",
+      "git_blob": "005bcff645c65f6e236266ffde4debbb425f7eca",
+      "sha256": "11b60e3da0ad620307fbc66c1592a80ece5452f46d4bd5d67b1de3b8066d105c"
     }
   ]
 }

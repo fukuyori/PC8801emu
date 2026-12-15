@@ -13,6 +13,8 @@
 - 検査情報: `vendor/sigma/manifest.json` に各ファイルのGit blob IDとSHA-256を記録。
 - 実行用: `src/z80/bus.fs` と `src/z80/cpu.fs` は原本とバイト一致。`src/z80/z80.fs` はローダーの配置とINCLUDEをソースファイル相対に変更したもの。
 - 回帰試験: `vendor/sigma/emu/z80/tests/run.fs` に原本を保持。`tests/z80/run.fs` は先頭の出典・実行例とINCLUDE先だけを変更したもの。
+- 単命令/ベンチ: `vendor/sigma/emu/z80/tests/{steps.fs,public.py}` と `vendor/sigma/emu/z80/bench/mix.fs` に原本を保持。`tests/z80/` へ実行用を配置し、ForthのINCLUDEと出典・実行例を変更。Pythonはパス、引数案内、空入力/プロセス失敗の検出、リポジトリ内一時ファイルを改善した。
+- `tests/z80/synthetic/nop.json` は本プロジェクトで作成した最小データ。外部のSingleStepTests本体は含めない。
 - 再取得: `python scripts/snapshot-sigma.py --source <SigmaのローカルGitチェックアウト>`。この補助は固定版の原本だけを更新し、実行用のローカル変更を上書きしない。
 
 MITの原文は `vendor/sigma/LICENSE` に保持する。以後、実行用ソースを修正したときはこの節へ変更内容を追記する。
