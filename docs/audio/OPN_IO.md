@@ -1,6 +1,6 @@
 # YM2203のレジスタbusとSSG I/O
 
-`src/audio/opn-io.fs` はYM2203のaddress/data/status bus、SSGのraw registerとPA/PB方向、BUSY、prescale選択metadata、表現済状態のwarm resetを提供する。timer進行・IRQは2475、SSGのtone/noise/envelopeは2472〜2474、MAIN44/45への接続は2584の担当で、今回のstatus読出しをtimer完成とは扱わない。
+`src/audio/opn-io.fs` はYM2203のaddress/data/status bus、SSGのraw registerとPA/PB方向、BUSY、prescale選択metadata、表現済状態のwarm resetを提供する。MAIN44/45の接続は [OPN_MAIN.md](OPN_MAIN.md) を参照。timer進行・IRQは2475、SSGのtone/noise/envelopeは2472〜2474で、今回のstatus読出しをtimer完成とは扱わない。
 
 固定ymfm `7c14828549bcfc0fde5347aa32518eb25386d68b` の[ym2203 bus](https://github.com/aaronsgiles/ymfm/blob/7c14828549bcfc0fde5347aa32518eb25386d68b/src/ymfm_opn.cpp#L693)、[ssg read/write](https://github.com/aaronsgiles/ymfm/blob/7c14828549bcfc0fde5347aa32518eb25386d68b/src/ymfm_ssg.cpp#L237)、[方向bit定義](https://github.com/aaronsgiles/ymfm/blob/7c14828549bcfc0fde5347aa32518eb25386d68b/src/ymfm_ssg.h#L124)をForthへ移したBSD-3-Clause派生物。Copyright(c)2021 Aaron Giles、全文をsource先頭に保持する。独自caller-owned配置・時間検査・callback APIはMIT。
 
@@ -79,4 +79,4 @@ python scripts/check-opn-bus.py --sigma <Sigma実行ファイル> --zig <Zig実�
 
 検証専用 `tests/audio/reference/opn-bus.cpp` は未改変ymfmをincludeし、公開save_restoreだけで前後状態を取得・検査する。private/protectedのアクセス変更は行わない。固定保存長はwholechip482、engine405、operator10、channel6bytesとしてguardし、serialized fieldとdebug operator/channelの公開save_restoreを照合する。prescale6/3/2×EG counter5値（0、1、2、12345678H、FFFFFFFFH）で、表現済状態の**5445行がForthとexact一致**、checkerの5変異も拒否した。入力hostは本プロジェクトの未接続入力方針へ合わせ、external_readを明示FFで実装する。
 
-generated Forth、実行体、cacheは `.work/opn-bus/` に置く。原本manifest、compile/実行終了codeと完了行も検査する。referenceのC++は検証専用で、実行時音源へリンクしない。MAIN44/45、音声波形、実timer/IRQの完成を意味しない。
+generated Forth、実行体、cacheは `.work/opn-bus/` に置く。原本manifest、compile/実行終了codeと完了行も検査する。referenceのC++は検証専用で、実行時音源へリンクしない。MAIN44/45は別のglue試験で確認し、この原本比較自体が音声波形、実timer/IRQの完成を意味するものではない。

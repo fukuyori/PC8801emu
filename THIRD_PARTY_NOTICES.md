@@ -54,9 +54,11 @@ release rate（RR*4+2へkeyscaleを加算し最大63）、releaseの線形増分
 
 routingとcarrier合成を分離し、各carrierを個別にsigned shiftします。O4を初期値として必要なO1/O2/O3を順に加え、追加のたびに`[-clipmax-1, clipmax]`へclipする原本順を保持します。O4単独carrierには無条件clipを加えません。同原本`fm_channel::clock/output_4op`由来の2段feedback履歴shiftとFB1〜7のO1変調も追加しました。独自配置はchannel予約cell3〜6をolder/newer/in/pendingへ割り当て、純粋getterを保つ明示CAPTUREと順序検査を加えたMIT部分です。FB0でも毎tick保存し、KEY/周波数変更で履歴をresetしません。原本の公開6byte状態と実ym2203 native波形へ照合し、CSM・SSG-EGは後続です。
 
-`src/audio/opn-io.fs`のaddress/data/status、BUSY、SSG port方向とprescalerは、同固定ymfm `ymfm_opn.cpp/ymfm_ssg.cpp/.h`からForthへ移したBSD-3-Clause派生物です。Copyright (c) 2021, Aaron Giles、条件・免責全文をForth先頭に保持。独自104byte配置、borrowed FM、整数chipclock検査、callbackのcommit契約はMIT。timer/IRQ・SSG波形とwarm reset/MAIN配線はこの段階では未接続です。[OPN I/O](docs/audio/OPN_IO.md)に採用範囲を記録します。
+`src/audio/opn-io.fs`のaddress/data/status、BUSY、SSG port方向とprescalerは、同固定ymfm `ymfm_opn.cpp/ymfm_ssg.cpp/.h`からForthへ移したBSD-3-Clause派生物です。Copyright (c) 2021, Aaron Giles、条件・免責全文をForth先頭に保持。独自104byte配置、borrowed FM、整数chipclock検査、callbackのcommit契約はMIT。[OPN I/O](docs/audio/OPN_IO.md)に採用範囲を記録します。timer/IRQ・SSG波形は後続です。
 
 OPNの表現済状態にはwarm resetを追加し、EGcounter・address・prescale・BUSY等を保持してregister/履歴をresetします。原本の公開save_restoreと5445行を比較しました。未表現のlastFM/resampler/SSG発振器の状態までForthが一致したとはしません。未接続inputのFFは本プロジェクト方針で、ymfm基底external_readの既定0とは異なります。
+
+`src/audio/opn-main.fs`は固定MAMEのmk2sr 44/45 port mapとMSX-controller bit配線を照合した独自MITのMAIN glueです。参照元は`pc8801.cpp`（Angelo Salese）と`msx/ctrl/ctrl.h/joystick.cpp`（Wilbert Pol）、いずれも対象はBSD-3-Clauseですが、コード・コメントの転載や逐語翻訳はありません。chipclock時刻・guard・borrowed bus・PA/PB provider・PB pin observerを構成しました。[OPN MAIN](docs/audio/OPN_MAIN.md)に未接続の実controller・timer/IRQ・SSG波形・native prescale周期駆動を記録します。
 
 ## MAME由来のIRQ制御
 
