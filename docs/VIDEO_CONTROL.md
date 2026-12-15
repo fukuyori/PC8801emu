@@ -91,6 +91,26 @@ IO-RESET後はMAIN/SUB I/O、VIDEO、RTCを必要に応じ再attachし、最後�
 
 `VCTL-MAIN-DETACH ( -- )`は実行外でMAINのcontrol/clock借用globalを0にし、queryを通常clock用、write observerをno-opへ戻す。clockやpoolは止めない。借用領域を破棄・再利用する前にDETACHし、別途STOP/CLEARでqueueの参照も除く。単一bindingを明示交換する設計であり、別の利用者が設定したobserverを自動chainする機能はない。DETACH後は通常のVC-MAIN-ATTACHも利用できる。MAIN-PORT40-HOOKには触れない。
 
+## 描画backendへのraw通知（2617）
+
+[VIDEO-STATE](VIDEO_STATE.md)を利用すると、CPU用front CRTC/DMAと描画用backendを分離できる。callerはTEXTのCRTC/DMAと埋込row-DMAをVBKのbackendへ結び、clockも同じbackend CRTCへ結ぶ。clockを明示STARTしてから`VCTL-FRONT! ( state control -- )`で通知先をbindする。既存の非分離APIは引き続き利用でき、通常のVCTL-INITはbackend bindingを解除する。
+
+FRONT!はscheduler実行外・pool空・callback外に限る。clock、TEXT、row-DMAのCRTC/DMA借用先が全てVBKの埋込backendと一致すること、front両contextが有効なことを変更前に検査する。別backendや壊れたrow linkでは`VCTL-BINDING-ERROR`（−9113）となりcontrolを保持する。state自身の世代とclock世代は独立して保存する。再STARTやVBK-RESET後は旧通知を取消し、両側を整え、世代を再bindしてから新操作を登録する。
+
+`VCTL-PORT ( at value port direction control -- id )`は、不変のraw操作と必要な時刻設定を**同じ1slot**に保存する。directionはVBK-IN/OUT、portは低8bit。callerは対応するfront操作を完了してから、その操作のmarkerと確定済みvalueを渡す。OUT50 parameter1/3とOUT51 RESET/START/MASKは上の表と同じtiming情報も保存する。その他の対象CRTC/DMA portとOUT30はrawだけを保存し、SHADOWを余分に適用しない。
+
+適用順はraw replay→必要なSHADOW/REBASE。frontの現在値をbackend全体へ再コピーしないので、frame側が進めたDMA count/addressは後続byte書込で巻き戻らない。IN通知はbackendにもreadclear/共有F-Lの副作用を適用し、既に返したfront byteを遡及変更しない。backendが読んだbyteはVBKのLAST-RESULTへ残す。
+
+rawとtimingを別eventへ分けないため、登録が片方だけ成功する経路はない。適用時はVBK全体をcontrol内のWORK-BACKENDへ退避し、raw後のREBASE登録等が失敗すればVBKを復元する。clockは既存REBASEの原子性で保持する。raw処理に外部callbackはなく、ここで戻すのはVBK内のregister/latch/診断である。postwrite済みfrontを戻す処理ではない。
+
+通知はclock世代に加え、backend bindingがある場合はVBK世代も保存する。通常のSHADOW/REBASE/RATE通知にも同じbackend世代を付ける。いずれかが変わった古い通知は適用せず解放し、pending geometry queryにも採用しない。新登録は現在のbind世代との一致を要求する。
+
+`VCTL-RAW-PENDING ( control -- n )`は、現在のclock/VBK世代に合う使用中raw slotだけを数える。他機器のqueue件数や古世代slotを含めない。`FRONT-LAST-AT`は成功したraw登録の最大marker、`REPLAY-LAST-AT/ID`は最後に成功したraw適用を示し、bind直後は時刻−1/ID0。適用失敗・stale棄却で成功markerを進めない。通常のLAST-ID/AT/ERRORは消費した通知の診断として別に保持する。
+
+取消し/CLEARは登録を除くだけで、frontの確定済み操作を取り消さない。rawを取消してもFRONT-LAST-ATを巻き戻したりREPLAY-LAST-ATを偽って進めたりしないため、pendingが0という理由だけでfront/backendが同期済みだとは扱えない。途中のraw取消し後に通常実行へ戻る場合は、明示reset/rebind等で両面を整える必要がある。frontへの同期は次2618の範囲であり、この段階で自動修復を保証しない。
+
+VCTL-MAIN-ATTACHは分離binding時にはVIDEO I/Oのfront CRTC/DMAとの一致を検査する。既存write observerは、bindingがあれば全対象OUTをVCTL-PORTへ送り、なければ従来のtiming通知動作を維持する。この段階ではpre-access/read observerを追加しておらず、CPU INやbackend→front同期を含む完成したfront/back I/O接続は2618で行う。描画frame sinkは2619で接続する。
+
 ## 検証
 
 固定Sigma 0.15.3（`.work/sigma-fixed/bin/sigma.exe`）で次を実行する。
@@ -99,6 +119,7 @@ IO-RESET後はMAIN/SUB I/O、VIDEO、RTCを必要に応じ再attachし、最後�
 .\.work\sigma-fixed\bin\sigma.exe tests/crtc/control.fs
 .\.work\sigma-fixed\bin\sigma.exe tests/crtc/control-pool.fs
 .\.work\sigma-fixed\bin\sigma.exe tests/crtc/control-io.fs
+.\.work\sigma-fixed\bin\sigma.exe tests/crtc/control-raw.fs
 .\.work\sigma-fixed\bin\sigma.exe tests/crtc/clock.fs
 ```
 
@@ -107,3 +128,5 @@ control 90 checks、既存clock 4209 checks成功。B変更前後の独立counte
 pool 118 checks成功。snapshotコピーと入力VT変更、旧geometryのmarker前edge、timestamp/同key serial順、16件上限、取消/slot再利用/stale ID、queue満杯とserial枯渇時の全体保持、無効引数/backdate、世代変更/raw STOP/control STOP、適用失敗の診断と解放、reset成功/失敗、2poolの取消・slot非混在を確認した。人工MAIN実OUT命令は7TのI/O markerを保存し、命令中はB未変更、11Tで命令完了し、scheduler配送後にBが変わることを検査する。これは検証専用handlerであり、自動VIDEO I/O hookの実装完了を意味しない。
 
 control-io 6065 checks成功。実OUTのRESET/P1/P3と実IN40を接続し、旧geometryではlow・pending geometryではhighとなるmarkerで、IRQ未配送のまま正しいbit5を読む。旧edgeの維持、START/MASKの周期保持、partial RESET中のmonitor rate、同時刻serial選択、取消/世代除外、6000時刻の期待geometry選択とquery完全非破壊、再attach/DETACH/別clock fallback、MAIN/SUB guard、pool満杯時のpostwrite失敗を検査する。実ROM・実機波形・pixel描画・DMA転送はこの試験に含めない。
+
+control-raw 77 checks成功。同slot raw+P3 geometry、clock/TEXT/row-DMA link検査、front先行cursor/mask不混入、backend DMAの途中STEPと後続raw byte書込、IN共有F-L、2世代のstale計数/query除外、REBASE失敗時のVBK/clock復元とfront保持、壊れたbackend検査時のslot/guard解放、取消/満杯時のmarker診断、分離bindingの既存write observerを人工列で確認した。実CPU pre/read hook、front sync、frame描画はこの追加試験に含めない。

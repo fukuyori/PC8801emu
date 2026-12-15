@@ -1,0 +1,189 @@
+\ Clock state/rebase foundation. Snapshot pool and I/O hook are later steps.
+INCLUDE ./../../src/video-control.fs
+INCLUDE ./../support/assert.fs
+ONLY FORTH ALSO PC88-TEST DEFINITIONS DECIMAL
+ALSO PC88-CRTC ALSO PC88-DMA ALSO PC88-CHARACTERS ALSO PC88-TEXT
+CREATE FONT ANK-SOURCE-BYTES ALLOT CREATE ANK /ANK ALLOT CREATE CRT /CRTC ALLOT
+CREATE DMAC /DMA ALLOT CREATE ROW-BUFFER 120 ALLOT CREATE FRAME 128000 ALLOT CREATE SURFACE /TEXT ALLOT
+: TEXT-HARDWARE ( -- )
+ FONT ANK-SOURCE-BYTES ANK ANK-INIT DMAC DMA-INIT
+ ANK CRT DMAC ROW-BUFFER 120 FRAME 128000 SURFACE TEXT-INIT ;
+ : FRONT-DMA-WRITE ( value port -- ) $60 - DMAC DMA-WRITE ;
+ : FRONT-DMA-READ ( port -- byte ) $60 - DMAC DMA-READ ;
+ : D-ADDRESS@ ( dma -- value ) 2 SWAP DMA-ADDRESS@ ;
+ : D-COUNT@ ( dma -- value ) 2 SWAP DMA-COUNT@ ;
+ : D-FLIP@ ( dma -- value ) DMA>FLIP + @ ;
+ : D-STEP ( dma -- ) 2 SWAP DMA-STEP 2DROP 2DROP ;
+ : BREAK-DMA ( dma -- ) 0 SWAP DMA>MAGIC + ! ;
+ : FIX-DMA ( dma -- ) DMA-MAGIC SWAP DMA>MAGIC + ! ;
+ALSO PC88-TEXT-DMA
+: ROW-DMA! ( dma text -- ) TEXT>ROW-DMA + TD>DMA + ! ;
+PREVIOUS
+ALSO PC88-VIDEO-IO
+: ATTACH-FRONT-IO ( -- ) CRT DMAC MAIN-VIDEO-ATTACH ;
+PREVIOUS
+PREVIOUS PREVIOUS PREVIOUS PREVIOUS
+ONLY FORTH ALSO Z80 ALSO PC88-CPU ALSO PC88-IO ALSO PC88-TIME ALSO PC88-EVENTS ALSO PC88-SCHED
+ALSO PC88-IRQ-CPU ALSO PC88-CRTC ALSO PC88-TEXT ALSO PC88-VIDEO-STATE ALSO PC88-VIDEO-TIME ALSO PC88-VIDEO-CLOCK ALSO PC88-VIDEO-CONTROL ALSO PC88-TEST DEFINITIONS
+CREATE TIMING /VIDEO-TIME ALLOT CREATE NEW-TIMING /VIDEO-TIME ALLOT
+CREATE VCLOCK /VIDEO-CLOCK ALLOT VCLOCK /VIDEO-CLOCK ERASE
+CREATE OLD-CLOCK /VIDEO-CLOCK ALLOT CREATE OLD-TEXT /TEXT ALLOT
+CREATE OLD-QUEUE E-CAPACITY /EVENT * ALLOT
+VARIABLE SAVED-ID VARIABLE SAVED-GEN VARIABLE SAVED-SERIAL VARIABLE SINK-COUNT VARIABLE APPLIED-NOW
+: HARDWARE ( -- )
+ MAIN-RAM 65536 ERASE SUB-RAM 65536 ERASE MAIN-RAM MAIN-CPU CPU-INIT SUB-RAM SUB-CPU CPU-INIT
+ IO-RESET MAIN-IO-ATTACH SUB-IO-ATTACH MAIN-IRQ-INIT
+ CRT CRTC-INIT 0 CRT CRTC-COMMAND!
+ 0 CRT CRTC-DATA! 0 CRT CRTC-DATA! $60 CRT CRTC-DATA! 0 CRT CRTC-DATA! $20 CRT CRTC-DATA!
+ $20 CRT CRTC-COMMAND! TEXT-HARDWARE CRT SURFACE VCLOCK VC-INIT
+ TIMING VT-INIT NEW-TIMING VT-INIT CRT 15 0 TIMING VT-CONFIG ;
+: FRESH ( -- )
+ VCLOCK VC>MAGIC + @ VC-MAGIC = IF VCLOCK VC-STOP THEN
+ E-RESET HARDWARE SCHED-INIT TIMING VCLOCK VC-START 0 SINK-COUNT ! ;
+: REACH { ns -- }
+ MAIN-CPU CPU-SELECT ns MAIN-HZ NS>T-CEIL CYCLES ! CPU-FLUSH
+ SUB-CPU CPU-SELECT ns SUB-HZ NS>T-CEIL CYCLES ! CPU-FLUSH ns SCHED-RUN ;
+CREATE CONTROL /VIDEO-CONTROL ALLOT CONTROL /VIDEO-CONTROL ERASE
+CREATE BACKSTATE /VIDEO-STATE ALLOT BACKSTATE /VIDEO-STATE ERASE
+CREATE SECOND /VIDEO-STATE ALLOT SECOND /VIDEO-STATE ERASE
+CREATE OLD-STATE /VIDEO-STATE ALLOT CREATE OLD-CONTROL /VIDEO-CONTROL ALLOT
+CREATE SAVED-FRONT /CRTC ALLOT
+VARIABLE RAW-ID VARIABLE RAW-SERIAL VARIABLE OLD-GEN VARIABLE OLD-STATE-GEN
+\ Build TEXT/clock links to backend; preserve front devices as CPU view.
+: BACK-TEXT ( -- )
+ ANK BACKSTATE VBK-CRTC@ BACKSTATE VBK-DMA@ ROW-BUFFER 120 FRAME 128000 SURFACE TEXT-INIT ;
+: RAW-FRESH ( -- )
+ VCTL-MAIN-DETACH
+ CONTROL VCTL>MAGIC + @ VCTL-MAGIC = IF CONTROL VCTL-CLEAR THEN
+ FRESH VCLOCK VC-STOP CRT DMAC BACKSTATE VBK-INIT BACK-TEXT
+ BACKSTATE VBK-CRTC@ SURFACE VCLOCK VC-INIT TIMING VCLOCK VC-START
+ VCLOCK CONTROL VCTL-INIT BACKSTATE CONTROL VCTL-FRONT! ;
+: R-OUT { at value port -- }
+ port $51 = IF value CRT CRTC-COMMAND! ELSE
+  port $50 = IF value CRT CRTC-DATA! ELSE port $30 <> IF value port FRONT-DMA-WRITE THEN THEN
+ THEN at value port VBK-OUT CONTROL VCTL-PORT RAW-ID ! ;
+: R-IN { at port | value -- }
+ port $51 = IF CRT CRTC-STATUS@ ELSE
+  port $50 = IF CRT CRTC-DATA@ ELSE port FRONT-DMA-READ THEN
+ THEN TO value at value port VBK-IN CONTROL VCTL-PORT RAW-ID ! ;
+: BC ( -- crtc ) BACKSTATE VBK-CRTC@ ;
+: BD ( -- dma ) BACKSTATE VBK-DMA@ ;
+: TEST-RAW-ORDER ( -- )
+ RAW-FRESH 100 $81 $51 R-OUT 200 4 $50 R-OUT 300 5 $50 R-OUT 400 $21 $51 R-OUT
+ CONTROL VCTL-RAW-PENDING 4 S" raw operations all pending" CHECK
+ CONTROL VCTL>FRONT-LAST-AT + @ 400 S" last successful front registration tracked" CHECK
+ CONTROL VCTL>REPLAY-LAST-AT + @ -1 S" no successful backend replay yet" CHECK
+ BC CRTC>CURSOR-ON + @ FALSE S" front future cursor not yet visible to backend" CHECK
+ CRT CRTC>CURSOR-Y + @ 5 S" CPU view already contains future y" CHECK
+ $43 CRT CRTC-COMMAND!
+ 250 REACH BC CRTC>CURSOR-ON + @ TRUE S" first backend cursor command applied" CHECK
+ BC CRTC>CURSOR-X + @ 4 S" backend x applied at200" CHECK
+ BC CRTC>CURSOR-Y + @ 0 S" future y not applied early" CHECK
+ CONTROL VCTL-RAW-PENDING 2 S" only remaining current raw operations counted" CHECK
+ CONTROL VCTL>REPLAY-LAST-AT + @ 200 S" last replay marker advances in dispatch order" CHECK
+ 400 REACH BC CRTC>CURSOR-Y + @ 5 S" future y eventually applied" CHECK
+ BC CRTC>REVERSE + @ TRUE S" captured START value applied" CHECK
+ BC CRTC>MASK + @ 0 S" backend never copies later unrecorded front mask" CHECK
+ CRT CRTC>MASK + @ 3 S" front future mask kept independently" CHECK
+ CONTROL VCTL-RAW-PENDING 0 S" no raw work after catchup" CHECK
+ CONTROL VCTL>REPLAY-LAST-ID + @ RAW-ID @ S" successful replay ID observable" CHECK ;
+: TEST-DMA-PROGRESS ( -- )
+ RAW-FRESH 10 $44 $68 R-OUT 20 0 $64 R-OUT 30 $40 $64 R-OUT
+ 40 4 $65 R-OUT 50 $80 $65 R-OUT 50 REACH
+ BD D-ADDRESS@ $4000 S" raw backend DMA setup" CHECK
+ BD D-STEP BD D-COUNT@ 3 S" frame-side step progresses backend count" CHECK
+ DMAC D-COUNT@ 4 S" front count is distinct before later synchronization" CHECK
+ 100 $55 $64 R-OUT 100 REACH
+ BD D-ADDRESS@ $4055 S" low address write applied to progressed backend" CHECK
+ BD D-COUNT@ 3 S" raw notification does not restore old front count" CHECK
+ 110 $64 R-IN 110 REACH BACKSTATE VBK>LAST-RESULT + @ $40 S" shared high-phase read uses backend register" CHECK
+ BD D-FLIP@ 0 S" raw IN updates backend shared phase" CHECK
+ 120 $65 R-IN 120 REACH BACKSTATE VBK>LAST-RESULT + @ 3 S" raw read returns progressed backend low count" CHECK
+ BD D-FLIP@ 1 S" second raw IN low-phase advances" CHECK
+ DMAC D-COUNT@ 4 S" reads do not overwrite front with backend early" CHECK ;
+: TEST-STALE ( -- )
+ RAW-FRESH 100 $81 $51 R-OUT BACKSTATE VBK-RESET
+ BACKSTATE OLD-STATE /VIDEO-STATE MOVE
+ CONTROL VCTL-RAW-PENDING 0 S" old backend generation excluded from raw pending" CHECK
+ 100 REACH CONTROL VCTL>SKIPPED + @ 1 S" backend generation mismatch discarded" CHECK
+ BACKSTATE /VIDEO-STATE OLD-STATE /VIDEO-STATE COMPARE 0 S" stale operation cannot alter reseeded backend" CHECK
+ CONTROL VCTL>REPLAY-LAST-AT + @ -1 S" stale operation is not successful replay" CHECK
+ BACKSTATE CONTROL VCTL-FRONT!
+ 200 $21 $51 R-OUT 200 REACH BC CRTC>REVERSE + @ TRUE S" explicit backend rebind allows new operations" CHECK
+ RAW-FRESH 100 $81 $51 R-OUT VCLOCK VC-STOP TIMING VCLOCK VC-START
+ CONTROL VCTL-RAW-PENDING 0 S" old clock generation excluded" CHECK
+ 100 REACH CONTROL VCTL>SKIPPED + @ 1 S" clock epoch mismatch discarded" CHECK
+ BC CRTC>CURSOR-ON + @ FALSE S" old clock operation not applied" CHECK ;
+: TEST-STALE-GEOMETRY ( -- )
+ RAW-FRESH 10 0 $51 R-OUT 20 10 $50 R-OUT 30 0 $50 R-OUT 40 $60 $50 R-OUT 1000 0 $50 R-OUT
+ 1000 CONTROL VCTL-TIMING-AT VT>ORIGIN + @ 1000 S" raw P3 geometry visible to future query" CHECK
+ BACKSTATE VBK-RESET
+ 1000 CONTROL VCTL-TIMING-AT VT>ORIGIN + @ 0 S" backend reset excludes old raw geometry from pending view" CHECK
+ CONTROL VCTL-RAW-PENDING 0 S" all old backend operations excluded from current count" CHECK
+ RAW-FRESH 100 24 CONTROL VCTL-RATE! DROP BACKSTATE VBK-RESET
+ 100 CONTROL VCTL-TIMING-AT VT>ORIGIN + @ 0 S" bound generic rate snapshot also carries backend generation" CHECK
+ 100 REACH CONTROL VCTL>SKIPPED + @ 1 S" stale generic notification discarded after backend reset" CHECK ;
+: APPLY-100 ( -- ) 100 REACH ;
+: TEST-ROLLBACK ( -- )
+ RAW-FRESH 10 0 $51 R-OUT 20 0 $50 R-OUT 30 $40 $50 R-OUT 40 $60 $50 R-OUT
+ 40 REACH 100 0 $50 R-OUT
+ CONTROL VCTL>COUNT + @ 1 S" P3 raw and timing occupy exactly one slot" CHECK
+ 0 CONTROL VCTL-SLOT VS>RAW + @ TRUE S" P3 contains raw operation" CHECK
+ 0 CONTROL VCTL-SLOT VS>REBASE + @ TRUE S" same P3 slot contains geometry" CHECK
+ BACKSTATE OLD-STATE /VIDEO-STATE MOVE VCLOCK OLD-CLOCK /VIDEO-CLOCK MOVE
+ E-LAST-SERIAL @ RAW-SERIAL ! TIME-MAX E-LAST-SERIAL !
+ ['] APPLY-100 CATCH E-SERIAL-ERROR S" failure after raw P3 propagates timing error" CHECK
+ RAW-SERIAL @ E-LAST-SERIAL !
+ BACKSTATE /VIDEO-STATE OLD-STATE /VIDEO-STATE COMPARE 0 S" raw P3 fully rolled back on timing registration failure" CHECK
+ VCLOCK /VIDEO-CLOCK OLD-CLOCK /VIDEO-CLOCK COMPARE 0 S" failed timing retains old clock" CHECK
+ CRT CRTC>COUNT + @ 4 S" postwrite front remains committed" CHECK
+ BC CRTC>COUNT + @ 3 S" backend parser restored to pre-P3 position" CHECK
+ CONTROL VCTL>FRONT-LAST-AT + @ 100 S" front occurrence marker retained on apply failure" CHECK
+ CONTROL VCTL>REPLAY-LAST-AT + @ 40 S" successful replay marker not advanced on failure" CHECK
+ CONTROL VCTL>LAST-ERROR + @ E-SERIAL-ERROR S" failure diagnosis retained" CHECK
+ CONTROL VCTL-RAW-PENDING 0 S" popped failed raw entry released" CHECK ;
+: ADD-RAW ( -- ) 100 $AA $30 VBK-OUT CONTROL VCTL-PORT DROP ;
+: BAD-BIND ( -- ) SECOND CONTROL VCTL-FRONT! ;
+: BIND-AGAIN ( -- ) BACKSTATE CONTROL VCTL-FRONT! ;
+: TEST-BINDING ( -- )
+ RAW-FRESH CRT DMAC SECOND VBK-INIT CONTROL OLD-CONTROL /VIDEO-CONTROL MOVE
+ ['] BAD-BIND CATCH VCTL-BINDING-ERROR S" different backend cannot bind clock and TEXT" CHECK
+ CONTROL /VIDEO-CONTROL OLD-CONTROL /VIDEO-CONTROL COMPARE 0 S" failed binding leaves complete control unchanged" CHECK
+ DMAC SURFACE ROW-DMA!
+ ['] BIND-AGAIN CATCH VCTL-BINDING-ERROR S" row DMA must borrow same backend DMA as TEXT" CHECK
+ BACKSTATE VBK-DMA@ SURFACE ROW-DMA!
+ 100 1 $30 R-OUT ['] BIND-AGAIN CATCH VCTL-STATE-ERROR S" live immutable records prevent rebinding" CHECK
+ CONTROL VCTL-CLEAR BACKSTATE VBK-RESET
+ ['] ADD-RAW CATCH VCTL-BINDING-ERROR S" registration requires matching backend bind generation" CHECK
+ CONTROL VCTL>COUNT + @ 0 S" bad backend epoch registers nothing" CHECK
+ BACKSTATE CONTROL VCTL-FRONT! VCLOCK VC-STOP TIMING VCLOCK VC-START
+ ['] ADD-RAW CATCH VCTL-BINDING-ERROR S" registration requires matching clock bind generation" CHECK ;
+: TEST-INVALID-APPLY ( -- )
+ RAW-FRESH 100 1 $30 R-OUT BD BREAK-DMA BACKSTATE OLD-STATE /VIDEO-STATE MOVE
+ ['] APPLY-100 CATCH -8890 S" corrupt second backend context reports original DMA error" CHECK
+ BACKSTATE /VIDEO-STATE OLD-STATE /VIDEO-STATE COMPARE 0 S" failed validation leaves entire backend unchanged" CHECK
+ CONTROL VCTL>COUNT + @ 0 S" failed raw callback releases slot" CHECK
+ CONTROL VCTL>BUSY + @ FALSE S" failed raw callback clears guard" CHECK
+ CONTROL VCTL>REPLAY-LAST-AT + @ -1 S" rejected raw callback not counted successful" CHECK
+ BACKSTATE VBK>DMA + FIX-DMA ;
+: FULL-RAW ( -- ) VCTL-CAPACITY 0 DO 1000000 I + I $30 R-OUT LOOP ;
+: TEST-CANCEL-FULL ( -- )
+ RAW-FRESH 100 1 $30 R-OUT RAW-ID @ CONTROL VCTL-CANCEL TRUE S" raw ID cancel supported" CHECK
+ CONTROL VCTL-RAW-PENDING 0 S" canceled raw does not count pending" CHECK
+ CONTROL VCTL>FRONT-LAST-AT + @ 100 S" cancel does not hide committed front occurrence marker" CHECK
+ CONTROL VCTL>REPLAY-LAST-AT + @ -1 S" cancel cannot claim backend applied operation" CHECK
+ RAW-ID @ CONTROL VCTL-CANCEL FALSE S" raw stale ID cannot cancel another entry" CHECK
+ FULL-RAW CONTROL OLD-CONTROL /VIDEO-CONTROL MOVE BACKSTATE OLD-STATE /VIDEO-STATE MOVE
+ ['] ADD-RAW CATCH VCTL-FULL-ERROR S" raw pool overflow explicit" CHECK
+ CONTROL /VIDEO-CONTROL OLD-CONTROL /VIDEO-CONTROL COMPARE 0 S" overflow preserves pending records and marker diagnostics" CHECK
+ BACKSTATE /VIDEO-STATE OLD-STATE /VIDEO-STATE COMPARE 0 S" overflow never touches backend" CHECK ;
+: TEST-BOUND-WRITE ( -- )
+ RAW-FRESH ATTACH-FRONT-IO CONTROL VCTL-MAIN-ATTACH
+ $81 $51 MAIN-PORT-OUT CONTROL VCTL-RAW-PENDING 1 S" bound existing write observer records raw operation" CHECK
+ CONTROL VCTL>COUNT + @ 1 S" observer does not separately register raw and timing" CHECK
+ CRT CRTC>CURSOR-ON + @ TRUE S" write observer leaves actual front command committed" CHECK
+ BC CRTC>CURSOR-ON + @ FALSE S" observer defers backend command" CHECK
+ 0 REACH BC CRTC>CURSOR-ON + @ TRUE S" scheduler replays bound raw command" CHECK
+ VCTL-MAIN-DETACH ;
+TEST-RAW-ORDER TEST-DMA-PROGRESS TEST-STALE TEST-STALE-GEOMETRY
+TEST-ROLLBACK TEST-BINDING TEST-INVALID-APPLY TEST-CANCEL-FULL TEST-BOUND-WRITE TEST-END BYE
