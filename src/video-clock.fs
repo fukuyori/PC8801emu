@@ -36,20 +36,29 @@ $56434C4B CONSTANT VC-MAGIC
 20 CELLS CONSTANT VC>STOP-REQUEST
 21 CELLS CONSTANT VC>BUSY
 22 CELLS CONSTANT VC>TIMING
-VC>TIMING /VIDEO-TIME + CONSTANT /VIDEO-CLOCK
+VC>TIMING /VIDEO-TIME + CONSTANT VC>CURSOR-COUNT
+VC>CURSOR-COUNT CELL+ CONSTANT VC>ATTR-COUNT
+VC>ATTR-COUNT CELL+ CONSTANT VC>GENERATION
+VC>GENERATION CELL+ CONSTANT /VIDEO-CLOCK
 : VC-CHECK ( clock -- clock )
  DUP 0= IF VC-STATE-ERROR THROW THEN
  DUP VC>MAGIC + @ VC-MAGIC <> IF VC-STATE-ERROR THROW THEN ;
 : VC-LINKS { crtc text -- }
  crtc CRTC-CHECK DROP text TEXT-CHECK DROP
  text TEXT>CRTC + @ crtc <> IF VC-ARGUMENT-ERROR THROW THEN ;
-: VC-INIT { crtc text clock -- }
+: VC-NEXT-GENERATION ( clock -- generation )
+ VC-CHECK VC>GENERATION + @ DUP TIME-NONNEGATIVE DROP
+ DUP TIME-MAX = IF DROP TIME-RANGE-ERROR THROW THEN 1+ ;
+: VC-INIT { crtc text clock | generation -- }
  clock 0= IF VC-STATE-ERROR THROW THEN crtc text VC-LINKS
+ 0 TO generation
  clock VC>MAGIC + @ VC-MAGIC = IF
   clock VC>ACTIVE + @ clock VC>EVENT + @ OR clock VC>BUSY + @ OR IF VC-STATE-ERROR THROW THEN
+  clock VC-NEXT-GENERATION TO generation
  THEN
  clock /VIDEO-CLOCK ERASE VC-MAGIC clock VC>MAGIC + !
  crtc clock VC>CRTC + ! text clock VC>TEXT + !
+ generation clock VC>GENERATION + !
  -1 clock VC>NEXT + ! -1 clock VC>LAST-AT + ! -1 clock VC>LAST-APPLIED + !
  clock VC>TIMING + VT-INIT ;
 : VC-FRAME-SINK! ( xt clock -- )
@@ -61,13 +70,24 @@ VC>TIMING /VIDEO-TIME + CONSTANT /VIDEO-CLOCK
  clock VC>EVENT + @ TO id 0 clock VC>EVENT + ! -1 clock VC>NEXT + ! id IF id E-CANCEL DROP THEN ;
 : VC-INCREMENT ( addr -- n )
  DUP @ DUP TIME-MAX = IF 2DROP TIME-RANGE-ERROR THROW THEN 1+ DUP ROT ! ;
-: VC-PHASES { clock | frames rate cursor attr -- }
+: VC-PHASES { clock | count rate -- }
  clock VC>VE + @ IF
-  clock VC>BLINK-FRAMES + VC-INCREMENT TO frames clock VC>BLINK-RATE + @ TO rate
-  frames rate / 1 AND 0<> TO cursor frames rate 2* / 1 AND 0<> TO attr
-  cursor clock VC>CURSOR-PHASE + ! attr clock VC>ATTR-PHASE + !
-  cursor attr clock VC>TEXT + @ TEXT-PHASE!
+  clock VC>BLINK-FRAMES + VC-INCREMENT DROP clock VC>BLINK-RATE + @ TO rate
+  clock VC>CURSOR-COUNT + VC-INCREMENT TO count
+  count rate = IF 0 clock VC>CURSOR-COUNT + ! clock VC>CURSOR-PHASE + DUP @ 0= SWAP ! THEN
+  clock VC>ATTR-COUNT + VC-INCREMENT TO count
+  count rate 2* = IF 0 clock VC>ATTR-COUNT + ! clock VC>ATTR-PHASE + DUP @ 0= SWAP ! THEN
+  clock VC>CURSOR-PHASE + @ clock VC>ATTR-PHASE + @ clock VC>TEXT + @ TEXT-PHASE!
  THEN ;
+\ Configuration changes preserve the two running counters and phases.
+: VC-CHANGE-CHECK { mask rate clock -- }
+ clock VC-CHECK DROP
+ CPU-RUNNING @ clock VC>BUSY + @ OR IF VC-STATE-ERROR THROW THEN
+ mask 0 4 WITHIN 0= rate 16 65 WITHIN 0= OR rate 16 MOD 0<> OR
+ IF VC-ARGUMENT-ERROR THROW THEN ;
+: VC-SHADOW! { ve mask rate clock -- }
+ mask rate clock VC-CHANGE-CHECK
+ ve 0<> clock VC>VE + ! mask clock VC>MASK + ! rate clock VC>BLINK-RATE + ! ;
 DEFER VC-FIRE \ ( occurrence-ns clock -- )
 : (VC-ADVANCE) { at clock | index edge next id sink -- }
  FALSE clock VC>ACTIVE + ! 0 clock VC>EVENT + ! -1 clock VC>NEXT + !
@@ -95,23 +115,38 @@ DEFER VC-FIRE \ ( occurrence-ns clock -- )
  at clock ['] (VC-ADVANCE) CATCH DUP IF >R 2DROP R> THEN TO error
  FALSE clock VC>BUSY + ! error THROW ;
 ' (VC-FIRE) IS VC-FIRE
-: VC-START { timing clock | crtc next id rate -- }
+: VC-START { timing clock | crtc next id rate generation -- }
  clock VC-CHECK DROP SCHED-IDLE timing VT-READY DROP
  SCHED-READY @ 0= clock VC>ACTIVE + @ OR clock VC>EVENT + @ OR clock VC>BUSY + @ OR
  IF VC-STATE-ERROR THROW THEN
  timing VT>ORIGIN + @ SCHED-NOW @ < IF VC-ARGUMENT-ERROR THROW THEN
  clock VC>CRTC + @ TO crtc crtc clock VC>TEXT + @ VC-LINKS
+ clock VC-NEXT-GENERATION TO generation
  0 timing VT-VBLANK-AT TO next
  timing VT>FORMAT + 1+ C@ 6 RSHIFT 1+ 16 * TO rate
  next E-DEVICE-DUE VIDEO-CLOCK-DEVICE ['] VC-FIRE clock SCHED-EVENT TO id
  timing clock VC>TIMING + /VIDEO-TIME MOVE
  0 clock VC>INDEX + ! 0 clock VC>EDGE + ! FALSE clock VC>LEVEL + !
  0 clock VC>FRAMES + ! 0 clock VC>VBLANKS + ! 0 clock VC>BLINK-FRAMES + !
+ 0 clock VC>CURSOR-COUNT + ! 0 clock VC>ATTR-COUNT + ! generation clock VC>GENERATION + !
  rate clock VC>BLINK-RATE + ! FALSE clock VC>CURSOR-PHASE + ! FALSE clock VC>ATTR-PHASE + !
  crtc CRTC-STATUS-PEEK CRTC-VE AND 0<> clock VC>VE + ! crtc CRTC>MASK + @ clock VC>MASK + !
  FALSE FALSE clock VC>TEXT + @ TEXT-PHASE!
  FALSE clock VC>STOP-REQUEST + ! -1 clock VC>LAST-AT + ! -1 clock VC>LAST-APPLIED + !
  id clock VC>EVENT + ! next clock VC>NEXT + ! TRUE clock VC>ACTIVE + ! ;
+: VC-REBASE { timing ve mask rate clock | next id previous -- }
+ mask rate clock VC-CHANGE-CHECK timing VT-READY DROP
+ SCHED-READY @ 0= clock VC>ACTIVE + @ 0= OR IF VC-STATE-ERROR THROW THEN
+ timing VT>ORIGIN + @ SCHED-RUNNING @ IF SCHED-LAST-AT @ ELSE SCHED-NOW @ THEN <
+ IF VC-ARGUMENT-ERROR THROW THEN
+ clock VC>CRTC + @ clock VC>TEXT + @ VC-LINKS
+ 0 timing VT-VBLANK-AT TO next clock VC>EVENT + @ TO previous
+ next E-DEVICE-DUE VIDEO-CLOCK-DEVICE ['] VC-FIRE clock SCHED-EVENT TO id
+ previous IF previous E-CANCEL DROP THEN
+ timing clock VC>TIMING + /VIDEO-TIME MOVE
+ ve mask rate clock VC-SHADOW!
+ 0 clock VC>INDEX + ! 0 clock VC>EDGE + ! FALSE clock VC>LEVEL + !
+ next clock VC>NEXT + ! id clock VC>EVENT + ! ;
 : VC-VRTC? { now clock | timing delta remainder pixels -- flag }
  now TIME-NONNEGATIVE DROP clock VC-CHECK DROP clock VC>ACTIVE + @ 0= IF FALSE EXIT THEN
  clock VC>TIMING + VT-READY TO timing

@@ -2,7 +2,7 @@
 
 `src/video-clock.fs`の`PC88-VIDEO-CLOCK`は、[走査時刻snapshot](VIDEO_TIME.md)と[仮想イベント](NOTIFICATIONS.md)を接続する独自Forth実装（MIT）。最大1件の次回eventでVRTC立上りとframe末尾を交互に処理し、[本体IRQ](IRQ_CPU.md)のsource1と[TEXTの明示phase](TEXT.md)へ反映する。pixel描画、DMA転送、WAITは実装しない。
 
-本段階は単一の設定snapshotで動くclock本体であり、[VIDEO I/O](VIDEO_IO.md)のwrite observerへの自動接続・時刻付き再設定は後続2592の範囲。CRTCを書き換えただけではこのclockのsnapshotや保存VE/maskを変更しない。
+clock本体は設定snapshotを保持し、[再設定の基盤API](VIDEO_CONTROL.md)で保存VE/mask/Bの更新と走査原点の置換を行える。[VIDEO I/O](VIDEO_IO.md)のwrite observerへの自動接続とpending snapshot poolは後続2596/2597の範囲。CRTCを書き換えただけではclockの設定を変更しない。
 
 ## 採用した動作と根拠
 
@@ -25,10 +25,12 @@
 | `VC-VRTC?` | `( now-ns clock -- flag )`。保存snapshotからその時刻の数学的VRTCを返す。queryだけでevent/IRQ/phaseを配送しない |
 | `VC-MAIN-ATTACH` | `( clock -- )`。scheduler実行外でMAIN-VRTC?へ接続。既存RTC IN40がbit5へ使う。RTC自体の接続は別途必要 |
 | `VC-FRAME-SINK!` | `( xt clock -- )`。frame末尾のobserver `( occurrence-ns clock -- )`を設定。0で解除。CPU callback内や自分のcallback中の差替えは禁止 |
+| `VC-SHADOW!` | `( ve mask B clock -- )`。保存VE/mask/Bだけを更新。maskは0..3、Bは16/32/48/64。counter、phase、走査原点、eventを保持 |
+| `VC-REBASE` | `( timing ve mask B clock -- )`。active clockの走査snapshotと保存設定を置換。frame合計、独立counter、phase、sink、世代を保持。詳細は[再設定契約](VIDEO_CONTROL.md) |
 
 borrowed CRTC/TEXTはclock使用中に有効なまま保持する。TIMINGはSTART時にコピーするため、元VT contextを後で変更してもclockへ自動反映しない。TEXTはfont/DMA/frameを初期化済みであることが前提だが、clock自身はglyphを読まず、MODE!やDRAWも呼ばない。初期化後のSTOP→INITは可能で、INITはframe sinkも0へ戻す。
 
-offsetは`VC>`定数で公開する。主要なものはCRTC/TEXT/TIMING、ACTIVE/EVENT/NEXT、INDEX/EDGE、LEVEL、FRAMES/VBLANKS/BLINK-FRAMES、BLINK-RATE、CURSOR-PHASE/ATTR-PHASE、保存VE/MASK、LAST-AT/LAST-APPLIED、FRAME-SINK、STOP-REQUEST/BUSY。TIMINGは埋込VT context。FRAMESは配送したframe末尾数、BLINK-FRAMESはそのうちVE有効で数えた数である。
+offsetは`VC>`定数で公開する。主要なものはCRTC/TEXT/TIMING、ACTIVE/EVENT/NEXT、INDEX/EDGE、LEVEL、FRAMES/VBLANKS/BLINK-FRAMES、BLINK-RATE、CURSOR-PHASE/ATTR-PHASE、CURSOR-COUNT/ATTR-COUNT、GENERATION、保存VE/MASK、LAST-AT/LAST-APPLIED、FRAME-SINK、STOP-REQUEST/BUSY。TIMINGは埋込VT context。FRAMESは配送したframe末尾数、BLINK-FRAMESはそのうちVE有効で数えた診断用合計。phaseはこの合計を新しいBで割って再計算せず、独立counterの一致判定で更新する。
 
 ## Event順序と入力query
 
@@ -66,9 +68,10 @@ machine resetはSCHED-RESETのinitializerでVC-STOP→CPU/機器初期化→VC-I
 ```powershell
 .\.work\sigma-fixed\bin\sigma.exe --version
 .\.work\sigma-fixed\bin\sigma.exe tests/crtc/clock.fs
+.\.work\sigma-fixed\bin\sigma.exe tests/crtc/control.fs
 ```
 
-固定Sigma 0.15.3で4209 checks成功。人工の最小geometryでVB/frameの±1ns境界、32frame分の全pixel境界を15/24両rateで確認し、全4種類のblink周期、VEoff、MEと本体IRQ maskの分離、同時刻device順、future originを検証する。
+固定Sigma 0.15.3でclock 4209 checks、control 90 checks成功。人工の最小geometryでVB/frameの±1ns境界、32frame分の全pixel境界を15/24両rateで確認し、全4種類のblink周期、VEoff、MEと本体IRQ maskの分離、同時刻device順、future originを検証する。controlの再設定・独立counter試験の範囲は[VIDEO_CONTROL](VIDEO_CONTROL.md)を参照。
 
 counterの長期試験はCPU時刻を人工的に前へ進めたcatch-upで、各frameを実CPUで走らせたという意味ではない。別試験は24kHzの人工標準geometryで20msを実CPUへ実行し、HALT→IM2 ISR→RETIがVRTC edgeを1回受け、stackとHALTへ戻ることを確認する。実IN40がglobal minより先のmarkerでVRTCを読み、IRQを配送しないことも確認する。
 
