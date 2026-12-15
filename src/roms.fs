@@ -17,6 +17,26 @@ ALSO PC88-ROMS DEFINITIONS
 -4610 CONSTANT ROM-INDEX-ERROR
 -4612 CONSTANT ROM-SIZE-ERROR
 -4614 CONSTANT ROM-PATH-ERROR
+-4616 CONSTANT ROM-MODE-ERROR
+
+0 CONSTANT ROM-MODE-N
+1 CONSTANT ROM-MODE-V1S
+2 CONSTANT ROM-MODE-V1H
+3 CONSTANT ROM-MODE-V2
+4 CONSTANT ROM-MODE-COUNT
+VARIABLE SELECTED-ROM-MODE
+ROM-MODE-V2 SELECTED-ROM-MODE !
+: ROM-MODE? ( mode -- mode )
+ DUP 0 ROM-MODE-COUNT WITHIN 0= IF ROM-MODE-ERROR THROW THEN ;
+: ROM-MODE! ( mode -- ) ROM-MODE? SELECTED-ROM-MODE ! ;
+: ROM-MODE@ ( -- mode ) SELECTED-ROM-MODE @ ;
+: ROM-MODE-NAME ( mode -- c-addr u )
+ ROM-MODE? CASE
+  ROM-MODE-N OF S" n" ENDOF
+  ROM-MODE-V1S OF S" v1s" ENDOF
+  ROM-MODE-V1H OF S" v1h" ENDOF
+  ROM-MODE-V2 OF S" v2" ENDOF
+ ENDCASE ;
 
 CREATE ROM-SIZES
 32768 , 32768 , 8192 , 8192 , 8192 , 8192 , 131072 , 2048 ,
@@ -42,6 +62,10 @@ CREATE ROM-LOADED ROM-COUNT CELLS ALLOT
  ENDCASE ;
 : ROM-SIZE ( index -- bytes ) ROM-INDEX? CELLS ROM-SIZES + @ ;
 : ROM-BUFFER ( index -- addr ) ROM-INDEX? CELLS ROM-OFFSETS + @ ROM-STORAGE + ;
+\ Mode selection is metadata, not a CPU mapping or a readiness check. The ROM
+\ reset/load operations preserve it, as the selected machine configuration.
+: ROM-BASIC-INDEX ( -- index ) ROM-MODE@ ROM-MODE-N = IF ROM-N80 ELSE ROM-N88 THEN ;
+: ROM-BASIC-BUFFER ( -- addr ) ROM-BASIC-INDEX ROM-BUFFER ;
 : ROM-READY-ADDR ( index -- addr ) ROM-INDEX? CELLS ROM-LOADED + ;
 : ROM-READY? ( index -- flag ) ROM-READY-ADDR @ 0<> ;
 : ROMS-READY? ( -- flag ) TRUE ROM-COUNT 0 DO I ROM-READY? AND LOOP ;
@@ -127,6 +151,18 @@ CREATE ROM-PATH-BUFFER ROM-PATH-CAPACITY ALLOT
  ROM-MAIN-RESET
  root length ['] ROM-READ-MAIN CATCH TO failure
  failure IF 2DROP ROM-MAIN-RESET failure THROW THEN ;
+
+\ All eight standard images are a single machine-ROM transaction. No machine
+\ may boot from a partly loaded set, including a failed reload of a valid set.
+\ The configured BASIC mode is preserved on success and failure.
+: ROM-READ-SET { root length -- }
+ root length ROM-LOAD-MAIN
+ root length ROM-KANJI1 ROM-LOAD-ONE
+ root length ROM-SUB ROM-LOAD-ONE ;
+: ROM-LOAD-SET { root length | failure -- }
+ ROM-RESET
+ root length ['] ROM-READ-SET CATCH TO failure
+ failure IF 2DROP ROM-RESET failure THROW THEN ;
 
 ROM-RESET
 PREVIOUS DEFINITIONS
