@@ -64,5 +64,17 @@ $414C5531 CONSTANT ALU-MAGIC
  offset 1 gvram GVRAM-BYTE@ value 1 control ALU-LOGIC-BYTE TO red
  offset 2 gvram GVRAM-BYTE@ value 2 control ALU-LOGIC-BYTE TO green
  blue offset 0 gvram GVRAM-BYTE! red offset 1 gvram GVRAM-BYTE! green offset 2 gvram GVRAM-BYTE! ;
+: ALU-WRITE { value offset alu | gvram blue red green -- }
+ alu ALU-SOURCE TO gvram
+ offset 0 GVRAM-PLANE-BYTES WITHIN 0= IF ALU-ARGUMENT-ERROR THROW THEN
+ alu ALU-CONTROL2@ 48 AND CASE
+  0 OF value offset alu ALU-LOGIC ENDOF
+  16 OF
+   0 alu ALU-LATCH@ TO blue 1 alu ALU-LATCH@ TO red 2 alu ALU-LATCH@ TO green
+   blue offset 0 gvram GVRAM-BYTE! red offset 1 gvram GVRAM-BYTE! green offset 2 gvram GVRAM-BYTE!
+  ENDOF
+  32 OF 1 alu ALU-LATCH@ offset 0 gvram GVRAM-BYTE! ENDOF
+  48 OF 0 alu ALU-LATCH@ offset 1 gvram GVRAM-BYTE! ENDOF
+ ENDCASE ;
 PREVIOUS PREVIOUS DEFINITIONS
 BASE !

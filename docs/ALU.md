@@ -32,3 +32,18 @@ null/marker/source不正は−9300、plane/offset/領域重複は−9301。borro
 このhelperはCONTROL2のwrite modeにかかわらず論理演算を明示実行する。実CPUのwrite dispatcherはCONTROL2 bits4/5に従ってmode00だけをここへ送り、その他のrestore/transferを2461で実装する。helperを全ALU書込動作と混同しない。内部のbyte計算wordは有効なplane0..2とbyte値を前提にし、hardware bus APIではない。
 
 固定Sigma0.15.3の `tests/graphics/alu-logic.fs` は1,310,721 checks成功。3plane×4演算×全256既存byte×全256dataを独立式へ比較し、CONTROL1全256値でmixed3plane書込とラッチ保持を確認した。比較はCONTROL2全256値と各pixelのGVRAM色完全一致を照合し、読み出し後のpure getterも比較した。既存state49,941 checksも成功。実CPU/ROM/実機のALU動作は後続。
+
+## 書込modeとラッチ転送
+
+`ALU-WRITE ( value offset alu -- )` はCONTROL2 bits4/5で次の処理を選ぶ。CONTROL1の演算選択はmode00でだけ使い、それ以外ではwrite dataを使わない。各modeとも保存ラッチを変更しない。
+
+| CONTROL2 & 30H | 動作 |
+| --- | --- |
+| 00H | 現GVRAMへ `ALU-LOGIC` のclear/set/XOR/保持 |
+| 10H | Blue/Red/Greenの3ラッチを宛先各planeへ復元 |
+| 20H | Redラッチを宛先Blue planeだけへ転送 |
+| 30H | Blueラッチを宛先Red planeだけへ転送 |
+
+plane名と転送先は原本の実アドレスに基づく。原本コメントのswapという語から相互交換を実装しない。source GVRAMを再読せず、最後のALU readで保存した値を使う。比較色bits0..2やbit7などをこのwrite mode選択へ混ぜない。bit7によるCPU memory viewの切替は2462で扱う。
+
+固定Sigma0.15.3で `tests/graphics/alu-transfer.fs` の393,223 checks成功。CONTROL2全256値×data全256値の書込後3planeと保存ラッチを独立期待式へ比較した。00Hの既存論理、片方向転送の他plane保持、write data無視、source RAM変更後の保存値使用、可視末尾/物理padding/offset16383、不正offset時の全RAM/context保持を含む。CPU port/view、ROM、実機は未検証。
