@@ -66,6 +66,8 @@ algorithm4〜7も同じ`output_4op`から追加し、routingとcarrier合成を�
 
 `src/text-attributes.fs`の属性pair展開と色・装飾ラッチは、同固定MAME `upd3301::default_attr_fetch`と`pc8001_base_state::attr_fetch`からForthへ移植したBSD-3-Clause派生部分を含みます。copyright-holders: Curt Coder, Angelo Salese、条件・免責全文をForth先頭に保持。独自caller-owned context/API/入力検査はMIT。短いFIFO末尾の仮想80による範囲外読出し防止、明示frame初期化、未対応mode拒否を追加しました。[テキスト属性](docs/TEXT_ATTRIBUTES.md)にQUASI88との差異と採用範囲を記録します。
 
+`src/video-io.fs`は固定MAMEのCRTC/DMA port mapとOUT30のbit・初期値を接続上の事実として参照し、既存機器APIへ結線した独自MITコードです。外部コード・コメントの転載や逐語翻訳はありません。借用CRTC/DMA、MAIN port-cycle時刻、設定latch、後置write observerと明示resetを構成しました。[VIDEO I/O](docs/VIDEO_IO.md)に未実装の走査生成・CMT等とreset責任を記録します。
+
 ## Intel 8257 DMAの仕様参照
 
 `src/dma.fs`はIntel Peripheral Design Handbook（February 1979、8257/8257-5項、印刷1-78〜1-80）のレジスタ・F/L・TC/autoload仕様から独自に構成したcaller-owned Forth状態機械です。固定MAME `922fe7634458e210f17941c021cf597fa391323e`の`src/devices/machine/i8257.{cpp,h}`（BSD-3-Clause、cpp: Curt Coder / Carl、h: Curt Coder）と固定QUASI88 `b74475c0ad245b2f45cbd1737f9223f175dc3152`の`src/pc88/crtcdmac.c`は差異の照合用です。原本コード・コメントの転載や逐語翻訳をせず、新規状態配置/parser/APIはMIT。mode書込時F/L reset、UPDATEの保留・解除は一次資料に基づく採用仕様で、実機測定済みとはしません。[DMA](docs/DMA.md)に出典URLと差異を記録します。
