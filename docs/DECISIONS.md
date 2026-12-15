@@ -47,7 +47,7 @@ Sound Board II、後継機種、拡張RAM、プリンタ、RS-232C、テープ�
 
 ## 実装時に測定して確定する事項
 
-特殊キーは2026-12-15の利用者選択1を採用する。F1〜F5→f1〜f5、F6→かな、F7→Caps、F11→STOP、F12→COPY。左右Shift/Ctrl/Altは各SHIFT/CTRL/GRAPHへ集約し、End→HELP、PageUp→ROLL DOWN、PageDown→ROLL UPとする。[採用表と保持契約](KEYBOARD_SPECIAL_DESIGN.md)を実装の基準とする。Altの物理操作は別途確認し、source上の対応だけで実操作済みとしない。
+特殊キーは2026-12-15の利用者選択1を採用する。F1〜F5→f1〜f5、F6→かな、F7→Caps、F11→STOP、F12→COPY。左右Shift/Ctrlは各SHIFT/CTRLへ集約し、End→HELP、PageUp→ROLL DOWN、PageDown→ROLL UPとする。その後の利用者報告で左右AltがChatGPTの操作と衝突したため、2698の了承によりGRAPHはF8（押下中ON）へ移し、左右Altを未割当にする。[採用表と保持契約](KEYBOARD_SPECIAL_DESIGN.md)を実装の基準とする。F8の物理操作は別途確認する。
 
 以下は作業を止めるための利用者確認タスクではなく、担当タスク内で根拠を取得して解決する。
 

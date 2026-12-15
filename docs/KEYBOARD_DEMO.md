@@ -1,24 +1,25 @@
 # US物理入力の確認demo
 
-基本キーは2667で利用者の実操作を確認済み。2691で特殊キー対応のデモへ更新した。現行は94scan/90targetで、左右Shift/Ctrl/Alt、機能キー、かな/Capsの保持を表示する。追加特殊キーの実操作は2697で確認する。人工試験、native能力照会、実キー操作を区別する。ROMやBASIC文字出力の確認画面ではない。
+基本キーは2667で利用者の実操作を確認済み。2691で特殊キー対応、2698でGRAPHをF8へ移すデモへ更新した。現行は93scan/90targetで、左右Shift/Ctrl、F8 GRAPH、機能キー、かな/Capsの保持を表示する。追加特殊キーの実操作は2697で確認する。人工試験、native能力照会、実キー操作を区別する。ROMやBASIC文字出力の確認画面ではない。
 
 ## 現行の特殊キー確認手順
 
 ```powershell
-pwsh -File scripts/show-keyboard.ps1 -Frames 3600 -DelayMs 16 -TimeoutSeconds 300 -LogPath .work/keyboard-special-user.log
+pwsh -File scripts/show-keyboard.ps1 -Frames 3600 -DelayMs 16 -TimeoutSeconds 300 -LogPath .work/keyboard-f8-user.log
 ```
 
 ウィンドウをクリックし、次の順で操作する。行は左の十進表示、bitは上の0〜7。momentaryキーは押下中green、離すとgray。かな/Capsは押して離してもgreenを保持し、次の押下・解放でgrayへ戻る。
 
-1. 左Altと右Altをそれぞれ押して離す。どちらもrow8/bit4（ID68、GRAPH）がgreen→grayとなる。
-2. 左Altを保持して右Altも押し、左だけ離す。この時点でもGRAPHはgreenのまま。右を最後に離すとgrayへ戻る。
-3. Altを保持してAを押し、A→Altの順で離す。GRAPHとrow2/bit1（ID17、A）が独立に点灯・消灯する。
-4. 左右Shift、左右Ctrlも同じ二入力源の順序で確認する。SHIFTはrow8/bit6 ID70、CTRLはrow8/bit7 ID71。
+1. F8を押して離す。row8/bit4（ID68、GRAPH）がgreen→grayとなる。F8を離した後はONを保持しない。
+2. F8を保持してAを押し、A→F8の順で離す。GRAPHとrow2/bit1（ID17、A）が独立に点灯・消灯する。
+3. 左右Altはエミュレータ側で未割当。GRAPHの確認に使わない。RAWにAltが届く場合も、そのpress/releaseでGRAPH/CTRLを変更しない。
+4. 左右Shift、左右Ctrlを二入力源の順序（左を保持→右も押す→左だけ離す→右を離す）で確認する。片方だけのreleaseではgreenを維持する。SHIFTはrow8/bit6 ID70、CTRLはrow8/bit7 ID71。
 5. F6を押して離すと、かなrow8/bit5 ID69がONを保持する。もう一度押して離すとOFF。F7もCaps row10/bit7 ID87で同じ切替になる。
 6. 次表のmomentaryキーを押して離す。最後に全momentaryを離し、かな/CapsをOFFへ戻してからXで閉じる。frame上限でも自動終了する。
 
 | host key | target row/bit、ID |
 | --- | --- |
+| F8 (GRAPH) | row8/bit4、ID68 |
 | F1〜F5 | row9/bit1〜5、ID73〜77 |
 | F11 (STOP) | row9/bit0、ID72 |
 | F12 (COPY) | row10/bit4、ID84 |
@@ -26,15 +27,21 @@ pwsh -File scripts/show-keyboard.ps1 -Frames 3600 -DelayMs 16 -TimeoutSeconds 30
 | PageUp (ROLL DOWN) | row11/bit1、ID89 |
 | PageDown (ROLL UP) | row11/bit0、ID88 |
 
-左右AltのRAW scanは226/230、Shiftは225/229、Ctrlは224/228。各scanにkind1/2の対があることを確認する。二入力源を同時に保持すればsummaryの`graph-max-sources=2`、`shift-max-sources=2`、`ctrl-max-sources=2`となる。片方のreleaseではAGG releaseを出さず、最後のreleaseでだけvirtual OFFとなる。
+F8のRAW scanは65、Shiftは225/229、Ctrlは224/228。各scanにkind1/2の対があることを確認する。F8を使えばsummaryは`graph-max-sources=1`となる。Shift/Ctrlを両側保持すれば`shift-max-sources=2`、`ctrl-max-sources=2`となり、片方のreleaseではAGG releaseを出さず、最後のreleaseでだけvirtual OFFとなる。
 
 かな/CapsのAGGは物理upではなくvirtual ON/OFFを示すため、physical source count0でもvirtual held1が正常にあり得る。最後に両方OFFへ戻した場合はID69/87もheld0となる。snapshotは既知のかな/Capsを保持し、失われたtoggle回数を復元したとは扱わない。終了直前の入力はXの後に処理される保証がないので、releaseを済ませてから閉じる。
 
-固定SigmaはAltのsystem key通知もtrackerへ渡すが、Windowsの予約操作を抑止していない。**Alt+F4はこの確認で使わない**。Windowsでは[ウィンドウを閉じる操作](https://learn.microsoft.com/en-us/windows/win32/learnwin32/closing-the-window)である。Alt+Tab等も通常のGRAPH+文字確認と区別する。Altが実キーボードで安定して使えることは、この手順の結果を受け取るまで未確認とする。
+利用者報告で左右AltがChatGPTの操作と衝突したため、2698でGRAPH用の割当を外した。これはエミュレータの入力mapの変更で、ホスト側のAlt操作を無効にするものではない。F8の実キー操作は、この手順の結果を受け取るまで未確認とする。
 
-`KEY SUPPORT mapped=94 supported=94 unsupported=0`はメインWindowsで確認済みの能力照会。unsupportedがある場合はscan/targetを記録し、文字入力で代用しない。最終summaryのfailed/host-busy/native-busy、CLEANUPのowner/binding/open/cleanup-error/last-errorが0、RUNNER EXIT code0を確認する。自動runnerの末尾`physical-key-input=not-verified`は実操作を自動判定しないという意味で、利用者の確認結果は別に記録する。
+現行の期待能力照会は`KEY SUPPORT mapped=93 supported=93 unsupported=0`。unsupportedがある場合はscan/targetを記録し、文字入力で代用しない。最終summaryのfailed/host-busy/native-busy、CLEANUPのowner/binding/open/cleanup-error/last-errorが0、RUNNER EXIT code0を確認する。自動runnerの末尾`physical-key-input=not-verified`は実操作を自動判定しないという意味で、利用者の確認結果は別に記録する。
 
-## 2691の実行証拠
+## 2698のF8変更後の実行証拠
+
+固定Sigma0.15.3でkeyboard全10試験8964 checks、人工demo127 checksが成功した。demoは46raw→34virtual edge、Shift/Ctrl最大source2、GRAPH最大source1を確認した。人工Alt両側のpress/releaseではGRAPH/CTRLが変化せず、F8単独とF8+AでだけGRAPHのON/OFFを記録する。かな/Capsなど他の割当は維持した。
+
+CheckOnlyはwindow-open0/mapped93/targets90、exit0。native30frames/16msは4.580秒、mapped93/supported93/unsupported0、submitted31/painted31、cleanup/error全0で正常終了した。raw0なのでF8の実キー操作・視認の証明ではない。ログはGit除外の`.work/keyboard-f8-check-only.log`と`.work/keyboard-f8-native-root.log`へ保存した。F8の実操作は2697で結果を受け取ってから記録する。
+
+## 2691当時の実行証拠（Alt割当の旧版）
 
 固定Sigma0.15.3、SHA256は後述と同じ。人工demo試験は124 checks、失敗0。追加44rawを1batchで処理し、34virtual edge、左右3modifierの最大source2、かな/CapsのON/OFF、全90targetの最終行列FF、GRAPHセルgrayを確認した。これは人工providerによる試験である。
 

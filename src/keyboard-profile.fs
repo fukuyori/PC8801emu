@@ -16,7 +16,8 @@ KB-YEN 73 (KP-US!) KB-UNDERSCORE 76 (KP-US!)
 \ Approved US function-name policy; KH handles KANA/CAPS physical toggles.
 KB-SHIFT 225 (KP-US!) KB-SHIFT 229 (KP-US!)
 KB-CTRL 224 (KP-US!) KB-CTRL 228 (KP-US!)
-KB-GRAPH 226 (KP-US!) KB-GRAPH 230 (KP-US!)
+\ GRAPH uses F8; left/right Alt remain unmapped by explicit user policy.
+KB-GRAPH 65 (KP-US!)
 KB-F1 58 (KP-US!) KB-F2 59 (KP-US!) KB-F3 60 (KP-US!) KB-F4 61 (KP-US!) KB-F5 62 (KP-US!)
 KB-STOP 68 (KP-US!) KB-COPY 69 (KP-US!) KB-HELP 77 (KP-US!)
 KB-ROLL-DOWN 75 (KP-US!) KB-ROLL-UP 78 (KP-US!)

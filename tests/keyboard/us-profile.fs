@@ -24,7 +24,7 @@ VARIABLE SCAN-COUNT VARIABLE TARGET-COUNT VARIABLE EDGE-COUNT
  86 84 E! 10 85 E! 85 86 E! 11 87 E! 15 88 E!
  9 0 DO I 1+ I 89 + E! LOOP
  0 98 E! 14 99 E! 12 103 E! 13 133 E!
- 70 225 E! 70 229 E! 71 224 E! 71 228 E! 68 226 E! 68 230 E!
+ 70 225 E! 70 229 E! 71 224 E! 71 228 E! 68 65 E!
  73 58 E! 74 59 E! 75 60 E! 76 61 E! 77 62 E!
  72 68 E! 84 69 E! 83 77 E! 89 75 E! 88 78 E! 69 63 E! 87 64 E! ;
 : FRESH ( -- ) KEYS KB-INIT KEYS-B KB-INIT KEYS HOST KH-INIT KEYS-B HOST-B KH-INIT ;
@@ -48,8 +48,11 @@ VARIABLE SCAN-COUNT VARIABLE TARGET-COUNT VARIABLE EDGE-COUNT
  LOOP
  128 0 DO SEEN I + C@ 0<> I EXPECT-TARGET? S" profile reaches independently specified matrix IDs" CHECK
   SEEN I + C@ IF 1 TARGET-COUNT +! THEN LOOP
- SCAN-COUNT @ 94 S" 94 mapped physical sources" CHECK
+ SCAN-COUNT @ 93 S" 93 mapped physical sources" CHECK
  TARGET-COUNT @ 90 S" all 90 matrix targets reachable" CHECK
+ 65 HOST KH-MAP TRUE S" F8 explicitly maps GRAPH" CHECK 68 S" independent F8 GRAPH matrix ID" CHECK
+ 226 HOST KH-MAP FALSE S" left Alt explicitly unmapped" CHECK 0 S" left Alt no target" CHECK
+ 230 HOST KH-MAP FALSE S" right Alt explicitly unmapped" CHECK 0 S" right Alt no target" CHECK
  53 HOST KH-MAP FALSE S" Sigma grave remains unmapped" CHECK DROP
  50 HOST KH-MAP FALSE S" non-US switch remains unmapped" CHECK DROP
  100 HOST KH-MAP FALSE S" ISO switch remains unmapped" CHECK DROP
@@ -68,7 +71,7 @@ VARIABLE SCAN-COUNT VARIABLE TARGET-COUNT VARIABLE EDGE-COUNT
    I P id KEYS KB-HELD? FALSE S" next aggregate down toggles virtual OFF" CHECK I R
   THEN HOST KH-ALL-UP? TRUE S" each scan release returns whole state all-up" CHECK
  LOOP
- EDGE-COUNT @ 188 S" momentary edges plus two virtual transitions per toggle" CHECK
+ EDGE-COUNT @ 186 S" momentary edges plus two virtual transitions per toggle" CHECK
  16 0 DO I KEYS-B KB-ROW@ 255 S" independent matrix untouched" CHECK LOOP
  HOST-B KH-ALL-UP? TRUE S" independent host untouched" CHECK
  47 HOST-B KH-MAP FALSE S" unselected context retains COMMON" CHECK DROP

@@ -4,13 +4,13 @@
 
 ## 採用したUS割当
 
-2026-12-15、利用者回答「1」により機能キーの名前を合わせる案を採用した。
+2026-12-15、利用者回答「1」により機能キーの名前を合わせる案を採用した。その後、利用者から左右AltがChatGPTに取得され意図しない動作があるとの報告があり、2698でGRAPHをF8へ移し左右Altを未割当とする変更を了承した。
 
 | host physical key | PC-88 target | USB scan |
 | --- | --- | --- |
 | 左右Shift | SHIFTへ集約 | 225 / 229 |
 | 左右Ctrl | CTRLへ集約 | 224 / 228 |
-| 左右Alt | GRAPHへ集約 | 226 / 230 |
+| F8 | GRAPH（押下中ON） | 65 |
 | F1〜F5 | f1〜f5 | 58〜62 |
 | F6 | かな切替 | 63 |
 | F7 | Caps切替 | 64 |
@@ -20,9 +20,9 @@
 | PageUp | ROLL DOWN | 75 |
 | PageDown | ROLL UP | 78 |
 
-F8〜F10、Caps Lock、Pause、PrintScreenはこのprofileで追加割当しない。既存Insert→Yen、Delete→underscore、Backspace→DEL/INSは維持する。追加後は94scan/90targetとなる。かな/Caps以外はmomentary入力で、Shift+f1〜f5は独立した同時押しである。
+F9/F10、左右Alt、Caps Lock、Pause、PrintScreenはこのprofileで追加割当しない。既存Insert→Yen、Delete→underscore、Backspace→DEL/INSは維持する。2698後は93scan/90targetとなる。かな/Caps以外はmomentary入力で、Shift+f1〜f5は独立した同時押しである。
 
-Altは固定Windows実装でWM_KEYDOWN/UPだけでなくWM_SYSKEYDOWN/UPもphysical trackerへ渡し、左右を別scanとして取得する。これはsource確認であり、利用者の前回実操作ログにAltの押下・解放はない。左右Alt単独・同時押し・片方だけの解放・Alt+文字を2691のデモで確認する。Alt+Tab等のOS操作は通常のGRAPH同時押しと区別する。
+Altは固定Windows実装でWM_KEYDOWN/UPだけでなくWM_SYSKEYDOWN/UPもphysical trackerへ渡し、左右を別scanとして取得する。ただしhost側の取得・予約操作と衝突するため、エミュレータの入力mapから外した。native RAWにAltが記録される場合もGRAPH/CTRLには反映しない。GRAPHの実操作はF8単独とF8+文字で2697により確認する。
 
 ## 行列の出典
 

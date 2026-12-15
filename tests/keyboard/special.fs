@@ -62,7 +62,7 @@ CREATE MOMENTARY-MASKS 2 C, 4 C, 8 C, 16 C, 32 C, 1 C, 16 C, 8 C, 2 C, 1 C,
  8 MAIN-IN 255 S" final modifier source releases bit" CHECK
  HOST KH-ALL-UP? TRUE S" whole modifier chain all-up after both releases" CHECK ;
 : TEST-PAIRS ( -- )
- 2 0 DO 2 0 DO 225 229 70 J I PAIR-CASE 224 228 71 J I PAIR-CASE 226 230 68 J I PAIR-CASE LOOP LOOP ;
+ 2 0 DO 2 0 DO 225 229 70 J I PAIR-CASE 224 228 71 J I PAIR-CASE LOOP LOOP ;
 : TEST-MOMENTARY ( -- )
  10 0 DO FRESH KIP-NATIVE PUMP KIP-SOURCE!
   MOMENTARY-SCANS I CELLS + @ 1 RAW+ NPOLL DISPATCH
@@ -91,6 +91,40 @@ CREATE MOMENTARY-MASKS 2 C, 4 C, 8 C, 16 C, 32 C, 1 C, 16 C, 8 C, 2 C, 1 C,
  1 256 PUMP KIP-HOST-POLL DROP 1 SCHED-RUN
  8 MAIN-IN 255 S" HEADLESS virtual KANA false clears" CHECK
  10 MAIN-IN 255 S" HEADLESS virtual CAPS false clears" CHECK ;
-TEST-CONSTANTS TEST-PAIRS TEST-MOMENTARY TEST-COMBINATIONS TEST-HOST-VIRTUAL
+: TEST-GRAPH-F8 ( -- )
+ FRESH KIP-NATIVE PUMP KIP-SOURCE!
+ 65 1 RAW+ NPOLL DISPATCH 8 MAIN-IN $EF S" F8 press delivers GRAPH to actual IN" CHECK
+ KB-GRAPH HOST KH-COUNT@ 1 S" F8 is one GRAPH source" CHECK
+ 4 1 RAW+ NPOLL DISPATCH 8 MAIN-IN $EF S" held F8 keeps GRAPH while A pressed" CHECK
+ 2 MAIN-IN $FD S" GRAPH plus A uses independent matrix bits" CHECK
+ 4 2 RAW+ NPOLL DISPATCH 2 MAIN-IN 255 S" A release leaves its row clear" CHECK
+ 8 MAIN-IN $EF S" A release does not release held GRAPH" CHECK
+ 65 2 RAW+ NPOLL DISPATCH 8 MAIN-IN 255 S" F8 release delivers GRAPH off" CHECK
+ KB-GRAPH HOST KH-COUNT@ 0 S" F8 physical source released" CHECK ;
+: TEST-ALT-UNMAPPED ( -- )
+ FRESH KIP-NATIVE PUMP KIP-SOURCE!
+ 226 1 RAW+ NPOLL KB-GRAPH KEYS KB-HELD? FALSE S" left Alt cannot press GRAPH" CHECK
+ KB-CTRL KEYS KB-HELD? FALSE S" left Alt cannot press CTRL" CHECK
+ 226 2 RAW+ 230 1 RAW+ NPOLL KB-GRAPH KEYS KB-HELD? FALSE S" right Alt cannot press GRAPH" CHECK
+ KB-CTRL KEYS KB-HELD? FALSE S" right Alt cannot press CTRL" CHECK
+ 230 2 RAW+ NPOLL CONTROL KI-PENDING 0 S" Alt edges do not synthesize logical events" CHECK
+ 8 MAIN-IN 255 S" actual IN unchanged after separate Alt presses and releases" CHECK
+ 224 1 RAW+ 65 1 RAW+ NPOLL DISPATCH 8 MAIN-IN $6F S" fixture holds genuine CTRL and F8 GRAPH" CHECK
+ 226 1 RAW+ 230 1 RAW+ 226 2 RAW+ 230 2 RAW+ NPOLL
+ CONTROL KI-PENDING 0 S" simultaneous Alt sources add no events while modifiers held" CHECK
+ 8 MAIN-IN $6F S" both Alt press and release cannot clear genuine GRAPH or CTRL" CHECK
+ KB-GRAPH HOST KH-COUNT@ 1 S" GRAPH count excludes both Alt sources" CHECK
+ KB-CTRL HOST KH-COUNT@ 1 S" CTRL count excludes both Alt sources" CHECK
+ 224 2 RAW+ 65 2 RAW+ NPOLL DISPATCH 8 MAIN-IN 255 S" only genuine keys release their matrix bits" CHECK
+ HOST KH-ALL-UP? TRUE S" unmapped Alt sources and genuine keys all released" CHECK ;
+: TEST-HOST-GRAPH ( -- )
+ FRESH HEADLESS-RESET ['] HEADLESS-INPUT IS HOST-INPUT KIP-HOST PUMP KIP-SOURCE!
+ 0 68 TRUE HEADLESS-ADD-INPUT 0 68 TRUE HEADLESS-ADD-INPUT
+ 0 256 PUMP KIP-HOST-POLL 2 S" HEADLESS retains generic GRAPH virtual ID independent of host profile" CHECK
+ 0 SCHED-RUN 8 MAIN-IN $EF S" repeated virtual GRAPH TRUE remains on" CHECK
+ KB-GRAPH HOST KH-COUNT@ 0 S" HEADLESS does not invent F8 or Alt physical sources" CHECK
+ 1 68 FALSE HEADLESS-ADD-INPUT 1 256 PUMP KIP-HOST-POLL DROP 1 SCHED-RUN
+ 8 MAIN-IN 255 S" generic virtual GRAPH false still releases" CHECK ;
+TEST-CONSTANTS TEST-PAIRS TEST-MOMENTARY TEST-COMBINATIONS TEST-HOST-VIRTUAL TEST-GRAPH-F8 TEST-ALT-UNMAPPED TEST-HOST-GRAPH
 BIND KIO-DETACH PUMP KIP-DETACH CONTROL KI-RESET
 TEST-END BYE
