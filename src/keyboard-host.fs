@@ -98,5 +98,39 @@ CREATE (KH-COMMON-MAP) KH-SCANS ALLOT
  TRUE host KH>BUSY + ! scan kind host ['] (KH-APPLY) CATCH DUP IF >R 2DROP DROP R> THEN TO error
  FALSE host KH>BUSY + !
  error IF TRUE host KH>FAILED + ! error host KH>LAST-ERROR + ! error THROW THEN ;
+: (KH-SNAPSHOT) { bitmap bytes old host | id sink pressed previous -- }
+ host KH-KEYBOARD@ KB>MATRIX + old KB-ROWS MOVE
+ bitmap host KH>HELD + 32 MOVE
+ host KH>COUNTS + KB-ID-LIMIT CELLS ERASE
+ host KH-KEYBOARD@ KB-RELEASE-ALL
+ KH-SCANS 0 DO
+  I host KH-HELD? IF I host KH-MAP IF
+   TO id 1 host KH>COUNTS + id CELLS + +!
+   id TRUE host KH-KEYBOARD@ KB-KEY!
+  ELSE DROP THEN THEN
+ LOOP
+ -1 host KH>LAST-SCAN + ! 3 host KH>LAST-KIND + !
+ host KH>SINK + @ TO sink
+ sink IF KB-ID-LIMIT 0 DO I KB-SUPPORTED? IF
+  I host KH-KEYBOARD@ KB-HELD? TO pressed
+  old I 8 / + C@ 1 I 7 AND LSHIFT AND 0= TO previous
+  pressed previous <> IF I pressed host sink EXECUTE THEN
+ THEN LOOP THEN ;
+\ old is a writable 16-byte workspace; bitmap is exactly 32 bytes.
+: KH-SNAPSHOT! { bitmap bytes old host | error map keyboard -- }
+ host KH-READY DROP host KH-KEYBOARD@ TO keyboard host KH>MAP + @ TO map
+ bitmap 0= old 0= OR bytes 32 <> OR IF KH-ARGUMENT-ERROR THROW THEN
+ bitmap 32 host /KEYBOARD-HOST KH-OVERLAP?
+ old KB-ROWS host /KEYBOARD-HOST KH-OVERLAP? OR
+ bitmap 32 keyboard /KEYBOARD KH-OVERLAP? OR
+ old KB-ROWS keyboard /KEYBOARD KH-OVERLAP? OR
+ bitmap 32 old KB-ROWS KH-OVERLAP? OR
+ bitmap 32 map KH-SCANS KH-OVERLAP? OR
+ old KB-ROWS map KH-SCANS KH-OVERLAP? OR IF KH-ARGUMENT-ERROR THROW THEN
+ KH-SCANS 0 DO I host KH-MAP 2DROP LOOP
+ TRUE host KH>BUSY + ! bitmap bytes old host ['] (KH-SNAPSHOT) CATCH
+ DUP IF >R 2DROP 2DROP R> THEN TO error
+ FALSE host KH>BUSY + !
+ error IF TRUE host KH>FAILED + ! error host KH>LAST-ERROR + ! error THROW THEN ;
 PREVIOUS PREVIOUS DEFINITIONS
 BASE !
