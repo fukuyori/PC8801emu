@@ -41,5 +41,28 @@ $414C5531 CONSTANT ALU-MAGIC
  offset 0 GVRAM-PLANE-BYTES WITHIN 0= IF ALU-ARGUMENT-ERROR THROW THEN
  offset 0 gvram GVRAM-BYTE@ TO blue offset 1 gvram GVRAM-BYTE@ TO red offset 2 gvram GVRAM-BYTE@ TO green
  blue alu ALU>LATCHES + ! red alu ALU>LATCHES + CELL+ ! green alu ALU>LATCHES + 2 CELLS + ! ;
+: ALU-COMPARE { alu | result byte -- result }
+ alu ALU-CHECK DROP 255 TO result
+ 3 0 DO I alu ALU-LATCH@ TO byte
+  alu ALU-CONTROL2@ 1 I LSHIFT AND 0= IF byte 255 XOR TO byte THEN
+  result byte AND TO result
+ LOOP result ;
+: ALU-READ { offset alu -- byte } offset alu ALU-LATCH alu ALU-COMPARE ;
+: ALU-LOGIC-BYTE { old value plane control | operation -- byte }
+ control plane RSHIFT 1 AND control plane 4 + RSHIFT 1 AND 2 * + TO operation
+ operation CASE
+  0 OF old value INVERT AND ENDOF
+  1 OF old value OR ENDOF
+  2 OF old value XOR ENDOF
+  3 OF old ENDOF
+ ENDCASE 255 AND ;
+: ALU-LOGIC { value offset alu | gvram control blue red green -- }
+ alu ALU-SOURCE TO gvram
+ offset 0 GVRAM-PLANE-BYTES WITHIN 0= IF ALU-ARGUMENT-ERROR THROW THEN
+ value 255 AND TO value alu ALU-CONTROL1@ TO control
+ offset 0 gvram GVRAM-BYTE@ value 0 control ALU-LOGIC-BYTE TO blue
+ offset 1 gvram GVRAM-BYTE@ value 1 control ALU-LOGIC-BYTE TO red
+ offset 2 gvram GVRAM-BYTE@ value 2 control ALU-LOGIC-BYTE TO green
+ blue offset 0 gvram GVRAM-BYTE! red offset 1 gvram GVRAM-BYTE! green offset 2 gvram GVRAM-BYTE! ;
 PREVIOUS PREVIOUS DEFINITIONS
 BASE !

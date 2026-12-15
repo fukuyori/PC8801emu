@@ -22,3 +22,13 @@ null/marker/source不正は−9300、plane/offset/領域重複は−9301。borro
 ```
 
 固定Sigma0.15.3で49,941 checks成功。制御byte全256、全16384offset×3plane（padding込み）の別値取込、RAM変更後の保持と明示再取込、2context、reset、guard、不正操作時の全state保持を確認した。比較読出し・論理演算は2460、ラッチ復元/plane転送は2461、CPUの拡張アクセス/port glueは2462へ残す。ROM、実機、CPU ALUアクセスは未検証。
+
+## 比較読出しと論理演算
+
+`ALU-READ ( offset alu -- byte )` は3planeをラッチへ取り込んで比較値を返す。`ALU-COMPARE ( alu -- byte )` は保存ラッチだけを使う非消費getter。CONTROL2 bits0/1/2をBlue/Red/Greenの比較色として、各bit位置の3plane色が一致する場所を1として返す。比較色0も反転を含む完全一致で判定し、高位bitは比較に影響しない。
+
+`ALU-LOGIC ( value offset alu -- )` はRMW論理演算のhelper。CONTROL1の各planeの下位bitと4bit上のbitの組を00=clear/01=set/10=XOR/11=保持として、GVRAMの現値へvalue下位byteを適用する。3planeとも読出し・結果計算を済ませてから書き込む。保存ラッチを読み書きしない。CONTROL1 bits3/7はこの演算では無視する。
+
+このhelperはCONTROL2のwrite modeにかかわらず論理演算を明示実行する。実CPUのwrite dispatcherはCONTROL2 bits4/5に従ってmode00だけをここへ送り、その他のrestore/transferを2461で実装する。helperを全ALU書込動作と混同しない。内部のbyte計算wordは有効なplane0..2とbyte値を前提にし、hardware bus APIではない。
+
+固定Sigma0.15.3の `tests/graphics/alu-logic.fs` は1,310,721 checks成功。3plane×4演算×全256既存byte×全256dataを独立式へ比較し、CONTROL1全256値でmixed3plane書込とラッチ保持を確認した。比較はCONTROL2全256値と各pixelのGVRAM色完全一致を照合し、読み出し後のpure getterも比較した。既存state49,941 checksも成功。実CPU/ROM/実機のALU動作は後続。
