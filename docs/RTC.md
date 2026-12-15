@@ -1,5 +1,7 @@
 # uPD1990Aのシリアル状態
 
+正常な秒・日付の進行と明示Unix seedは [RTCカレンダー](RTC_CALENDAR.md) を参照。
+
 `src/rtc.fs` はPC-88のuPD1990A用の40bitシリアル状態を実装する。固定時刻seedとコマンド・シフトの検証段階で、時計の自動進行、ホスト時刻取得、TP/test modeの時間進行、周期DOUT波形は未実装。port10/40やスケジューラへの接続は次の作業で追加する。600Hzの本体割り込みはこのRTCとは別の信号である。
 
 固定[MAMEのupd1990a.cpp](https://github.com/mamedev/mame/blob/922fe7634458e210f17941c021cf597fa391323e/src/devices/machine/upd1990a.cpp)と[ヘッダー](https://github.com/mamedev/mame/blob/922fe7634458e210f17941c021cf597fa391323e/src/devices/machine/upd1990a.h)の状態処理をForthへ移したBSD-3-Clause派生物。copyright-holders: Curt Coder, hap。条件全文は `LICENSES/BSD-3-Clause-RTC.txt`。caller-owned配置、1990-onlyへの限定、raw seed APIと引数検証を追加した。
