@@ -5,15 +5,19 @@ CREATE GUARDED $1234 , /FDC ALLOT $5678 , GUARDED CELL+ CONSTANT FDC-A
 CREATE FDC-B /FDC ALLOT CREATE SAVED /FDC ALLOT
 CREATE RAW-RESULT 7 ALLOT CREATE EXPECTED-RESULT $80 C, $21 C, $32 C, $43 C, $54 C, $65 C, $76 C,
 VARIABLE BAD-SIZE VARIABLE BAD-ADDR VARIABLE BAD-CONTEXT
+: ARTIFICIAL-WAIT ( fdc -- ) DROP ;
+: INSTALL-WAIT { fdc -- }
+ 16 1 DO I FDC-CMD-SPECIFY <> IF ['] ARTIFICIAL-WAIT I fdc FDC-HANDLER! THEN LOOP ;
 : PHASE? { expected -- } FDC-A FDC-PHASE@ expected S" exact frontend phase" CHECK ;
 : SNAPSHOT ( -- ) FDC-A SAVED /FDC MOVE ;
 : UNCHANGED ( -- ) FDC-A /FDC SAVED /FDC COMPARE 0 S" rejected operation keeps complete caller context" CHECK ;
 : SEND { opcode fdc | count -- }
+ fdc INSTALL-WAIT
  opcode FDC-DECODE FDC-COMMAND-BYTES TO count
  opcode fdc FDC-DATA! count 1 ?DO $20 I + fdc FDC-DATA! LOOP ;
 : TEST-ALL-COLLECTION { | id count addr size -- }
  256 0 DO
-  FDC-A FDC-INIT I FDC-DECODE TO id id FDC-COMMAND-BYTES TO count
+  FDC-A FDC-INIT FDC-A INSTALL-WAIT I FDC-DECODE TO id id FDC-COMMAND-BYTES TO count
   I FDC-A FDC-DATA!
   count 1 ?DO
    FDC-PHASE-COMMAND PHASE?
@@ -69,7 +73,7 @@ VARIABLE BAD-SIZE VARIABLE BAD-ADDR VARIABLE BAD-CONTEXT
  FDC-A FDC-DATA@ 255 S" second partial read completes with another FF" CHECK
  FDC-A FDC-SPECIFY-RAW@ $FFFF S" Specify captures actual injected bytes" CHECK
  FDC-PHASE-COMMAND PHASE?
- $46 FDC-A FDC-DATA! 8 0 DO FDC-A FDC-DATA@ 255 S" partial read can finish a nine-byte command" CHECK LOOP
+ FDC-A INSTALL-WAIT $46 FDC-A FDC-DATA! 8 0 DO FDC-A FDC-DATA@ 255 S" partial read can finish a nine-byte command" CHECK LOOP
  FDC-PHASE-EXECUTION PHASE? FDC-A FDC-COMMAND@ NIP 9 S" complete injected command still awaits backend" CHECK ;
 : BAD-PUBLISH ( -- ) BAD-ADDR @ BAD-SIZE @ FDC-A FDC-PUBLISH-RESULT ;
 : EXEC-READ ( -- ) FDC-A FDC-DATA@ DROP ;
@@ -85,8 +89,8 @@ VARIABLE BAD-SIZE VARIABLE BAD-ADDR VARIABLE BAD-CONTEXT
  -1 BAD-SIZE ! ['] BAD-PUBLISH CATCH FDC-ARGUMENT-ERROR S" negative result length rejected" CHECK UNCHANGED
  1 BAD-SIZE ! ['] BAD-PUBLISH CATCH FDC-ARGUMENT-ERROR S" command expecting seven cannot publish one" CHECK UNCHANGED
  7 BAD-SIZE ! 0 BAD-ADDR ! ['] BAD-PUBLISH CATCH FDC-ARGUMENT-ERROR S" null result source rejected" CHECK UNCHANGED
- ['] EXEC-READ CATCH FDC-PHASE-ERROR S" backend-pending execution cannot fabricate read data" CHECK UNCHANGED
- ['] EXEC-WRITE CATCH FDC-PHASE-ERROR S" backend-pending execution cannot accept fake write data" CHECK UNCHANGED
+ FDC-A FDC-DATA@ 255 S" attached backend without byte request reads FF" CHECK UNCHANGED
+ ['] EXEC-WRITE CATCH 0 S" attached backend without request ignores write" CHECK UNCHANGED
  FDC-A FDC-FRONTEND-RESET SNAPSHOT RAW-RESULT BAD-ADDR ! 1 BAD-SIZE !
  ['] BAD-PUBLISH CATCH FDC-PHASE-ERROR S" publish only allowed in execution, not command" CHECK UNCHANGED
  $04 FDC-A SEND RAW-RESULT 1 FDC-A FDC-PUBLISH-RESULT SNAPSHOT

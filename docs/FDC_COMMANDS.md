@@ -1,6 +1,6 @@
 # 標準PC80S31のμPD765A command frontend
 
-2437の調査と実装記録。`src/fdc.fs`に2634のcommand metadataと2635のcaller context・収集・Specify・result drainを実装した。MSR/backend接続は2636、実chip reset/IRQ、seek、media read等の実処理も後続へ分ける。対象は固定MAMEの標準PC80S31とNEC μPD765A。未実装の処理を成功statusで置き換えない。
+2437の調査と実装記録。`src/fdc.fs`に2634のcommand metadata、2635のcaller context・収集・Specify・result drain、2636のMSR・backend接続を実装した。実chip reset/IRQ、seek、media read等の実処理は後続へ分ける。対象は固定MAMEの標準PC80S31とNEC μPD765A。未実装の処理を成功statusで置き換えない。
 
 ## 参照元と機種境界
 
@@ -59,7 +59,7 @@ ID0=`FDC-CMD-INVALID`、ID1〜15は表の有効command順。`FDC-COMMAND-COUNT`�
 | `FDC-COMMAND-NAME` | `( id -- addr length )`、dictionary内の固定ASCII名 |
 | `FDC-INVALID-RESULT` | 80Hというprotocol定数。まだresult処理を実行する機能ではない |
 
-byte入力の正規化に対し、metadata IDは正規化せず、−1/16等を−9200でtable参照前に拒否する。raw table/row helperは内部用でcallerが書き換えない。MSR、IRQ、drive/media動作はまだない。
+byte入力の正規化に対し、metadata IDは正規化せず、−1/16等を−9200でtable参照前に拒否する。raw table/row helperは内部用でcallerが書き換えない。IRQ、drive/media動作はまだない。
 
 ```powershell
 .\.work\sigma-fixed\bin\sigma.exe tests/disk/fdc-commands.fs
@@ -86,9 +86,9 @@ callerが`/FDC` bytesを確保し、`FDC-INIT`する。固定Sigmaの8byte cell�
 | `FDC-PUBLISH-RESULT` | `( addr length fdc -- )`、明示backend用copy API。EXEC限定、source非null、length1〜7かつcommand metadataのMIN/MAX内のみ |
 | `FDC-RESULT-REMAINING` | `( fdc -- count )`、未読result数。getterは消費しない |
 
-Specifyは最後のparameterでraw設定をcommitし、resultなしでCOMMANDへ戻る。partial設定は公開値を変えない。invalid opcodeは実80Hを1byte resultに置く。他の有効commandはfull raw bytesを保持してEXEC入口へ移り、まだhandlerを呼ばず、正常resultもinvalid80も作らない。DATA!が戻ったことは**command収集の受理**であり、command実行完了を意味しない。EXEC中の追加DATA read/writeは現段階では−9202。2636でhandlerとMSRへ接続する。
+Specifyは最後のparameterでraw設定をcommitし、resultなしでCOMMANDへ戻る。partial設定は公開値を変えない。invalid opcodeは実80Hを1byte resultに置く。他の有効commandはfull raw bytesを保持してEXEC入口へ移り、2636の実行handlerを呼ぶ。handlerがEXECに留まって戻った場合はまだ実行中であり、DATA!が戻ったことをcommand実行完了と扱わない。
 
-PUBLISHはresult sourceをcontext内へcopyするので、callerがsource bufferを再利用しても未読byteは変わらない。SISの人工resultはlength1または2、通常readは7、ST3は1に制限する。Specifyは内部で終了し、Seek/Recalibrate等の直接result0に対して正の長さをpublishしてはならない。length0もこのAPIでは受けず、no-result backend完了は後続APIへ分離する。SISのpending理由をこのmoduleが創作してresultを生成することはない。
+PUBLISHはresult sourceをcontext内へcopyするので、callerがsource bufferを再利用しても未読byteは変わらない。SISの人工resultはlength1または2、通常readは7、ST3は1に制限する。Specifyは内部で終了し、Seek/Recalibrate等の直接result0に対して正の長さをpublishしてはならない。length0もこのAPIでは受けず、no-result backend完了には`FDC-COMMAND-DONE`を使う。SISのpending理由をこのmoduleが創作してresultを生成することはない。
 
 result DATA readは1byteを返して位置を進め、最後のbyteでcollectorを空のCOMMANDへ戻す。result中writeは無視し、未読buffer/位置を保持する。これは固定MAME `fifo_w`のRESULT時の採用方針で、IRQの副作用は未実装である。
 
@@ -100,13 +100,13 @@ null/不正markerは−9201、phase違反は−9202、publishの不正source/siz
 .\.work\sigma-fixed\bin\sigma.exe tests/disk/fdc-frontend.fs
 ```
 
-固定Sigma0.15.3で3278 checksが成功。全256 opcodeの収集途中/完了、raw parameter/flag保持、Specifyのpartial/commit/reset、invalid80、人工backend dataだけの1/2/7byte drainとsource copy、result write無視、partial command readのFF注入、EXEC拒否、全context不変のpublish負例、2context分離・guardを検証した。リポジトリ直下と`tests`から実行した。これらの人工resultは実media/SIS/seekが動作した証拠ではない。
+固定Sigma0.15.3で3278 checksが成功。全256 opcodeの収集途中/完了、raw parameter/flag保持、Specifyのpartial/commit/reset、invalid80、人工backend dataだけの1/2/7byte drainとsource copy、result write無視、partial command readのFF注入、全context不変のpublish負例、2context分離・guardを検証した。2636では全収集試験へ明示的な人工wait handlerを付け、requestなしEXECのFF/ignoreへ更新した。リポジトリ直下と`tests`から実行した。これらの人工resultは実media/SIS/seekが動作した証拠ではない。
 
 ## MSRとphase
 
 MSRはread-only。標準SUB FA=MSR、FB=data read/write。F8 TC/motorは別のboard接続で、FA writeへPC/ATのDSRを追加しない。bitはRQM80、DIO40、EXM20、CB10、drive busy0F。EXMは資料でいうnon-DMA execution表示で、SpecifyのND bitそのものをそのまま常時MSRへ出すのではない。
 
-固定MAMEに合わせるphase表案（drive busyは別途OR）：
+固定MAMEに合わせた実装phase表（drive busyは別途OR）：
 
 | 状態 | MSRの基本値・条件 |
 | --- | --- |
@@ -127,18 +127,33 @@ MSR readはcommand/result位置を進めない。result data readは1byteだけ�
 
 一次資料のRQM波形を、今回のphase-only coreでµs単位まで再現するとはしない。固定MAMEのcommand/resultは同期的にreadyを返す。ホスト待ち時間記述だけを根拠に独自の固定RQM low timerを加えない。bitcell・byte deadline・overrunは後続media/timer設計で決める。
 
-## runtime/APIの提案
+## MSR・backend接続（2636）
 
-以下は2636以後の未実装案。既存caller contextへ実行handler・転送・MSRを接続する。
-
-| 候補API | 契約案 |
+| API | スタック・実装した契約 |
 | --- | --- |
-| `FDC-MSR@ ( fdc -- byte )` | phaseとbackend requestからMSRを合成。読出し非消費 |
-| `FDC-DATA! / FDC-DATA@`の転送部分 | 実行backendを呼ぶ。収集/result部分は実装済み |
-| handler設定 | command IDごとの実行xt。完全収集後に呼ぶ。未接続の有効commandは診断errorで停止し、invalid80や正常resultへ偽装しない |
-| backend用result/transfer API | result bytes publish、byte request設定/消費。人工backend fixtureでphaseの機械部分を検証し、media成功とはしない |
+| `FDC-MSR@` | `( fdc -- byte )`、上記phase/ND/転送flag/drive maskから合成。位置・状態を消費しない |
+| `FDC-HANDLER!` | `( xt id fdc -- )`、実行handler `( fdc -- )`。ID0のinvalidとID2のSpecifyはbuiltinなので変更拒否。xt0は未接続 |
+| `FDC-HANDLER@` | `( id fdc -- xt )`、handlerの診断getter |
+| `FDC-COMMAND-DONE` | `( fdc -- )`、EXECかつ直接result0のcommandだけを空のCOMMANDへ戻す。resultが必要なcommandには使えない |
+| `FDC-TRANSFER-HANDLERS!` | `( read-xt write-xt fdc -- )`、byte callback `( fdc -- byte )` / `( byte fdc -- )`。0は未接続 |
+| `FDC-TRANSFER!` | `( direction active request fdc -- )`、EXECだけでbackend flagを更新。direction0=host→FDC、1=FDC→host。active/requestはForth flagを0/1へ正規化 |
+| `FDC-DRIVE-BUSY!` | `( bits fdc -- )`、backendが四unitのbusy bit0〜3を明示設定。0〜15だけ受理 |
 
-有効だが未実装のcommandはcommand全bytesとIDを保持したexecution入口で診断THROWする案。partial入力へ巻き戻して自動再試行せず、handler追加後の再試験はfresh resetから行う。単なるinvalid opcodeの80H resultとは区別する。backend result publishは長さ・contextを変更前に検査し、範囲外なら状態を保持する。runtimeのcell/byte境界・CATCH cleanup・複数context分離も人工試験する。
+有効なcommandの完全収集後にhandlerを1回呼ぶ。xtがなければ−9203で止め、全command bytesとIDを保持したEXECのままにする。invalid80や正常resultへ偽装せず、partial入力へ巻き戻して最終parameterだけを再試行する動作もしない。未接続commandのEXEC中DATA read/writeも−9203。handler追加後の再試験はfresh resetから行う。
+
+実行handlerが接続済みなら、requestなしEXEC readはFF、writeは無視する。requestありは該当read/write callbackを呼び、0なら−9203。固定MAME `fifo_r` / `fifo_w`はrequest時にDIOで別途方向拒否していないため、当方もDIOと逆のCPUアクセスを新しいphase errorにせず、供給された該当callbackへ渡す。実際のbackendは正しいdirection/requestを設定する。byte readの戻りとwriteの入力はlow8へ正規化する。
+
+backendは自分でbyte requestを解除・再設定する。coreが自動的に次byteを要求したり、media dataを補充したりはしない。PUBLISH/DONEはterminal転送flagを清掃するが、drive busyを勝手に変えない。ND=0のMSR flag組合せを検査したことを、DMA/DACK転送実装の証拠にもしない。
+
+全command/byte callbackに同context guardを付ける。callback中のDATA read/write・INIT・FRONTEND-RESET・command handler変更は−9204。INITは既存magicが有効なcontextならerase前にguardを検査し、初期化で迂回できない。MSR等のreadonly getterと別context操作は可能。backend用のPUBLISH/TRANSFER/TRANSFER-HANDLERS/DONE/DRIVE-BUSYはcallbackからも使える。
+
+callbackがthrowすると元errorを伝え、guardを必ず解除する。callbackが既にpublishしたresult、DONE後のCOMMAND、設定したdrive busy、外部write side effectは保持する。失敗したpublish自身はcopy/phase変更前に拒否し、それより前の別backend更新までrollbackしない。失敗後に自動的にhandlerを再実行せず、機器の再同期・fresh resetはcallerが行う。明示fault latchや実chip reset/IRQ動作を追加したわけではない。
+
+```powershell
+.\.work\sigma-fixed\bin\sigma.exe tests/disk/fdc-msr.fs
+```
+
+固定Sigma0.15.3で802 checks、0 failures。独立16値のexecution表×drive mask全16値、command空/partial/result、TRUE flag正規化、callback転送・wrong direction・requestなし・missing backendを確認。PUBLISH後throw→RESULT保持、DONE後throw→COMMAND/busy保持、byte callbackのcommit保持、invalid publishの局所原子性、全callback guard cleanup、同context再入拒否・別context許可も検査した。metadata392＋frontend3278と計4472 checksで、repository直下と`tests`から実行した。
 
 CPU port/glue、ns時刻、TC/motor、reset IRQ、4unit reason、seek/PCN、D88 media readは今回のcommand frontendと分離する。人工backend hookはtestで与えるdataを返すもので、未実装実機機能を固定成功値で動かすstubではない。
 
@@ -148,6 +163,6 @@ CPU port/glue、ns時刻、TC/motor、reset IRQ、4unit reason、seek/PCN、D88 
 
 1. **2634 参照表・decoder metadata**：実装と392 checks済み。disk/ROMは使わない。
 2. **2635 context・収集・result drain**：実装と3278 checks済み。未実装valid commandはEXEC pendingのまま保持し、false successを作らない。
-3. **2636 MSR・実行handler境界**：後続。ND/active/request/direction/drivebusyのMSR組合せ、実行xt、人工byte backend、未接続/throw/不正publish・状態保持を確認。2のMSRをpublicにする場合はこの子で最終統合する。
+3. **2636 MSR・実行handler境界**：実装と802 checks済み。MSR組合せ、実行xt、人工byte backend、未接続/throw/不正publish・状態保持を確認。
 
-採用maskと2635のwrong-direction/phase方針は承認済み。未接続backendの完了時error等は2636で最終接続する。reset/IRQは2438、seek/recalibrateは2439、readは2440以後へ依存分離する。現時点はfrontend試験までで、media command executionやdisk転送を実行したとはしない。
+採用maskとphase/backend契約はメイン承認済み。reset/IRQは2438、seek/recalibrateは2439、readは2440以後へ依存分離する。現時点はfrontendと人工backend試験までで、media command executionやdisk転送を実行したとはしない。
