@@ -53,5 +53,21 @@ PAL>RGB 10 CELLS + CONSTANT /PALETTE
  palette PAL-CHECK DROP
  token 0 10 WITHIN IF token palette PAL-COLOR@ EXIT THEN
  token 16 24 WITHIN IF token 16 - PAL-TEXT-COLOR EXIT THEN PAL-ARGUMENT-ERROR THROW ;
+: PAL-EXPAND3 ( component -- byte )
+ 8 PAL-INDEX-CHECK DUP 5 LSHIFT OVER 2 LSHIFT OR SWAP 1 RSHIFT OR ;
+: PAL-NATIVE-RGB { native -- rgb }
+ native 0 512 WITHIN 0= IF PAL-ARGUMENT-ERROR THROW THEN
+ native 3 RSHIFT 7 AND PAL-EXPAND3 16 LSHIFT
+ native 6 RSHIFT PAL-EXPAND3 8 LSHIFT OR native 7 AND PAL-EXPAND3 OR ;
+: PAL-ANALOG! { value index palette | native target -- }
+ palette PAL-CHECK DROP index 8 PAL-INDEX-CHECK DROP value 255 AND TO value
+ value 128 AND IF 9 ELSE index THEN TO target
+ target palette PAL-NATIVE@ TO native
+ value 64 AND IF native 63 AND value 7 AND 6 LSHIFT OR
+ ELSE native 448 AND value 63 AND OR THEN TO native
+ native palette PAL>NATIVE + target CELLS + !
+ native PAL-NATIVE-RGB palette PAL>RGB + target CELLS + ! ;
+: PAL-WRITE { value index analog palette -- }
+ analog IF value index palette PAL-ANALOG! ELSE value index palette PAL-DIGITAL! THEN ;
 PREVIOUS DEFINITIONS
 BASE !

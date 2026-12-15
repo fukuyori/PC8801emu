@@ -30,3 +30,15 @@ RESETのplane mask0は参照実装の `m_bitmap_layer_mask=0` に合わせたも
 ```
 
 固定Sigma0.15.3で8,242 checks成功。8slot×全256digital値、全256背景値、全256raw53、native/表示色分離、fixed text/graphic0/背景の独立、2context、reset、前後guard、不正setterの全state保持を確認。人工データのみで、ROM/実機/host表示は使用していない。
+
+## アナログRGB更新
+
+`PAL-ANALOG! ( value index palette -- )` はport54..5Bのアナログ書込形式を受ける。index0..7を検証後、value bit7が1なら書込先を外周9へ変更する。bit6=0なら下位6bitでBlue/Redを更新し、Greenを保持する。bit6=1なら下位3bitでGreenだけを更新する。byte内のその他のbitはこの形式の成分更新へ使わない。
+
+`PAL-NATIVE-RGB ( native -- rgb )` はpacked BRG9からRRGGBBを作る。`PAL-EXPAND3 ( component -- byte )` の8段階は0/36/73/109/146/182/219/255。固定MAME [palette.h::palexpand<3>](https://github.com/mamedev/mame/blob/922fe7634458e210f17941c021cf597fa391323e/src/lib/util/palette.h) のbit反復形式を確認した。計算は独立実装で、原本コードは転載しない。範囲外入力は−9180。
+
+`PAL-WRITE ( value index analog? palette -- )` はcallerが選んだ書込形式でDIGITAL/ANALOGを呼ぶ。MISC bit5のlatchをこのmoduleがCPUから読んだり変更したりしない。書込形式を変えただけでpalette値を変換せず、次の書込が対応する成分を変える。原本もmode変更時の実機動作はTODOとするため、実機での保持を保証した仕様ではない。
+
+port52が外周の表示RGBを変更した場合も、保存native成分は保持される。その後のアナログ部分更新は保存nativeから再計算する。RESETも表示外周は黒へ戻すがnative9を保持するため、次の部分更新で保持成分が再度表れる。この参照実装のstate差を試験し、表示RGBからnativeを逆変換しない。
+
+`tests/graphics/palette-analog.fs` は固定Sigma0.15.3で2,097,688 checks成功。全512色、8宛先×全256byte×全512既存成分で部分更新とRGBを独立した成分式/8段階表へ比較した。bit7外周への転送、digital↔analog、port52/RESET後の部分更新、失敗時全state保持も確認した。CPU port時刻、raster、実機、GUIは未検証。
