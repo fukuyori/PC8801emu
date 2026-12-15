@@ -2,7 +2,7 @@
 
 `src/ppi.fs`はcaller-ownedな8255A状態をForthで構成した新規MITコード。[Intel 8255A/8255A-5 datasheet原本](https://www.mfa-8085.de/wp-content/uploads/2026/08/Datenblatt_8255A.pdf#page=5)の印刷3-104〜3-105、Figure6/7とmode0定義を参照した。出力はラッチ、入力は非ラッチ、A/Bは各8bit、Cは上位/下位4bitで方向を指定する。mode/BSRのbitという事実から独自APIを構成し、原本本文・図は転載しない。
 
-固定MAME `922fe7634458e210f17941c021cf597fa391323e`の[i8255.cpp](https://github.com/mamedev/mame/blob/922fe7634458e210f17941c021cf597fa391323e/src/devices/machine/i8255.cpp)（BSD-3-Clause、Curt Coder）はread/write/resetの比較用。コード・コメントの転載や逐語翻訳はしていない。mode1は同じIntel一次資料の印刷3-110〜3-112、Figure8〜12、mode2は印刷3-112〜3-114、Figure13〜16を参照した独自実装。mode0/1/2を公開APIから使用できる。全pin/reset回帰は後続2587の範囲。
+固定MAME `922fe7634458e210f17941c021cf597fa391323e`の[i8255.cpp](https://github.com/mamedev/mame/blob/922fe7634458e210f17941c021cf597fa391323e/src/devices/machine/i8255.cpp)（BSD-3-Clause、Curt Coder）はread/write/resetの比較用。コード・コメントの転載や逐語翻訳はしていない。mode1は同じIntel一次資料の印刷3-110〜3-112、Figure8〜12、mode2は印刷3-112〜3-114、Figure13〜16を参照した独自実装。mode0/1/2を公開APIから使用できる。人工pinによる制御語遷移・reset・例外境界は下記の回帰で確認した。
 
 ## 所有権とAPI
 
@@ -93,6 +93,7 @@ callback時には新latch/controlが既に見える。callbackがthrowしてもc
 .\.work\sigma-fixed\bin\sigma.exe tests/disk/ppi-mode0.fs
 .\.work\sigma-fixed\bin\sigma.exe tests/disk/ppi-handshake.fs
 .\.work\sigma-fixed\bin\sigma.exe tests/disk/ppi-mode2.fs
+.\.work\sigma-fixed\bin\sigma.exe tests/disk/ppi-boundaries.fs
 ```
 
 固定Sigma0.15.3（`.work/sigma-fixed/bin/sigma.exe`、SHA256 `46f3a203f252163f7cc81562cc7e7cca529bb10a5241c2b5246f39a2d5f16c82`）で人工pinだけを使い、mode0回帰57449 checks、mode1回帰36185 checks、mode2新試験45391 checks、計139025 checksが成功。独立した16方向表×全256値×3portでread/latch/driveを照合し、16方向×全128BSR値でbit単位変更・mode保持を確認した。mode2対応に伴い旧mode0試験のmode2拒否期待128 checksを削除し、その他の回帰を維持した。observer例外・同context WRITE/INIT/通知再入と、その後の正常復旧も維持する。
@@ -101,4 +102,12 @@ mode1ではA/B入力・出力各256値、STB low中の透過捕捉とrise保持�
 
 mode2では全64 control×全128 BSRを独立status表で照合し、A入出力全256値、ACKによる駆動/解放、INTE1/2と入力・出力IRQの重なり、B mode1入力/出力との併用、通知順・同値入力・例外後commit保持・guard復旧・reset・2contextを確認した。3試験ともリポジトリ直下と`tests`から実行した。
 
-ここでは全mode間の任意遷移を網羅する最終回帰、8255同士の交差配線、CPU間イベント、実ROM通信、FDCやディスク起動は未確認。
+`ppi-boundaries.fs`は1453752 checks、既存3試験との合計1592777 checksが成功。各試験はリポジトリ直下と`tests`から実行した。runtimeの追加修正は不要だった。
+
+- 全128 source control→全128 target controlを、外部C pin=00/FFの2条件、計32768遷移で確認。遷移元には出力・pin・全bit BSRで状態を作ってから遷移し、独立したA/B方向・C専用pinの期待表と照合する。遷移先と同じ制御語の再設定も含む。
+- 出力/入力latch、IBF/OBF、各INTE、INTRの初期化、外部pin・observerの保持、A→B→C通知値/mask/順序を確認。low STB/ACKをmode設定中に再評価せず、次の同値pin更新で捕捉する採用契約も固定する。
+- 全128 control・C pin00/FFからのRESETと再INITを確認。RESETは外部pin/callbackを保持し、cold INITは外部pinFF/callbackなしへ戻す。
+- mode通知のA/B/Cそれぞれで例外を発生させ、後続通知の中断・内部commit保持・guard解除・その後の復旧を確認。9種のmutating APIの同context再入拒否、read-only getterの不変性、別contextへの更新許可も確認する。
+- 全128個のD7なし低水準MODE!、不正reg/port、12種公開操作へのnull/不正marker、byte正規化を検査。validation失敗時はcontext全bytesが不変で、guard領域も保持する。
+
+この人工pin試験は電気的な伝搬遅延や全入力履歴の網羅を意味しない。8255同士の交差配線、CPU間イベント、実ROM通信、FDCやディスク起動は未確認。
