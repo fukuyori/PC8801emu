@@ -42,11 +42,11 @@ CheckOnlyはwindow-open0/mapped94/targets90、exit0。初回にGRAPHICS vocabula
 
 nativeは30frames/16ms/timeout30秒、4.351秒で正常limit終了。mapped94/supported94/unsupported0、submitted31/painted31、cleanupとerrorは全0だった。raw0なので実キー操作や画面視認を確認した証拠ではない。Computer Use helperは再初期化後もnative pipeのos error2で接続できなかったため、実操作は上記手順で2697へ残す。ログはGit除外の`.work/keyboard-special-check-only.log`と`.work/keyboard-special-native-root.log`に保存した。
 
-## メインでの起動確認（2026-12-15）
+## 旧版76scanの起動確認（2026-12-15）
 
 固定Sigmaで600frames/33ms/timeout90秒を実行し、42.421秒でreason=limit・frames600・submitted601/painted601・exit0を確認。mapped76/supported76/unsupported0、FAILED/BUSYとcleanupはすべて0だった。helperはnative pipe接続のos error2となり、再試行・kernel再初期化でも復旧しなかったため実キー操作は行っていない。raw/resync/aggregateはすべて0で、能力照会と描画の成功を入力成功として扱わない。
 
-input provider復元の修正後も30frames/16msを実native経路で再実行し、4.025秒で正常limit終了、submitted31/painted31、cleanup全0を確認した。mockは53 checks成功。実キーによるA/記号/代替キー/Enter集約と表示視認は2667で確認する。実行ログはGit除外の`.work/keyboard-native-root.log`と`.work/keyboard-native-final-root.log`へ保存した。
+input provider復元の修正後も30frames/16msを実native経路で再実行し、4.025秒で正常limit終了、submitted31/painted31、cleanup全0を確認した。mockは53 checks成功。当時未実施だった実キーによるA/記号/代替キー/Enter集約と表示視認は、後述の2667で利用者が確認した。実行ログはGit除外の`.work/keyboard-native-root.log`と`.work/keyboard-native-final-root.log`へ保存した。
 
 ```powershell
 pwsh -File scripts/show-keyboard.ps1 -Frames 1800 -DelayMs 16 -TimeoutSeconds 180
@@ -86,20 +86,20 @@ Xで閉じると途中終了する。最大frame数でも自動終了する。lo
 
 例外時は元errorを伝播し、windowのCLOSEを試みてcleanup結果を記録する。入力例外のsticky FAILEDと解除済みguardはsummaryに残す。cleanupそのものが失敗した場合は成功扱いにしない。runner timeoutではprocessを停止し、**Forth側cleanup未確認**と記録する。
 
-## 人工検査と未確認範囲
+## 旧版の人工検査と未確認範囲
 
 ```powershell
 .\.work\sigma-fixed\bin\sigma.exe scripts/check-keyboard-demo.fs
 pwsh -File scripts/show-keyboard.ps1 -CheckOnly -LogPath .work/keyboard-check-only.log
 ```
 
-固定Sigma0.15.3でmock53 checks、0 failures。人工KEY-EVENT queue→KN→US profile→matrix、press/releaseとReturn集約、resync snapshot、gray/green pixel、frame上限、X相当のclose counter、描画例外・入力例外のcleanup/FAILED/guard、log上限を確認した。CheckOnlyはwindowを開かず人工matrix描画と子process/log処理を確認し、`window-open=0`だった。
+2666当時の固定Sigma0.15.3でmock53 checks、0 failures（現行2691は冒頭の124 checks）。人工KEY-EVENT queue→KN→US profile→matrix、press/releaseとReturn集約、resync snapshot、gray/green pixel、frame上限、X相当のclose counter、描画例外・入力例外のcleanup/FAILED/guard、log上限を確認した。CheckOnlyはwindowを開かず人工matrix描画と子process/log処理を確認し、`window-open=0`だった。
 
 PREPARE/CheckOnlyはKNの入力DEFERを変更しない。実DEMO経路のATTACHで以前のKN-NEXT/KN-RESYNCを保存して記録wrapperへ設定し、正常終了・元error・CLOSE失敗のいずれでもDETACHする。各DEFERがまだ自分のwrapperの場合だけ以前のproviderを復元し、途中の別ownerによる置換は保持する。mockはこの復元、別置換保持、cleanup失敗後の明示CLOSE再試行も確認した。
 
 demoは専用process内で使う。通常実行ではwrapperの下流がSigmaの実KEY-EVENT/KEY-RESYNC、mockでは人工queueである。汎用アプリへ読込んで既存入力chainを置き換える用途にはしない。
 
-Windowsメインはnativeで600frame、mapped76/supported76、painted601、正常limit終了とcleanup全0を確認した。raw0でphysical操作は行っていない。これらは実キーの押下・解放や画面視認の証明ではない。USキー全76scan、押下・解放、OS配列差、X操作、focus/IME、Shift/CTRL、BASIC出力を確認済みとはしない。実操作の結果は2667でlogと視認を照合する。
+Windowsメインはnativeで600frame、mapped76/supported76、painted601、正常limit終了とcleanup全0を確認した。raw0でphysical操作は行っていない。これらは実キーの押下・解放や画面視認の証明ではない。USキー全76scan、押下・解放、OS配列差、X操作、focus/IME、Shift/CTRL、BASIC出力を確認済みとはしない。その後の2667の実操作結果は次節に記録した。
 
 ## 利用者の実US入力確認（2026-12-15 18:11〜18:13 JST）
 
