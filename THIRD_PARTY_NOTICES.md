@@ -60,4 +60,8 @@ FMエンベロープには、同じ固定ymfmの`cache_operator_data/clock_envel
 
 `src/text-dma.fs`のraw行転送はCRTC/8257状態APIを接続する独自Forthコードです。固定MAME `pc8801.cpp`の`dma_mem_r/dackv/verify_cb<2>`接続と`upd3301.cpp`のDACK受信、固定QUASI88 `crtcdmac.c`の物理テキスト読出しを参照しました。VERIFYでもCRTCへ実byteを渡す挙動はMAME由来のPC-88互換方針であり、8257単体仕様の変更・実機測定結果とはしません。新規接続/APIはMITで、参照ソースの転載・逐語翻訳はありません。物理Text領域と行単位underflowの範囲は [TEXT_DMA](docs/TEXT_DMA.md) に記録します。
 
+## MAME由来のuPD1990Aシリアル状態
+
+`src/rtc.fs`は固定MAME `922fe7634458e210f17941c021cf597fa391323e`の`src/devices/machine/upd1990a.cpp/.h`のシリアル状態処理をForthへ移したBSD-3-Clause派生物です。copyright-holders: Curt Coder, hap。条件全文を`LICENSES/BSD-3-Clause-RTC.txt`に保持。caller-ownedな1990-onlyの40bit状態、診断用raw seedと独立year、引数検証を追加しました。TP/test/DOUT pulse/時刻進行と物理ポート接続は後続作業です。[RTC](docs/RTC.md)に採用仕様・差異・確認範囲を記録します。
+
 ROM・フォントROM・ゲーム・市販ディスクイメージは本プロジェクトのライセンス対象ではなく、リポジトリと配布物に含めません。
