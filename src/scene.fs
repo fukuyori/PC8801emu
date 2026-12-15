@@ -1,0 +1,82 @@
+\ Basic bitmap/text frame coordinator; independent MIT code.
+[UNDEFINED] PC88-BITMAP [IF] INCLUDE ./bitmap.fs [THEN]
+[UNDEFINED] PC88-LAYERS [IF] INCLUDE ./layers.fs [THEN]
+[UNDEFINED] PC88-TEXT [IF] INCLUDE ./text.fs [THEN]
+BASE @ DECIMAL
+VOCABULARY PC88-SCENE
+ALSO PC88-GVRAM ALSO PC88-BITMAP ALSO PC88-LAYERS ALSO PC88-CRTC ALSO PC88-TEXT ALSO PC88-SCENE DEFINITIONS
+-9127 CONSTANT SCENE-STATE-ERROR
+-9128 CONSTANT SCENE-ARGUMENT-ERROR
+$53434E31 CONSTANT SCENE-MAGIC
+0 CONSTANT SCN>MARK
+1 CELLS CONSTANT SCN>BITMAP
+2 CELLS CONSTANT SCN>TEXT
+3 CELLS CONSTANT SCN>OUTPUT
+4 CELLS CONSTANT SCN>CAPACITY
+5 CELLS CONSTANT SCN>READY
+6 CELLS CONSTANT SCN>HEIGHT
+7 CELLS CONSTANT SCN>COMPLETE
+8 CELLS CONSTANT SCN>CACHE
+SCN>CACHE 32000 + CONSTANT SCN>WORK
+SCN>WORK 32000 + CONSTANT /SCENE
+: SCENE-CHECK ( scene -- scene )
+ DUP 0= IF SCENE-STATE-ERROR THROW THEN
+ DUP SCN>MARK + @ SCENE-MAGIC <> IF SCENE-STATE-ERROR THROW THEN ;
+: SCENE-REGIONS { bitmap text output bytes scene | gv source bbytes tbytes -- }
+ bitmap BITMAP-CHECK DROP text TEXT-CHECK DROP
+ output 0= scene 0= OR IF SCENE-ARGUMENT-ERROR THROW THEN
+ bitmap BM>GVRAM + @ GVRAM-CHECK TO gv gv GV>BASE + @ TO source
+ bytes bitmap BM>CAPACITY + @ MIN TO bbytes bytes text TEXT>CAPACITY + @ MIN TO tbytes
+ scene /SCENE bitmap /BITMAP LAYER-OVERLAP?
+ scene /SCENE text /TEXT LAYER-OVERLAP? OR
+ scene /SCENE bitmap BM>FRAME + @ bbytes LAYER-OVERLAP? OR
+ scene /SCENE text TEXT>FRAME + @ tbytes LAYER-OVERLAP? OR
+ scene /SCENE gv /GVRAM LAYER-OVERLAP? OR
+ scene /SCENE source GVRAM-BYTES LAYER-OVERLAP? OR
+ output bytes scene /SCENE LAYER-OVERLAP? OR
+ output bytes bitmap /BITMAP LAYER-OVERLAP? OR
+ output bytes text /TEXT LAYER-OVERLAP? OR
+ output bytes bitmap BM>FRAME + @ bbytes LAYER-OVERLAP? OR
+ output bytes text TEXT>FRAME + @ tbytes LAYER-OVERLAP? OR
+ output bytes gv /GVRAM LAYER-OVERLAP? OR
+ output bytes source GVRAM-BYTES LAYER-OVERLAP? OR
+ bitmap BM>FRAME + @ bbytes text /TEXT LAYER-OVERLAP? OR
+ bitmap BM>FRAME + @ bbytes text TEXT>FRAME + @ tbytes LAYER-OVERLAP? OR
+ bitmap /BITMAP text /TEXT LAYER-OVERLAP? OR
+ bitmap /BITMAP text TEXT>FRAME + @ tbytes LAYER-OVERLAP? OR
+ IF SCENE-ARGUMENT-ERROR THROW THEN ;
+: SCENE-INIT { bitmap text output capacity scene -- }
+ capacity 128000 < IF LAYER-CAPACITY-ERROR THROW THEN
+ bitmap text output capacity 256000 MIN scene SCENE-REGIONS
+ scene /SCENE ERASE SCENE-MAGIC scene SCN>MARK + !
+ bitmap scene SCN>BITMAP + ! text scene SCN>TEXT + !
+ output scene SCN>OUTPUT + ! capacity scene SCN>CAPACITY + ! ;
+: SCENE-RESULT@ ( scene -- addr bytes complete )
+ SCENE-CHECK DUP SCN>READY + @ 0= IF DROP SCENE-STATE-ERROR THROW THEN
+ DUP SCN>OUTPUT + @ OVER SCN>HEIGHT + @ 640 * ROT SCN>COMPLETE + @ ;
+: SCENE-COMPOSE { gfx layers scene | bitmap text height bytes output colors count mode -- addr length complete }
+ scene SCENE-CHECK DROP scene SCN>BITMAP + @ BITMAP-CHECK TO bitmap
+ scene SCN>TEXT + @ TEXT-CHECK TO text text TEXT>HEIGHT + @ TO height
+ height bitmap BITMAP-PREPARE 2DROP height 640 * TO bytes
+ scene SCN>CAPACITY + @ bytes < IF LAYER-CAPACITY-ERROR THROW THEN
+ text TEXT>CAPACITY + @ bytes < IF TEXT-CAPACITY-ERROR THROW THEN
+ scene SCN>OUTPUT + @ TO output bitmap text output bytes scene SCENE-REGIONS
+ layers 1 AND 0= IF bytes 0 DO text TEXT>FRAME + @ I + C@ 7 > IF LAYER-ARGUMENT-ERROR THROW THEN LOOP THEN
+ text TEXT>CRTC + @ CRTC-ATTRIBUTE-MODE TO mode
+ gfx 24 AND 8 = mode 2 = AND IF
+  text TEXT>ROWS-DRAWN + @ DUP 0< IF DROP SCENE-STATE-ERROR THROW THEN
+  text TEXT>CRTC + @ CRTC-SCANLINES * height MIN 80 * TO count
+  count 0 ?DO text TEXT>FOREGROUND + I + C@ 7 > IF LAYER-ARGUMENT-ERROR THROW THEN LOOP
+  height 80 * count ?DO scene SCN>CACHE + I + C@ 7 > IF SCENE-STATE-ERROR THROW THEN LOOP
+ THEN
+ scene SCN>CACHE + scene SCN>WORK + 32000 MOVE
+ gfx 24 AND 8 = mode 2 = AND IF text TEXT>FOREGROUND + scene SCN>WORK + count MOVE THEN
+ mode 2 = IF scene SCN>WORK + height 80 * ELSE 0 0 THEN TO count TO colors
+ gfx layers colors count height bitmap BITMAP-DRAW 2DROP
+ bitmap BM>FRAME + @ text TEXT>FRAME + @ text TEXT>MASK + height gfx layers output
+ scene SCN>CAPACITY + @ LAYER-MIX 2DROP
+ scene SCN>WORK + scene SCN>CACHE + 32000 MOVE
+ height scene SCN>HEIGHT + ! text TEXT>COMPLETE + @ scene SCN>COMPLETE + !
+ TRUE scene SCN>READY + ! scene SCENE-RESULT@ ;
+PREVIOUS PREVIOUS PREVIOUS PREVIOUS PREVIOUS PREVIOUS DEFINITIONS
+BASE !
