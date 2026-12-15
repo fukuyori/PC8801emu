@@ -50,6 +50,8 @@ release rate（RR*4+2へkeyscaleを加算し最大63）、releaseの線形増分
 
 `src/audio/fm-operator.fs`のquiet判定、EG+TLの1023 clamp、対数波形・減衰からの線形振幅と符号付与は、固定ymfm `fm_operator::compute_volume/envelope_attenuation`の非SSG-EG・非LFO OPN範囲をForthへ翻訳したBSD-3-Clause派生です。Copyright (c) 2021, Aaron Giles、条件・免責全文をForth先頭に保持。独自getter・PREPARE/EG/phase tick接続と検証wrapperはMIT。原本C++はオフライン照合専用です。raw operator値とDAC後値を区別し、孤立条件を確認した4ケースでnative72clock更新/4clock保持も整数exact照合しました。algorithm/feedback、CSM、SSG-EGとhost audioは後続です。[単一FMオペレータ](docs/audio/FM_OPERATOR.md)に範囲を記録します。
 
+`src/audio/fm-channel.fs`のalgorithm0〜3接続、modulator合計後のsigned half shift、位相変調とO4出力shiftは、同固定ymfm `fm_channel::output_4op`のFB0/OPN範囲をForthへ翻訳したBSD-3-Clause派生です。Copyright (c) 2021, Aaron Giles、条件・免責全文をForth先頭に保持。独自の純粋getter、caller-owned CLOCK接続・未対応事前検査と検証wrapperはMIT。原本C++はオフライン照合専用です。O4単独carrierにはclipmaxへの無条件clipを加えません。algorithm4〜7とFB履歴は後続です。[FMチャネル](docs/audio/FM_CHANNEL.md)に範囲を記録します。
+
 ## MAME由来のIRQ制御
 
 `src/irq.fs`は固定MAME `922fe7634458e210f17941c021cf597fa391323e`の`src/mame/nec/pc8001.cpp`（Curt Coder, Angelo Salese）と`src/devices/machine/i8214.cpp`（Curt Coder）の制御を、正規化したPC-88用状態へForthで移したBSD-3-Clause派生物です。著作権表示と条件全文は`LICENSES/BSD-3-Clause-MAME.txt`に保持します。割込番号の反転をlogical source番号へ統一し、caller-owned配置・診断API・引数検証を追加しました。MAMEの`int_dis_hack`を含む採用方針とQUASI88との差異は [IRQ](docs/IRQ.md) を参照。原本の実行コードをネイティブ部品としてリンクしません。
