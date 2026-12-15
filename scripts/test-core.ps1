@@ -10,9 +10,19 @@ $repositoryRoot = Split-Path -Parent $PSScriptRoot
 
 Push-Location -LiteralPath $repositoryRoot
 try {
-    & $sigmaExecutable 'tests/z80/run.fs'
-    if ($LASTEXITCODE -ne 0) {
-        throw "Z80 regression tests failed with exit code $LASTEXITCODE."
+    $tests = @(
+        'tests/z80/run.fs',
+        'tests/z80/context-layout.fs',
+        'tests/z80/context-scalars.fs',
+        'tests/z80/context-pages.fs',
+        'tests/z80/context-select.fs'
+    )
+    foreach ($test in $tests) {
+        Write-Host $test
+        & $sigmaExecutable $test
+        if ($LASTEXITCODE -ne 0) {
+            throw "$test failed with exit code $LASTEXITCODE."
+        }
     }
 }
 finally {
