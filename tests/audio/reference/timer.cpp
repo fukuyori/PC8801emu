@@ -4,8 +4,9 @@
 #include <limits>
 #include <vector>
 #include <stdexcept>
+#include <string>
 struct host:ymfm::ymfm_interface{
- int64_t now=0,due[2]={-1,-1};unsigned irq=0;
+ int64_t now=0,due[2]={-1,-1};unsigned irq=0;bool emit_edges=false;
  void advance(int64_t target){
   if(target<now)throw std::runtime_error("backwards time");
   for(;;){unsigned t=due[0]<0?1:(due[1]<0||due[0]<=due[1]?0:1);int64_t d=due[t];
@@ -17,7 +18,7 @@ struct host:ymfm::ymfm_interface{
   if(duration<0)due[t]=-1;
   else{if(now>std::numeric_limits<int64_t>::max()-duration)throw std::runtime_error("reference overflow");due[t]=now+duration;}
  }
- void ymfm_update_irq(bool value)override{irq=value?1:0;}
+ void ymfm_update_irq(bool value)override{irq=value?1:0;if(emit_edges)std::cout<<"E "<<now<<' '<<irq<<'\n';}
 };
 struct probe:ymfm::fm_engine_base<ymfm::opn_registers>{
  probe(host& h):fm_engine_base(h){}
@@ -28,9 +29,14 @@ struct probe:ymfm::fm_engine_base<ymfm::opn_registers>{
  unsigned prepare_count()const{return m_prepare_count;}
  unsigned total_ticks_low8()const{return m_total_clocks;}
 };
-int main(){
+int main(int argc,char**argv){
+ if(argc==2&&std::string(argv[1])=="--help"){
+  std::cout<<"Usage: timer [--edges] < input.txt\nInput: count then now W|A|S|R argument byte total-fm-ticks rows.\nDefault: 41 integer state columns per command; --edges: E clock line.\n";return 0;
+ }
+ if(argc>2||(argc==2&&std::string(argv[1])!="--edges"))return 2;
+ bool edges=argc==2;
  uint64_t count;if(!(std::cin>>count)||count>300000)return 2;
- host h;probe e(h);e.reset();uint64_t last_ticks=0;
+ host h;h.emit_edges=edges;probe e(h);e.reset();uint64_t last_ticks=0;
  for(uint64_t n=0;n<count;n++){
   int64_t now;char op;unsigned a,b;uint64_t ticks;
   if(!(std::cin>>now>>op>>a>>b>>ticks)||now<0||a>255||b>255)return 2;
@@ -39,6 +45,7 @@ int main(){
   else if(op=='S')e.set_clock_prescale(a);
   else if(op=='R')e.reset();
   else if(op!='A')return 2;
+  if(edges)continue;
   std::cout<<h.now<<' '<<unsigned(e.status())<<' '<<h.irq<<' '<<e.clock_prescale()<<' '<<h.due[0]<<' '<<h.due[1]<<' '<<e.running(0)<<' '<<e.running(1)<<' '<<last_ticks;
   for(unsigned r=36;r<40;r++)std::cout<<' '<<unsigned(e.regs().read(r));
   std::cout<<' '<<e.modified();

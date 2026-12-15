@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare standalone OPN timer core state with unchanged fixed ymfm."""
+"""Compare standalone OPN timer state and IRQ edges with unchanged fixed ymfm."""
 import argparse
 import hashlib
 import json
@@ -61,15 +61,19 @@ def cases():
     n=cmd(now+1000,'A');want(n,4,now+1008,'multiple reloads are anchored to deadlines')
     return commands,expected
 
-def program(commands):
+def program(commands,observer=False):
     text=f"INCLUDE {(ROOT/'src/audio/opn-timer.fs').as_posix()}\nALSO PC88-FM ALSO PC88-TIME ALSO PC88-OPN-TIMER-TIME ALSO PC88-OPN-TIMER DEFINITIONS DECIMAL\n"
     text+='CREATE TFM /FM ALLOT CREATE TCTX /OPT ALLOT TFM TCTX OPT-INIT\n'
     text+=': OPT-REF-DUMP ( -- ) TCTX OPT-NOW@ . TCTX OPT-STATUS@ . TCTX OPT-IRQ@ . TCTX OPT-SCALE@ . 0 TCTX OPT-DEADLINE@ . 1 TCTX OPT-DEADLINE@ . 0 TCTX OPT-DEADLINE@ 0>= 1 AND . 1 TCTX OPT-DEADLINE@ 0>= 1 AND . TCTX OPT-LAST-FM-TICKS@ . 40 36 DO I TFM FM-REG@ . LOOP TFM FM-MODIFIED + @ . 3 0 DO 4 0 DO J I TFM FM-CSM-LIVE@ . LOOP LOOP 3 0 DO 4 0 DO J I TFM FM-KEY@ 1 AND . LOOP LOOP TFM FM-EG-COUNTER + @ . TFM FM-PREPARE-COUNT + @ . TCTX OPT-LAST-FM-TICKS@ 255 AND . CR ;\n'
+    if observer:
+        text+=': OPT-REF-IRQ { line now timer -- } timer TCTX <> IF -9199 THROW THEN 69 EMIT SPACE now . line . CR ;\n'
+        text+="' OPT-REF-IRQ TCTX OPT-IRQ-OBSERVER!\n"
+    suffix='' if observer else ' OPT-REF-DUMP'
     for now,op,a,b,ticks in commands:
-        if op=='W': text+=f'{b} {a} {now} {ticks} TCTX OPT-WRITE OPT-REF-DUMP\n'
-        elif op=='A': text+=f'{now} TCTX OPT-ADVANCE OPT-REF-DUMP\n'
-        elif op=='S': text+=f'{a} {now} TCTX OPT-SCALE! OPT-REF-DUMP\n'
-        elif op=='R': text+=f'{now} TCTX OPT-WARM-RESET OPT-REF-DUMP\n'
+        if op=='W': text+=f'{b} {a} {now} {ticks} TCTX OPT-WRITE{suffix}\n'
+        elif op=='A': text+=f'{now} TCTX OPT-ADVANCE{suffix}\n'
+        elif op=='S': text+=f'{a} {now} TCTX OPT-SCALE!{suffix}\n'
+        elif op=='R': text+=f'{now} TCTX OPT-WARM-RESET{suffix}\n'
     return text+'BYE\n'
 def rows(data,count):
     result=[tuple(map(int,line.split())) for line in data.decode('ascii').splitlines()]
@@ -79,6 +83,16 @@ def compare(a,b):
     if a!=b:
         at=next((n for n,(x,y) in enumerate(zip(a,b)) if x!=y),min(len(a),len(b)))
         raise ValueError(f'Timer trace row{at} differs: {a[at:at+1]} vs {b[at:at+1]}')
+def edge_rows(data):
+    result=[]
+    for line in data.decode('ascii').splitlines():
+        fields=line.split()
+        if len(fields)!=3 or fields[0]!='E': raise ValueError('Invalid IRQ trace line')
+        now,value=map(int,fields[1:])
+        if now<0 or value not in (0,1) or (result and now<result[-1][0]): raise ValueError('Invalid IRQ event')
+        result.append((now,value))
+    return result
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--sigma',required=True,help='Fixed Sigma executable');parser.add_argument('--zig',default='zig',help='Zig C++14 compiler')
     args=parser.parse_args();sigma,zig=shutil.which(args.sigma),shutil.which(args.zig)
@@ -103,12 +117,53 @@ def main():
         try: compare(expected,mutated)
         except ValueError: pass
         else: raise ValueError('Negative mutation accepted')
+    if digest(json.dumps(observed,separators=(',',':')).encode())!='d95752eda8571c52de7636a8683294ff32c2bee05e1c55c0a3d6fdcc432dd4f0':
+        raise ValueError('Original timer state prefix changed')
+    irq_program=build/'irq.fs';irq_program.write_text(program(commands,True),encoding='utf-8',newline='\n')
+    irq_oracle=subprocess.check_output([str(exe),'--edges'],input=payload,cwd=ROOT,env=env,timeout=60)
+    irq_actual=subprocess.check_output([sigma,str(irq_program)],cwd=ROOT,env=env,timeout=90)
+    irq_repeat=subprocess.check_output([sigma,str(irq_program)],cwd=ROOT,env=env,timeout=90)
+    edge_expected,edges=edge_rows(irq_oracle),edge_rows(irq_actual)
+    compare(edge_expected,edges);compare(edges,edge_rows(irq_repeat))
+    if len(edges)!=30947 or any(value!=(1 if n%2==0 else 0) for n,(_,value) in enumerate(edges)):
+        raise ValueError('IRQ edge-only/complete trace expectation differs')
+    variants=[];at=len(edges)//2
+    changed=edges.copy();when,value=changed[at];changed[at]=(when,1-value);variants.append(changed)
+    changed=edges.copy();when,value=changed[at];changed[at]=(when+1,value);variants.append(changed)
+    variants.append(edges[:at]+edges[at+1:]);variants.append(edges[:at]+[edges[at]]+edges[at:])
+    for changed in variants:
+        try: compare(edge_expected,changed)
+        except ValueError: pass
+        else: raise ValueError('IRQ negative mutation accepted')
+    (build/'irq-oracle.txt').write_bytes(irq_oracle);(build/'irq-forth.txt').write_bytes(irq_actual)
     (build/'oracle.txt').write_bytes(oracle);(build/'forth.txt').write_bytes(actual)
-    inputs=[ROOT/'vendor/ymfm/manifest.json',ROOT/'tests/audio/reference/timer.cpp',Path(__file__),ROOT/'src/audio/opn-timer.fs',ROOT/'src/audio/timer-time.fs',ROOT/'src/audio/fm-state.fs',forth]
-    report={'reference_revision':SHA,'rows_exact':len(observed),'integer_values_exact':len(observed)*41,'independent_conditions':len(checks),'repeated_exact':True,'negative_mutations_rejected':7,'canonical_sha256':digest(json.dumps(observed,separators=(',',':')).encode()),'input_sha256':digest(payload),'oracle_sha256':digest(oracle),'forth_sha256':digest(actual),'sigma_version':subprocess.check_output([sigma,'--version'],text=True).strip(),'sigma_sha256':digest(Path(sigma).read_bytes()),'compiler_version':subprocess.check_output([zig,'version'],text=True).strip(),'command':command,'inputs_sha256':{str(p.relative_to(ROOT)):digest(p.read_bytes()) for p in inputs},'all_a_values_scales':3072,'all_b_values_scales_initial_phases':12288,'all_mode_bytes':256,'fm_ticks_explicitly_supplied':True,'native_fm_counter_is_injected_not_inferred_from_elapsed':True,'external_irq_observer_checked':False,'cpu_scheduler_bus_checked':False,'hardware_checked':False}
+    boundary=[(0,'R',0,0,0),(0,'S',6,0,0),(0,'W',36,255,15),(0,'W',37,3,15),(0,'W',38,255,15),(0,'W',39,143,15),
+              (72,'W',39,48,15),(72,'S',3,0,0),(72,'W',39,143,31),(108,'R',0,0,0),(108,'S',2,0,0),
+              (108,'W',36,255,47),(108,'W',37,3,47),(108,'W',39,133,47),(200,'S',6,0,0),(204,'W',39,16,47)]
+    boundary_payload=(str(len(boundary))+'\n'+''.join(' '.join(map(str,row))+'\n' for row in boundary)).encode('ascii')
+    (build/'boundary-input.txt').write_bytes(boundary_payload)
+    boundary_results={}
+    for with_observer in (False,True):
+        kind='irq' if with_observer else 'state';file=build/f'boundary-{kind}.fs'
+        file.write_text(program(boundary,with_observer),encoding='utf-8',newline='\n')
+        reference=subprocess.check_output([str(exe)]+(['--edges'] if with_observer else []),input=boundary_payload,cwd=ROOT,env=env,timeout=30)
+        actual_boundary=subprocess.check_output([sigma,str(file)],cwd=ROOT,env=env,timeout=30)
+        repeated_boundary=subprocess.check_output([sigma,str(file)],cwd=ROOT,env=env,timeout=30)
+        parse=edge_rows if with_observer else lambda data:rows(data,len(boundary))
+        wanted,got=parse(reference),parse(actual_boundary);compare(wanted,got);compare(got,parse(repeated_boundary))
+        if with_observer and got!=[(72,1),(72,0),(108,1),(108,0),(132,1),(204,0)]:
+            raise ValueError('Single-call due/write/warm/scale IRQ boundary sequence differs')
+        changed=got.copy();when,value=changed[0][:2];row=list(changed[0]);row[1]+=1;changed[0]=tuple(row)
+        try: compare(wanted,changed)
+        except ValueError: pass
+        else: raise ValueError('Boundary negative mutation accepted')
+        (build/f'boundary-{kind}-oracle.txt').write_bytes(reference);(build/f'boundary-{kind}-forth.txt').write_bytes(actual_boundary)
+        boundary_results[kind]={'rows':len(got),'canonical_sha256':digest(json.dumps(got,separators=(',',':')).encode()),'oracle_sha256':digest(reference),'forth_sha256':digest(actual_boundary),'program_sha256':digest(file.read_bytes()),'repeated_exact':True,'negative_mutations_rejected':1}
+    inputs=[ROOT/'vendor/ymfm/manifest.json',ROOT/'tests/audio/reference/timer.cpp',Path(__file__),ROOT/'src/audio/opn-timer.fs',ROOT/'src/audio/timer-time.fs',ROOT/'src/audio/fm-state.fs',ROOT/'src/time.fs',forth]
+    report={'reference_revision':SHA,'rows_exact':len(observed),'integer_values_exact':len(observed)*41,'independent_conditions':len(checks),'repeated_exact':True,'negative_mutations_rejected':7,'canonical_sha256':digest(json.dumps(observed,separators=(',',':')).encode()),'input_sha256':digest(payload),'oracle_sha256':digest(oracle),'forth_sha256':digest(actual),'sigma_version':subprocess.check_output([sigma,'--version'],text=True).strip(),'sigma_sha256':digest(Path(sigma).read_bytes()),'compiler_version':subprocess.check_output([zig,'version'],text=True).strip(),'command':command,'inputs_sha256':{str(p.relative_to(ROOT)):digest(p.read_bytes()) for p in inputs},'all_a_values_scales':3072,'all_b_values_scales_initial_phases':12288,'all_mode_bytes':256,'fm_ticks_explicitly_supplied':True,'native_fm_counter_is_injected_not_inferred_from_elapsed':True,'single_call_boundaries':{'input_sha256':digest(boundary_payload),**boundary_results},'irq_trace':{'events_exact':len(edges),'canonical_sha256':digest(json.dumps(edges,separators=(',',':')).encode()),'oracle_sha256':digest(irq_oracle),'forth_sha256':digest(irq_actual),'program_sha256':digest(irq_program.read_bytes()),'repeated_exact':True,'negative_mutations_rejected':4,'attach_emits':False,'commit_policy':'after event commit; native edge time/value exact, intermediate snapshot intentionally differs'},'external_irq_observer_checked':True,'cpu_scheduler_bus_checked':False,'hardware_checked':False}
     (build/'result.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8',newline='\n')
     print(f'PASS {len(observed)} rows / {len(observed)*41} exact integers; {len(checks)} independent conditions; repeat; 7 negatives')
-    print(report['canonical_sha256']);return 0
+    print(report['canonical_sha256']);print(f'PASS {len(edges)} IRQ edges exact; repeat; 4 IRQ negatives');print(report['irq_trace']['canonical_sha256']);print('PASS single-call due/write/reset/scale boundaries: 16 state rows / 6 IRQ edges exact, 2 negatives');return 0
 if __name__=='__main__':
     try: raise SystemExit(main())
     except (OSError,ValueError,subprocess.SubprocessError) as error:

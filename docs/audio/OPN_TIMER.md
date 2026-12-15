@@ -1,6 +1,6 @@
 # OPN TimerA/B standalone core（2620、親2615）
 
-`src/audio/opn-timer.fs` は入力chip clockを単位としてTimerA/Bの走行・期限・sticky status・IRQ状態とTimerAのCSM通知を実装する。外部IRQ observerの登録/呼出しは次2621。CPU/scheduler/bus接続は2607側の後続であり、今回のmoduleは単独coreである。
+`src/audio/opn-timer.fs` は入力chip clockを単位としてTimerA/Bの走行・期限・sticky status・IRQ状態とTimerAのCSM通知を実装する。外部IRQ observerは2621で接続した（[OPN_TIMER_IRQ.md](OPN_TIMER_IRQ.md)）。CPU/scheduler/bus接続は2607側の後続であり、今回のmoduleは単独coreである。
 
 固定参照はymfm `7c14828549bcfc0fde5347aa32518eb25386d68b`。ライフサイクル処理を整数Forthへ翻訳した部分はBSD-3-Clause派生で、原著作権・条件・免責全文をsource先頭に保持。caller-owned配置/APIはproject MIT。C++は検証専用でruntimeにリンクしない。
 
@@ -15,6 +15,7 @@
 | `OPT-WRITE ( value reg now total-fm-ticks timer -- )` | reg=0x24..0x27（十進36..39）。入力検証後advanceし、FM-WRITEとtimer-mode更新を所有 |
 | `OPT-SCALE! ( scale now timer -- )` | scale2/3/6。advanceを旧scaleで終えた後にscaleを更新。既存期限を動かさない |
 | `OPT-WARM-RESET ( now timer -- )` | advance後にFM-WARM-RESET、status/IRQ=0、両期限を取消。scale/外部FM ticksとFMのEG/prepare countは保持 |
+| `OPT-IRQ-OBSERVER! ( xt timer -- )` | observer登録/差替え、0で解除。quiet attachとcallback契約は [OPN_TIMER_IRQ.md](OPN_TIMER_IRQ.md) |
 | `OPT-NOW@ / OPT-SCALE@ / OPT-STATUS@ / OPT-IRQ@ / OPT-LAST-FM-TICKS@` | `( timer -- value )`。副作用のない診断getter。IRQは0/1、statusは0..3 |
 | `OPT-DEADLINE@ ( timer-number timer -- due )` | number0=A、1=B。-1は停止、それ以外は絶対chip clock期限 |
 | `OPT-NEXT-DUE ( timer -- due )` | 両期限のうち早い方、両停止なら-1 |
@@ -23,7 +24,7 @@
 
 getter自身は時刻を進めない。外部driverはstatus読出し前にも必要なOPT-ADVANCEを行う。内部helper（OPT-FIRE、OPT-ADVANCE-INNER等）は検証済み引数・有効contextを前提とする実装用wordで、外部APIとして直接呼ばない。
 
-配置cell0..10はself mark、FM pointer、now、scale、status、IRQ、IRQ-XT予約、guard予約、期限A、期限B、last successful WRITEの外部total FM ticks。IRQ-XT/guardはcoldで0にする。現段階ではobserver入口もcallback呼出しも存在しない。guardが非ゼロなら変更APIは-9102で拒否する。手動guardによる全変更入口の拒否/pure getter許可は単体で確認し、実callback再入/例外試験は2621で行う。
+配置cell0..10はself mark、FM pointer、now、scale、status、IRQ、IRQ-XT、guard（2620で予約し2621で使用）、期限A、期限B、last successful WRITEの外部total FM ticks。IRQ-XT/guardはcoldで0にする。2620時点ではobserver入口/呼出しはなかったが、2621で追加した。guardが非ゼロなら変更APIは-9102で拒否する。手動guardによる全変更入口の拒否/pure getter許可は単体で確認し、実callback再入/例外試験は2621の [OPN_TIMER_IRQ.md](OPN_TIMER_IRQ.md) で確認した。
 
 ## 原本に合わせたライフサイクル
 
@@ -48,7 +49,7 @@ getter自身は時刻を進めない。外部driverはstatus読出し前にも�
 
 公開呼出全体のrollbackではない。先に成功したexpiryやnowへのadvanceは、後段のmode preflightが失敗しても維持する。signed64の時刻上限で連続reloadを表現できなくなった場合は-8840となり、reload不能の期限自体は残る。上限前に停止するなどcallerが時間境界を扱う必要がある。
 
-外部IRQ observerとそのguard/例外commitは次2621。そこで既にcommitしたeventや外部副作用をrollbackできるとは扱わない。例外後に再実行すれば常に安全という契約や自動retryは設けず、callerが状態/外部作用を確認して修復・再同期する必要を明記する。
+外部IRQ observerとguard/例外commitは2621で追加した。そこで既にcommitしたeventや外部副作用をrollbackできるとは扱わない。例外後に再実行すれば常に安全という契約や自動retryは設けず、callerが状態/外部作用を確認して修復・再同期する必要を明記した。
 
 ## 検証
 
@@ -74,4 +75,4 @@ python scripts/check-opn-timer.py --sigma ./.work/sigma-fixed/bin/sigma.exe
 
 原本のFM total clocksはprobeで外部指定値の低8bitを設定する。これは別FM driverが渡す累積回数を再現するための検証用注入で、timeからcounterを推定した試験でも、実YM2203.generateを回した音声波形比較でもない。周期/走行/status/CSMの計算自体は変更していない原本engineが実行する。overflowのproject範囲契約はForth単体で検査し、原本やhardwareのoverflow挙動としては主張しない。
 
-生成物は `.work/opn-timer/` のinput、生成Forth、原本/Forth時刻列、result.jsonだけ。参照SHA、実compiler/command、Sigma版/hash、入力source/生成物のhashを保存する。CLI --helpと原本10ファイルsnapshot verifyを確認する。IRQ observerのedge通知・再入/例外、CPU/scheduler/bus、実機、Linux/macOSは今回未検証。
+生成物は `.work/opn-timer/` のinput、生成Forth、原本/Forth時刻列、result.jsonだけ。参照SHA、実compiler/command、Sigma版/hash、入力source/生成物のhashを保存する。CLI --helpと原本10ファイルsnapshot verifyを確認する。2620で未実施だったIRQ observerのedge通知・再入/例外は [OPN_TIMER_IRQ.md](OPN_TIMER_IRQ.md) で追試した。CPU/scheduler/bus、実機、Linux/macOSは未検証。

@@ -73,7 +73,19 @@ ALSO PC88-FM ALSO PC88-TIME ALSO PC88-OPN-TIMER-TIME ALSO PC88-OPN-TIMER DEFINIT
  opt OPT>FM + @ TO fm opt OPT>SCALE + @ TO scale
  timer IF 38 fm FM-REG@ scale ticks first OT-B-CLOCKS
  ELSE 36 fm FM-REG@ 37 fm FM-REG@ OT-A-VALUE scale OT-A-CLOCKS THEN ;
-: OPT-IRQ-STATE ( opt -- ) DUP OPT>STATUS + @ 0<> 1 AND SWAP OPT>IRQ + ! ;
+\ An observer sees a committed event, not ymfm's intermediate IRQ callback point.
+: OPT-IRQ-STATE { opt | old next xt -- }
+ opt OPT>IRQ + @ TO old opt OPT>STATUS + @ 0<> 1 AND TO next
+ next opt OPT>IRQ + !
+ old next <> IF opt OPT>IRQ-XT + @ TO xt
+  xt IF next opt OPT>NOW + @ opt xt EXECUTE THEN
+ THEN ;
+: OPT-IRQ-OBSERVER! { xt opt -- }
+ opt OPT-MUTABLE DROP xt opt OPT>IRQ-XT + ! ;
+: OPT-PROTECT { arguments xt opt | error -- }
+ 1 opt OPT>GUARD + ! xt CATCH TO error
+ 0 opt OPT>GUARD + !
+ error IF arguments 0 DO DROP LOOP error THROW THEN ;
 : OPT-FIRE { timer opt | due next status fm -- }
  timer opt OPT-DEADLINE-ADDR @ TO due
  due timer opt OPT>LAST-FM-TICKS + @ FALSE opt OPT-PERIOD OT-DEADLINE TO next
@@ -90,18 +102,19 @@ ALSO PC88-FM ALSO PC88-TIME ALSO PC88-OPN-TIMER-TIME ALSO PC88-OPN-TIMER DEFINIT
   due 0< due now > OR IF now opt OPT>NOW + ! EXIT THEN
   timer opt OPT-FIRE
  AGAIN ;
-: OPT-ADVANCE { now opt -- }
- opt OPT-MUTABLE DROP now opt OPT-TIME-CHECK now opt OPT-ADVANCE-INNER ;
+: OPT-ADVANCE-BODY { now opt -- }
+ opt OPT-CHECK DROP now opt OPT-TIME-CHECK now opt OPT-ADVANCE-INNER ;
 : OPT-INIT { fm opt -- }
- fm 0= opt 0= OR IF OPT-STATE-ERROR THROW THEN
+ opt 0= IF OPT-STATE-ERROR THROW THEN
  opt OPT>MARK + @ opt = IF opt OPT-MUTABLE DROP THEN
+ fm 0= IF OPT-STATE-ERROR THROW THEN
  opt /OPT ERASE opt opt OPT>MARK + ! fm opt OPT>FM + ! 6 opt OPT>SCALE + !
  -1 opt OPT>DEADLINE-A + ! -1 opt OPT>DEADLINE-B + ! fm FM-RESET ;
-: OPT-SCALE! { scale now opt -- }
- opt OPT-MUTABLE DROP scale OT-SCALE-CHECK now opt OPT-TIME-CHECK
+: OPT-SCALE-BODY { scale now opt -- }
+ opt OPT-CHECK DROP scale OT-SCALE-CHECK now opt OPT-TIME-CHECK
  now opt OPT-ADVANCE-INNER scale opt OPT>SCALE + ! ;
-: OPT-WRITE { value reg now ticks opt | a b fm -- }
- opt OPT-MUTABLE DROP value OT-BYTE-CHECK
+: OPT-WRITE-BODY { value reg now ticks opt | a b fm -- }
+ opt OPT-CHECK DROP value OT-BYTE-CHECK
  reg 36 40 WITHIN 0= IF OT-ARGUMENT-ERROR THROW THEN
  ticks TIME-NONNEGATIVE DROP ticks opt OPT>LAST-FM-TICKS + @ < IF OPT-TIME-ERROR THROW THEN
  now opt OPT-TIME-CHECK now opt OPT-ADVANCE-INNER
@@ -115,10 +128,19 @@ ALSO PC88-FM ALSO PC88-TIME ALSO PC88-OPN-TIMER-TIME ALSO PC88-OPN-TIMER DEFINIT
   b opt OPT>DEADLINE-B + ! a opt OPT>DEADLINE-A + !
   opt OPT>STATUS + DUP @ value 4 RSHIFT 3 AND INVERT AND 3 AND SWAP ! opt OPT-IRQ-STATE
  THEN ;
-: OPT-WARM-RESET { now opt -- }
- opt OPT-MUTABLE DROP now opt OPT-TIME-CHECK now opt OPT-ADVANCE-INNER
+: OPT-WARM-BODY { now opt -- }
+ opt OPT-CHECK DROP now opt OPT-TIME-CHECK now opt OPT-ADVANCE-INNER
  opt OPT>FM + @ FM-WARM-RESET
  -1 opt OPT>DEADLINE-A + ! -1 opt OPT>DEADLINE-B + !
- 0 opt OPT>STATUS + ! 0 opt OPT>IRQ + ! ;
+ 0 opt OPT>STATUS + ! opt OPT-IRQ-STATE ;
+
+: OPT-ADVANCE { now opt -- }
+ opt OPT-MUTABLE DROP now opt 2 ['] OPT-ADVANCE-BODY opt OPT-PROTECT ;
+: OPT-SCALE! { scale now opt -- }
+ opt OPT-MUTABLE DROP scale now opt 3 ['] OPT-SCALE-BODY opt OPT-PROTECT ;
+: OPT-WRITE { value reg now ticks opt -- }
+ opt OPT-MUTABLE DROP value reg now ticks opt 5 ['] OPT-WRITE-BODY opt OPT-PROTECT ;
+: OPT-WARM-RESET { now opt -- }
+ opt OPT-MUTABLE DROP now opt 2 ['] OPT-WARM-BODY opt OPT-PROTECT ;
 PREVIOUS PREVIOUS PREVIOUS PREVIOUS DEFINITIONS
 BASE !
