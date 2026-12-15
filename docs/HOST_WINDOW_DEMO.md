@@ -69,10 +69,23 @@ pwsh -File scripts/show-host-window.ps1 -CheckOnly -Height 400 -TimeoutSeconds 1
 
 CheckOnlyは人工pixelsの準備と実Sigma子processのログ回収だけを行い、HW-OPEN/SHOWは呼ばない。両heightでDEMO PREPAREDのwindow-open=0、exit0、RUNNER COMPLETEを確認した。PowerShell構文解析と実Get-Helpも確認済み。
 
-この段階の**実Windows window内容・実X操作・実paint counterの記録はメイン担当の確認待ち**。実行前にroot側で上の二modeを起動し、8色/二つの枠/動く四角を観察し、X終了または上限終了とclean cleanupを確認して証拠を記録する。runner自身は一貫してphysical-presentation=not-verifiedと出す。OS画面の観察、backend描画完了、monitorのphysical presentationは別の証拠である。
+runner自身は一貫してphysical-presentation=not-verifiedと出す。OS画面の観察、backend描画完了、monitorのphysical presentationは別の証拠である。実行結果と利用者の表示確認は下記へ記録する。
 
 ## メインでの実行記録（2026-12-15）
 
 200行、1800frames、33ms相対wait、watchdog150秒で実native経路を起動した。READYはsubmitted=2/painted-through=2/paint-wait=TRUE。83.762秒でreason=limit、attempts=1800/uploads=1800、最終submitted=1801/painted-through=1800、owner=0/binding=0/open=0/cleanup-error=0、exit0とRUNNER COMPLETEを確認した。非公開の実行ログは `.work/gui-observe-200.log`。終了前の最終送信1件が描画counterへ届いたとは主張しない。
 
 Windows画面取得helperは `Computer Use native pipe is unavailable ... os error 2` で失敗し、2秒後の再試行とJavaScript kernel再初期化後も同じだった。よって**200行の見え方・実X終了・400行のnative表示は未確認**。利用者へ200行の表示確認を依頼した。両heightのCheckOnlyは成功済みだが400行のnative成功を意味しない。成果物/自動試験は2642、実表示の残項目は2643へ分離し、2627は全条件成立まで完了にしない。
+
+その後、メインで400行も120frames/16msで起動し、READY submitted=2/painted-through=2/paint-wait=TRUE、5.731秒でlimit終了、uploads=120、最終submitted=121/painted-through=120、cleanup全0・exit0を確認した。
+
+## 利用者による表示・X終了の確認（2026-12-15 15:52〜15:53 JST）
+
+利用者が同じ固定Sigmaで両高さを起動し、ログを提示した。両方でREADY paint-wait=TRUE、owner/binding/open/cleanup-error全0、exit0、RUNNER COMPLETE。
+
+| 高さ | 終了理由 | attempts / uploads | submitted / painted-through | 実行時間 |
+| --- | --- | --- | --- | --- |
+| 200 | closed | 666 / 665 | 666 / 663 | 31.090秒 |
+| 400 | closed | 191 / 190 | 191 / 189 | 11.983秒 |
+
+さらに、両高さの8色の帯、市松模様、黒の枠内と動く四角が正常に見えたことについて、利用者が「確認できた」と回答した。これを利用者による実画面の視認確認として記録する。メインの画面取得による観察や各最終frameのphysical presentation計測とは区別する。2643の確認条件を満たし、2627・2415のウィンドウ表示部分を完了できる。キー入力、focus/reset、実ROM画面、Linux/macOS表示は別の未実施項目である。
