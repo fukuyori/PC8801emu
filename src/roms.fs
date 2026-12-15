@@ -1,5 +1,5 @@
-\ PC-8801mkIISR standard ROM metadata and empty storage. MIT; see LICENSE.
-\ This module neither opens files nor patches ROM contents.
+\ PC-8801mkIISR standard ROM metadata, empty storage and strict file reader.
+\ MIT; see LICENSE. No file is opened by loading this module; ROMs are not patched.
 BASE @ DECIMAL
 VOCABULARY PC88-ROMS
 ALSO PC88-ROMS DEFINITIONS
@@ -14,6 +14,7 @@ ALSO PC88-ROMS DEFINITIONS
 6 CONSTANT ROM-KANJI1
 7 CONSTANT ROM-SUB
 -4610 CONSTANT ROM-INDEX-ERROR
+-4612 CONSTANT ROM-SIZE-ERROR
 
 CREATE ROM-SIZES
 32768 , 32768 , 8192 , 8192 , 8192 , 8192 , 131072 , 2048 ,
@@ -44,6 +45,41 @@ CREATE ROM-LOADED ROM-COUNT CELLS ALLOT
 : ROMS-READY? ( -- flag ) TRUE ROM-COUNT 0 DO I ROM-READY? AND LOOP ;
 : ROM-RESET ( -- )
  ROM-STORAGE ROM-BYTES ERASE ROM-LOADED ROM-COUNT CELLS ERASE ;
+
+\ The defaults are the standard binary-file interface. Tests may inject partial
+\ reads and failures without relying on host-specific devices or real ROMs.
+DEFER ROM-FILE-OPEN   \ ( c-addr u fam -- fid ior )
+DEFER ROM-FILE-SIZE   \ ( fid -- ud ior )
+DEFER ROM-FILE-READ   \ ( addr bytes fid -- actual ior )
+DEFER ROM-FILE-CLOSE  \ ( fid -- ior )
+' OPEN-FILE IS ROM-FILE-OPEN
+' FILE-SIZE IS ROM-FILE-SIZE
+' READ-FILE IS ROM-FILE-READ
+' CLOSE-FILE IS ROM-FILE-CLOSE
+CREATE ROM-READ-EXTRA 1 ALLOT
+
+: ROM-CHECK-SIZE { expected fid -- }
+ fid ROM-FILE-SIZE THROW 0<> SWAP expected <> OR
+ IF ROM-SIZE-ERROR THROW THEN ;
+: ROM-READ-CONTENTS { destination expected fid | offset actual -- }
+ expected fid ROM-CHECK-SIZE
+ 0 TO offset
+ BEGIN offset expected < WHILE
+  destination offset + expected offset - fid ROM-FILE-READ THROW TO actual
+  actual 0= IF ROM-SIZE-ERROR THROW THEN
+  offset actual + TO offset
+ REPEAT
+ \ Detect data appended after the initial size check without writing beyond dest.
+ ROM-READ-EXTRA 1 fid ROM-FILE-READ THROW 0<>
+ IF ROM-SIZE-ERROR THROW THEN
+ expected fid ROM-CHECK-SIZE ;
+: ROM-READ-EXACT { path length destination expected | fid failure close-error -- }
+ expected 0< IF -24 THROW THEN
+ path length R/O BIN ROM-FILE-OPEN THROW TO fid
+ destination expected fid ['] ROM-READ-CONTENTS CATCH TO failure
+ failure IF DROP 2DROP THEN \ CATCH restores the three arguments on failure.
+ fid ROM-FILE-CLOSE TO close-error
+ failure THROW close-error THROW ;
 
 ROM-RESET
 PREVIOUS DEFINITIONS
