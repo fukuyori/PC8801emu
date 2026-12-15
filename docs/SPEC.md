@@ -58,6 +58,10 @@ MAMEの確認対象本体・ALU・PC80S31・8255・8257・μPD1990A・μPD765に
 | 画面周期 | MAMEの注記は15kHz系約61〜62Hz、24kHz系約55〜56Hz。CRTC変更で変わる | 固定60HzにせずCRTC設定から算出し、イベント試験を行う |
 | 待ち時間/競合 | MAMEにV1 wait、DMA BUSREQ、途中パレット更新等のTODOがある | 参照コードの挙動と未検証の実機挙動を区別し、CPU/I/O時刻と画像を比較する |
 | 8255/TC | 参照実装に同期やTC解除時間の未確定部分がある | コマンド/ハンドシェイクの遷移ログを作り、異常・途中リセットを試験する |
+| 高速Text RAMの名称 | QUASI88のmain_high_ramは「高速RAMの裏」のMAIN側で、変数名だけでは専用Text側と区別できない | 物理MAIN 64KiBとText 4KiBを別に保持する。V1H/V2のF000-FFFFはport32 bit4=0でText、1でMAIN。N/V1SはMAIN |
+| テキストウィンドウ | MAMEはF000領域でTMODEに追従するが、QUASI88と技術資料は物理MAINを参照する | 初版は後者に合わせ、8000-83FFの窓はROM/GVRAM/TMODEを適用せず物理MAINへ接続する |
+
+高速RAMと窓の根拠は [QUASI88メモリ割当](https://github.com/bubio/QUASI88/blob/b74475c0ad245b2f45cbd1737f9223f175dc3152/src/pc88/pc88main.c#L519)、[内部RAMの意味](https://github.com/bubio/QUASI88/blob/b74475c0ad245b2f45cbd1737f9223f175dc3152/src/pc88/memory.c#L90)、[Undocumented PC-8801](https://retrocomputerpeople.seesaa.net/article/2009-09-04.html)。表示DMAのV1H/V2通常範囲はText側を読む。F000-FFFF外の実機動作は未確定なので、参照実装に合わせた動作と実機仕様保証を区別して後続試験に記録する。
 
 ## CPU切り替えの固定範囲
 
