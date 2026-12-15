@@ -15,7 +15,8 @@ try {
         'tests/z80/context-layout.fs',
         'tests/z80/context-scalars.fs',
         'tests/z80/context-pages.fs',
-        'tests/z80/context-select.fs'
+        'tests/z80/context-select.fs',
+        'tests/z80/context-instructions.fs'
     )
     foreach ($test in $tests) {
         Write-Host $test
