@@ -56,4 +56,6 @@ MAME・QUASI88は仕様の参照先です。参照しただけでコードを取
 
 `src/dma.fs`はIntel Peripheral Design Handbook（February 1979、8257/8257-5項、印刷1-78〜1-80）のレジスタ・F/L・TC/autoload仕様から独自に構成したcaller-owned Forth状態機械です。固定MAME `922fe7634458e210f17941c021cf597fa391323e`の`src/devices/machine/i8257.{cpp,h}`（BSD-3-Clause、cpp: Curt Coder / Carl、h: Curt Coder）と固定QUASI88 `b74475c0ad245b2f45cbd1737f9223f175dc3152`の`src/pc88/crtcdmac.c`は差異の照合用です。原本コード・コメントの転載や逐語翻訳をせず、新規状態配置/parser/APIはMIT。mode書込時F/L reset、UPDATEの保留・解除は一次資料に基づく採用仕様で、実機測定済みとはしません。[DMA](docs/DMA.md)に出典URLと差異を記録します。
 
+`src/text-dma.fs`のraw行転送はCRTC/8257状態APIを接続する独自Forthコードです。固定MAME `pc8801.cpp`の`dma_mem_r/dackv/verify_cb<2>`接続と`upd3301.cpp`のDACK受信、固定QUASI88 `crtcdmac.c`の物理テキスト読出しを参照しました。VERIFYでもCRTCへ実byteを渡す挙動はMAME由来のPC-88互換方針であり、8257単体仕様の変更・実機測定結果とはしません。新規接続/APIはMITで、参照ソースの転載・逐語翻訳はありません。物理Text領域と行単位underflowの範囲は [TEXT_DMA](docs/TEXT_DMA.md) に記録します。
+
 ROM・フォントROM・ゲーム・市販ディスクイメージは本プロジェクトのライセンス対象ではなく、リポジトリと配布物に含めません。
