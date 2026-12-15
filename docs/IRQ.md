@@ -1,6 +1,6 @@
 # IRQ優先順位・マスク・保留
 
-`src/irq.fs`の`PC88-IRQ`はPC-88の本体IRQ制御を独立したcaller-owned状態として扱う。固定MAMEの本体制御と8214モデルに合わせた初版であり、実機の電気的なタイミング保証ではない。CPUのIFFやINT線・I/Oへの接続は次の段階で行う。
+`src/irq.fs`の`PC88-IRQ`はPC-88の本体IRQ制御を独立したcaller-owned状態として扱う。固定MAMEの本体制御と8214モデルに合わせた初版であり、実機の電気的なタイミング保証ではない。CPUのIFFやINT線・I/Oへの接続は [IRQ_CPU.md](IRQ_CPU.md) に分ける。
 
 ## API
 
