@@ -2,7 +2,7 @@
 
 この文書は、Windows側メインタスクからLinux・macOS側のCodexへ作業を分担するときの依頼・報告の形式を定める。[作業ルール](../AGENTS.md)、[計画](PLAN.md)、[決定事項](DECISIONS.md)に従う。
 
-現段階では形式だけを定義する。SSH接続、ソースの配置、Dropbox同期、Codex起動・結果回収のスクリプトは後続タスクで実装・検証する。
+`scripts/remote-codex.py` は、この形式でCodexをSSH起動し、結果を回収する補助ツールである。ソース配置とDropbox同期は行わない。ツールのmock試験と、実際のSSH/Codex・GUI・音声の検証結果は区別する。
 
 ## 作業先と役割
 
@@ -144,3 +144,24 @@
 - SSH接続成功、コマンド成功、ヘッドレスの画像・PCM比較、実際のGUI・入力・音声の確認を別の検証項目として記録する。GUIや実際の音を確認できない場合は `unverified` に残す。
 
 メインは依頼ID・対象リビジョン・証拠・合格条件を照合し、必要な変更を統合して検証する。その後、関連ファイルのコミット・プッシュ、リモート照合、tqueへの結果記録と完了操作を行う。分担先の `passed` は報告であり、tqueを直接完了にする操作ではない。
+
+## SSH起動・回収ツール
+
+メインは [remote-codex.py](../scripts/remote-codex.py) に接続先、依頼JSON、相手側Codexの実行パス、ローカルの結果保存先を明示する。以下は実行方法の例であり、実際の依頼JSONを準備してから使用する。
+
+```powershell
+python scripts/remote-codex.py --host fuk@192.168.12.12 --request C:\Users\n_fuk\Dropbox\.agent\PC8801emu\request.json --codex /home/fuk/.local/bin/codex --output C:\Users\n_fuk\Dropbox\.agent\PC8801emu\result.json
+```
+
+- 必須指定は `--host`、`--request`、`--codex`、`--output`。macOSのCodexパスは環境確認で判明したものを指定し、Linuxのパスを自動流用しない。
+- `--events` でCodexのJSONL、`--stderr` でSSH/Codexの標準エラーをローカルに保存できる。生ログは私有情報を含み得る証拠として扱う。通常はDropboxの依頼用フォルダ等へ置き、Git登録前には内容を確認する。
+- SSHは非対話で実行し、既存ホスト鍵を照合する。新しいホスト鍵の受け入れ、ログイン設定変更、ソースのリセット・チェックアウト・同期を自動では行わない。
+- 実行前にHEADと変更状態を確認する。指定コミットと異なる場合や未コミット変更がある場合は、Codexを起動せず `blocked` を返す。実行後にもHEADと変更状態を確認する。
+- Codexは `exec --ephemeral --json` で起動し、依頼を標準入力へ渡す。作業ルートと `--add-dir` による共有フォルダを指定する。既定の `verify` は `read-only`。`implement`、空でない `write_paths`、または `permissions.shared_write: true` の指定がある場合は `workspace-write` を使う。
+- `write_paths` はリポジトリ内の相対パス。ファイルは完全一致、末尾 `/` のパスはその配下を指定する。`verify` で許可できるGit上の変更は、そこに新規作成した未追跡の生成物だけとし、追跡済みソースの変更は失敗にする。`implement` でも指定外の変更は失敗にする。この事後照合はGitが表示する変更が対象であり、サンドボックスの代わりではない。
+- 共有先への証拠の書き込みが必要な依頼では、追加フィールド `permissions.shared_write` を `true` にする。既定は `false` で、書き込み不要の `verify` は結果を標準出力で返し、メインがローカルへ保存する。共有先の書き込みを許可しても、ソース変更の許可範囲は広げない。
+- SSHの非ゼロ終了、`turn.failed`、`error`、最終JSONや`turn.completed`の欠落、依頼IDや検証IDの不一致、失敗した検証を `passed` とする報告を成功にしない。指定したコマンドと報告されたコマンドも照合する。
+- `--timeout` はCodexを起動するSSHの上限秒数で、既定600秒。実行前後の状態確認はそれぞれ最大30秒。時間切れ時に、相手側のCodexも停止したとは断定せず、その点を問題として返す。
+- ローカル終了コードは `passed` が0、`failed` が1、`blocked` または入力・入出力エラーが2。結果JSONを書けない場合は標準エラーと非ゼロ終了で通知する。
+
+mock試験は `python -B -m unittest discover -s tests -p test_remote_codex.py -v` で実行する。ライブ接続もデータ転送も行わない。
