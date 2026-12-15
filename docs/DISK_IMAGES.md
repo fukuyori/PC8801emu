@@ -81,4 +81,4 @@ runnerはheader、sector、連結image、固定破損入力、ZIP統合の順に
 
 短いheader、offsetの範囲境界、countの不整合、最終sectorの1byte超過、連結後半の破損と修復も固定の期待値で検証します。各失敗後のcontextの無効状態、正常入力での再parse、入力全体のsnapshot一致、入力とcaller-owned contextの前後guardを確認します。低層sector検査の失敗はheader有効状態を保ちsector状態だけ無効化する既存契約を確認し、ZIP統合層の失敗はdataと全viewを破棄する別の契約として検査します。
 
-Windows / Sigma 0.15.3で、header 222、sector 82、image 73、破損入力1906、ZIP統合492、合計2775 assertionが成功しました。ZIPの原本SHA-256一致とエラー後の再読込もこの実行に含みます。実ディスクやOSの媒体動作の検証を意味するものではありません。
+初回の実行ファイルはSigma 0.15.2でした。その後、[固定ソースから作った0.15.3](VALIDATION.md)で再実行し、header 222、sector 82、image 73、破損入力1906、ZIP統合492、合計2775 assertionが成功しました。ZIPの原本SHA-256一致とエラー後の再読込もこの実行に含みます。実ディスクやOSの媒体動作の検証を意味するものではありません。

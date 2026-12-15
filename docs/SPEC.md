@@ -10,7 +10,7 @@
 | [MAME](https://github.com/mamedev/mame/tree/922fe7634458e210f17941c021cf597fa391323e) | `922fe7634458e210f17941c021cf597fa391323e` | 本体と個々の周辺部品。各ファイルのライセンスを確認する |
 | [QUASI88 bubio版](https://github.com/bubio/QUASI88/tree/b74475c0ad245b2f45cbd1737f9223f175dc3152) | `b74475c0ad245b2f45cbd1737f9223f175dc3152` | MAMEとの相互照合用。本体と音源部の条件を一括扱いしない |
 
-ymfmは `7c14828549bcfc0fde5347aa32518eb25386d68b` に固定した。対象ファイル・ライセンスは [音源参照](audio/REFERENCE.md)、生成手順は [参照生成器](audio/RENDER.md)、SSG・タイマーの照合結果は [期待値の検査](audio/EXPECTATIONS.md) を参照。FM全波形の比較条件は後続タスクで確定する。ネイティブ音源を実行版へ組み込むことはしない。
+ymfmは `7c14828549bcfc0fde5347aa32518eb25386d68b` に固定した。対象ファイル・ライセンスは [音源参照](audio/REFERENCE.md)、生成手順は [参照生成器](audio/RENDER.md)、SSG・タイマーの照合結果は [期待値の検査](audio/EXPECTATIONS.md) を参照。[FM18ケースの比較条件](audio/FM_EXPECTATIONS.md)と[追加CH3単独4ケース](audio/CH3_EXPECTATIONS.md)も確定した。ネイティブ音源を実行版へ組み込むことはしない。
 
 ## 部品・仕様・試験
 
@@ -85,7 +85,11 @@ IM0の時間根拠はZilog UM008011-0816のMode0説明（[HTML鏡像](https://za
 
 ## 確認済みと未実施
 
+実行ファイルの初回版は0.15.2だったため、固定ソースから0.15.3を作成し全系列を再検証した。版・hash・実行範囲は [再検証記録](VALIDATION.md) にまとめる。
+
 - `check-local-roms.py` で標準8ファイルのサイズ/SHA-1を固定MAME定義と照合し、Forthで一式を読み込んだ。これはBASIC起動成功を意味しない。
 - 取り込んだZ80の既存61項目と、コンテキスト・命令・割り込み・例外試験を合わせて2648項目が成功した。
 - CPUの全保存領域・全RAMを単独/交互実行で比較した。実機デバイスを含む切り替え性能は未測定。
+- I/O72項目とメモリ3818項目を含むcore/memory計6538項目が成功した。実機WAITや表示DMA・ALUの完成を意味しない。
+- D88・ZIPの統合2775項目が成功した。人工破損入力と再読込・資源解放・ZIP原本不変を含む。FDCの動作や実ゲームの起動は未検証。
 - Linux・macOSへのSSH、Codexへの非対話依頼・結果回収、Dropbox共有ファイルのハッシュ照合は成功済み。詳細は [接続結果](REMOTE_RESULTS.md)。両OSでのエミュレータ実行・GUI・音声・単独版は未確認。
