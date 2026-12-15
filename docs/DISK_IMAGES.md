@@ -66,3 +66,19 @@ python scripts/make-zip-fixtures.py --sigma <Sigma実行ファイル>
 ```
 
 `.work/` 内に自己作成D88ヘッダ・sectorを含むZIPを生成し、Sigmaで列挙・解放・エラー・資源上限・連結D88選択を確認して削除します。空entry、破損header/offset/sector、CRC・長さ不一致、失敗後再試行、32回の再読込も確認します。全ZIPのSHA-256を試験前後で比較し、原本bytesの不変を確認します。実ROM・ゲーム・市販D88は使用しません。
+
+## 破損入力の回帰検証
+
+PowerShellで次を実行します。起動時の作業ディレクトリには依存しません。必要なら `-Python <Python実行ファイル>` も指定できます。
+
+```powershell
+./scripts/test-disk.ps1 -Sigma <Sigma実行ファイル>
+```
+
+runnerはheader、sector、連結image、固定破損入力、ZIP統合の順に実行します。native終了コードが0でも、各試験固有の成功完了行がなければ直ちに失敗します。後続試験を続けて失敗を埋もれさせません。最後に各試験のassertion数の合計を表示します。
+
+`tests/disk/d88-corrupt.fs` はtrack offset 688、sector 2件（各header 16bytes・data 32bytes、count 2）、全長784bytesの人工imageを基準とします。688〜783bytesの96切断では宣言サイズも切断長に更新します。長さ688はtrack offsetがimage末尾のためheader段階で拒否し、689〜783はheader検査を通したうえでsector段階の拒否を確認します。単に元の宣言サイズを残してheader検査だけを繰り返す試験にはしていません。
+
+短いheader、offsetの範囲境界、countの不整合、最終sectorの1byte超過、連結後半の破損と修復も固定の期待値で検証します。各失敗後のcontextの無効状態、正常入力での再parse、入力全体のsnapshot一致、入力とcaller-owned contextの前後guardを確認します。低層sector検査の失敗はheader有効状態を保ちsector状態だけ無効化する既存契約を確認し、ZIP統合層の失敗はdataと全viewを破棄する別の契約として検査します。
+
+Windows / Sigma 0.15.3で、header 222、sector 82、image 73、破損入力1906、ZIP統合492、合計2775 assertionが成功しました。ZIPの原本SHA-256一致とエラー後の再読込もこの実行に含みます。実ディスクやOSの媒体動作の検証を意味するものではありません。
