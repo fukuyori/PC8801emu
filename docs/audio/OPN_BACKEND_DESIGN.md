@@ -1,6 +1,6 @@
-# OPN backend journal / native FM driver 接続設計（2661）
+# OPN backend journal / native FM driver 接続設計（2661の履歴）
 
-この文書は2662〜2665の実装契約であり、backend runtimeやjournal hookの実装完了報告ではない。現行front timedbusの挙動を保ちながら、独立した音声backendへCPU書込みを一度だけ配送する。実機一致、host PCM、SSG波形、PIC接続はこの文書では検証しない。
+この文書は2661時点の設計履歴であり、以下の「現行」「未実装」はその時点を示す。後にOB/OC/journal hookは実装・検証済みとなった。現行契約は [OPN_BACKEND.md](OPN_BACKEND.md)、[OPN_CONTROL.md](OPN_CONTROL.md)、[OPN_JOURNAL_HOOKS.md](OPN_JOURNAL_HOOKS.md)、新driver設計は [OPN_DRIVER_DESIGN.md](OPN_DRIVER_DESIGN.md) を参照する。2661当時、この文書自体はbackend runtimeやjournal hookの実装完了報告ではなかった。現行front timedbusの挙動を保ちながら、独立した音声backendへCPU書込みを一度だけ配送する。実機一致、host PCM、SSG波形、PIC接続はこの文書では検証しない。
 
 ## 現行部品と所有
 
@@ -78,7 +78,7 @@ E-CAPACITY=128は全機器で共有する。journal ringの容量とscheduler空
 
 ## front予約から公開まで
 
-**現OTBにはgeneric journal hookがない。2663でOTBの所有許可を得て内部接点を追加する必要がある。** 既存public API単独・observer未設定時の挙動は維持し、field追加なら/OTB変更とcaller再確保を明示する。sourceがまだ存在するかのようなAPI名を先に公開しない。
+**2661時点ではOTBにjournal hookがなかった。後に2674で予約・公開・取消hookを実装し、2681でOC配送へ接続済み。** 以下は導入前の設計履歴であり、現行APIはOPN_JOURNAL_HOOKS.md/OPN_CONTROL.mdを参照する。 既存public API単独・observer未設定時の挙動は維持し、field追加なら/OTB変更とcaller再確保を明示する。sourceがまだ存在するかのようなAPI名を先に公開しない。
 
 frontのADDRESS/DATA/WARMは次のtransaction envelopeを使う。
 
