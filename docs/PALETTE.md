@@ -42,3 +42,11 @@ RESETのplane mask0は参照実装の `m_bitmap_layer_mask=0` に合わせたも
 port52が外周の表示RGBを変更した場合も、保存native成分は保持される。その後のアナログ部分更新は保存nativeから再計算する。RESETも表示外周は黒へ戻すがnative9を保持するため、次の部分更新で保持成分が再度表れる。この参照実装のstate差を試験し、表示RGBからnativeを逆変換しない。
 
 `tests/graphics/palette-analog.fs` は固定Sigma0.15.3で2,097,688 checks成功。全512色、8宛先×全256byte×全512既存成分で部分更新とRGBを独立した成分式/8段階表へ比較した。bit7外周への転送、digital↔analog、port52/RESET後の部分更新、失敗時全state保持も確認した。CPU port時刻、raster、実機、GUIは未検証。
+
+## token画像のRGBA8変換と基本合成
+
+`PAL-RGBA ( tokens pixels output capacity palette -- addr bytes )` は0..256000pixelのtoken列をopaque RGBA8へ変換する。byte順はRed/Green/Blue/255で、machine endianに依存するcell storeを使わない。出力は別領域で、入力tokenおよびpalette contextと重ならないこと。全tokenと容量を先に検査し、途中の不正tokenで画像を半分だけ変更しない。0pixelはnull入力/出力も受け、0byteを返す。負pixel/256000超・不正token・重複は−9180、容量不足は−9182。
+
+使用できるtokenはgraphic0..7/背景8/外周9/fixed text・CRTC16..23。未使用10..15等は拒否する。input/output容量の実確保と寿命はcallerが保証する。palette状態を変えず、host callbackも呼ばない。`SCENE-COMPOSE` のaddr/bytesをpixel列として渡す際、返値末尾のcompleteを別途保持する。画像が生成できても部分DMAを完了へ改変しない。
+
+`tests/graphics/palette-compose.fs` は固定Sigma0.15.3で2,085,970 checks成功。512色×全palette領域tokenをRGBA各byteへ照合し、人工font/DRAM/GVRAMからSCENE→RGBAまでの200/400全pixelを検証する。固定text黒と変更済graphic paletteの独立、背景・外周、全alpha、画像guard/200行容量tail、最後のtoken不正時の全出力保持を含む。fixtureをscene試験と共有し、既存scene回帰も実行する。実host windowやROM、raster時刻の結合をこの試験で確認したとはしない。

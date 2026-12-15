@@ -69,5 +69,20 @@ PAL>RGB 10 CELLS + CONSTANT /PALETTE
  native PAL-NATIVE-RGB palette PAL>RGB + target CELLS + ! ;
 : PAL-WRITE { value index analog palette -- }
  analog IF value index palette PAL-ANALOG! ELSE value index palette PAL-DIGITAL! THEN ;
+: PAL-TOKEN-VALID? ( token -- flag ) DUP 0 10 WITHIN SWAP 16 24 WITHIN OR ;
+: PAL-OVERLAP? { a an b bn -- flag } a b bn + < b a an + < AND ;
+: PAL-RGBA { tokens pixels output capacity palette | bytes rgb destination -- addr length }
+ palette PAL-CHECK DROP pixels 0 256001 WITHIN 0= IF PAL-ARGUMENT-ERROR THROW THEN
+ pixels 4 * TO bytes capacity bytes < IF PAL-CAPACITY-ERROR THROW THEN
+ pixels IF
+  tokens 0= output 0= OR IF PAL-ARGUMENT-ERROR THROW THEN
+  tokens pixels output bytes PAL-OVERLAP?
+  output bytes palette /PALETTE PAL-OVERLAP? OR IF PAL-ARGUMENT-ERROR THROW THEN
+ THEN
+ pixels 0 ?DO tokens I + C@ PAL-TOKEN-VALID? 0= IF PAL-ARGUMENT-ERROR THROW THEN LOOP
+ pixels 0 ?DO tokens I + C@ palette PAL-TOKEN@ TO rgb output I 4 * + TO destination
+  rgb 16 RSHIFT destination C! rgb 8 RSHIFT 255 AND destination 1+ C!
+  rgb 255 AND destination 2 + C! 255 destination 3 + C!
+ LOOP output bytes ;
 PREVIOUS DEFINITIONS
 BASE !
