@@ -1,15 +1,15 @@
 # 単一FMオペレータのサンプル接続（2483）
 
-`src/audio/fm-operator.fs` は既存の位相・EG・対数波形表を接続し、YM2203の単一operatorのDAC前の整数値を返す。通常KEYと非SSG-EGのADSRを対象にする。algorithm/feedbackの接続、チャネルの加算・clip、CSM自動KEY、host audio・resamplingは後続。実行時はForthだけを使う。
+`src/audio/fm-operator.fs` は位相・EG・対数波形表を接続し、YM2203の単一operatorのDAC前の整数値を返す。通常ADSRに加え、2555で [SSG-EG全8mode](FM_SSGEG.md) を接続した。algorithm/feedbackとCSMは [FM_CHANNEL.md](FM_CHANNEL.md) / [FM_CSM.md](FM_CSM.md) に実装結果を記録する。host audio・resamplingは後続。実行時はForthだけを使う。
 
 ## APIと時刻
 
-`PC88-FM-OPERATOR` vocabulary。`fm-envelope.fs` と `fm-tables.fs` は必要時にincludeする。既存のcaller-owned `/FM`=2008byteを使い、配置を変更しない。最初に `FM-RESET` する。
+`PC88-FM-OPERATOR` vocabulary。`fm-envelope.fs` と `fm-tables.fs` は必要時にincludeする。caller-owned `/FM`=2024byteを使う（2598のprepare header追加後）。最初に `FM-RESET` する。
 
 | API | スタック・意味 |
 | --- | --- |
 | `FM-OPERATOR-QUIET?` | `( ch slot fm -- flag )` raw EG attenuation>896 |
-| `FM-OPERATOR-ATTEN@` | `( ch slot fm -- effective-attenuation )` min(raw EG + TL*8,1023) |
+| `FM-OPERATOR-ATTEN@` | `( ch slot fm -- effective-attenuation )` SSG反転後のEGへTL*8を加え最大1023 |
 | `FM-OPERATOR-SAMPLE` | `( phase ch slot fm -- raw14 )` 整数phaseの低10bitを使った、変調済み位相を受けるサンプルgetter |
 | `FM-OPERATOR-OUTPUT` | `( ch slot fm -- raw14 )` 保存中の位相から値を取得 |
 | `FM-OPERATOR-CLOCK` | `( fm -- )` PREPARE→EG clock→全12operatorのphase更新を1 FM tickとして接続 |
@@ -18,7 +18,7 @@ phaseは1周期1024段階の**整数部**を渡す。内部のraw32固定小数�
 
 getterはいずれも時刻・EG・KEY・位相・counterを進めない。CLOCKはサンプルを返さず、現在の設定で1tick（prescale6では72chip clocks）だけ進める。通常KEY要求はレジスタ書込みで保持し、CLOCK内のPREPAREでedgeを適用する。held/coalesced KEYの契約は [FM_ENVELOPE.md](FM_ENVELOPE.md) に従う。
 
-SSG-EG enableが立っているslotは、quietでもgetterで **-8904** (`FM-EG-UNSUPPORTED-ERROR`) を返す。CLOCKも全opの事前検査で同じエラーにし、部分更新しない。CSMのreg27モードを保存した場合も、既存位相APIによるCH3特殊周波数選択だけが利用可能で、CSM timerからの自動KEYは2487の後続。今回の比較入力はCSM/SSG-EG無効。
+2483当時はSSG-EGを−8904で拒否し、CSMも未接続だった。2599でCSM、2555でSSG-EGを受理するよう更新した。下記の非SSG式・比較結果は通常EGの基準として保持し、SSG反転/KEY境界と全体比較は [FM_SSGEG.md](FM_SSGEG.md) に従う。
 
 ## 固定ymfmからの移植
 

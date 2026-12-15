@@ -1,6 +1,6 @@
 # FMチャネル：algorithm 0〜7・feedback（2484〜2486）
 
-`src/audio/fm-channel.fs` はYM2203の全8algorithm・feedback0〜7をForthへ接続する。出力getterはcaller-owned context全体を変更しない。CSM明示通知は [FM_CSM.md](FM_CSM.md)（2599）、SSG-EGは後続。2598でprepare管理headerを追加し `/FM`=2024byteへ移行した（[FM_RUNTIME.md](FM_RUNTIME.md)）。
+`src/audio/fm-channel.fs` はYM2203の全8algorithm・feedback0〜7をForthへ接続する。出力getterはcaller-owned context全体を変更しない。CSM明示通知は [FM_CSM.md](FM_CSM.md)（2599）、SSG-EG全8modeは [FM_SSGEG.md](FM_SSGEG.md)（2555〜2556）に実装・比較結果を記録する。2598でprepare管理headerを追加し `/FM`=2024byteへ移行した（[FM_RUNTIME.md](FM_RUNTIME.md)）。
 
 ## APIと未対応条件
 
@@ -16,9 +16,9 @@
 | `FM-CHANNEL-FB-OLDER@`, `FM-CHANNEL-FB-NEWER@`, `FM-CHANNEL-FB-IN@` | `( ch fm -- sample )` 各履歴を参照（診断用、ch範囲のみ検査） |
 | `FM-CHANNEL-CAPTURE-DUE?` | `( ch fm -- flag )` 現tickのcapture待ち |
 
-rshift=0..31、clipmax=0..32767。範囲外は `FM-CHANNEL-ARGUMENT-ERROR` (-8906)。chは既存0..2の検証(-8900)。reg27 bits6..7==2（原本のCSM判定）は `FM-CHANNEL-UNSUPPORTED-ERROR` (-8905)。SSG-EG enabled slotは既存-8904。
+rshift=0..31、clipmax=0..32767。範囲外は `FM-CHANNEL-ARGUMENT-ERROR` (-8906)。chは既存0..2の検証(-8900)。CSM80/SSG-EGは現在受理する。旧拒否用−8905/−8904の名前付き定数は予約として残す。
 
-sample側は選択ch・4slotのSSGを先に検査する（2599でCSM80の拒否を解除）。CLOCK側は**全3ch・全12slotをclock開始前に検査**するため、後方chの未対応設定で途中までcounter/EG/位相を進めることはない。履歴shiftはoperatorのPREPARE/EG/phaseより前に行う。通常KEY PREPAREは履歴を変更しないため、原本のPREPARE→channel履歴shiftとも観測結果は同じ。getterを何回呼んでもcounter・KEY・EG・phase・予約セルは全て不変。
+sample側は選択ch・4slot、CLOCK側は全3ch・全12slotを検査する。履歴shiftはoperatorのPREPARE/EG/phaseより前に行う。通常KEY PREPAREは履歴を変更しないため、原本のPREPARE→channel履歴shiftとも観測結果は同じ。getterを何回呼んでもcounter・KEY・EG・phase・予約セルは全て不変。
 
 ## 固定原本とrouting
 
@@ -207,7 +207,7 @@ python scripts/check-fm-channel.py --sigma ./.work/sigma-fixed/bin/sigma.exe --r
 2598ではCHANNEL-CLOCKのprepareをdirty短絡/clean4097tick cadenceへ変更した。FM-CHANNEL-PREPAREはCLOCKの全ch事前検査後に使う内部helperで、単独の汎用clock入口ではない。CLOCKは拒否検査後にだけcount/dirty/履歴を更新する。getter/CAPTUREはcountを進めない。新配置2024byte・reset・624000整数exact・既存native回帰は [FM_RUNTIME.md](FM_RUNTIME.md)。旧2486/2588の2008byteと試験数は各時点の履歴。CSMは引続き明示拒否する。
 
 
-2599ではCSM80のCLOCK/SAMPLE拒否を解除し、TimerA通知とprepare時normal|CSM合成を接続した。旧節のCSM未対応/拒否は各タスク当時の履歴。現行の制約・解除時刻・原本波形比較は [FM_CSM.md](FM_CSM.md) に従う。SSG-EGは引続き変更前に拒否する。
+2599ではCSM80のCLOCK/SAMPLE拒否を解除し、TimerA通知とprepare時normal|CSM合成を接続した。旧節のCSM未対応/拒否は各タスク当時の履歴。現行の制約・解除時刻・原本波形比較は [FM_CSM.md](FM_CSM.md) に従う。SSG-EGも2555で受理し、現行の比較結果は [FM_SSGEG.md](FM_SSGEG.md) に記録する。
 
 
 2590: normal/CH3/CSMの指定因子4096組と共有ラッチ・cadence境界を追加比較し、runtime修正なしで原本と一致した。[FM_CH3_MODES.md](FM_CH3_MODES.md) に対象因子・独立位相式・結果と未検証範囲を記録する。

@@ -1,13 +1,13 @@
 # FMエンベロープ：通常KEYとADSR（2480〜2482）
 
-`src/audio/fm-envelope.fs` はYM2203の通常KEY源、keyscale、attack/decay/sustain/release進行を実装する。CSM合成は [FM_CSM.md](FM_CSM.md)（2599）で追加した。SSG-EGの反転・hold・再周期は後続。音声出力やネイティブ実行時ライブラリは追加しない。
+`src/audio/fm-envelope.fs` はYM2203の通常KEY源、keyscale、attack/decay/sustain/release進行を実装する。CSM合成は [FM_CSM.md](FM_CSM.md)（2599）、SSG-EGの反転・hold・再周期は [FM_SSGEG.md](FM_SSGEG.md)（2554〜2556）で追加した。下記の初期タスクの非対応記述・旧件数は履歴として残し、現行仕様は各追加節を参照する。ネイティブ実行時ライブラリは追加しない。
 
 ## 状態・API
 
 `fm-phase.fs` を必要時にincludeし、`PC88-FM-ENVELOPE` vocabularyへ定義する。共通配置とEGステージ定数は `fm-state.fs` に置き、循環includeを作らない。
 
 - `/FM` は2480時点で8byte CELLの **2008byte**。2598でprepare管理2CELLを追加し **2024byte** へ移行した（[FM_RUNTIME.md](FM_RUNTIME.md)）。2個の上位ラッチ直後に専用1CELL `FM-EG-COUNTER` (=272byte) を追加したため、channel/operator先頭が旧配置から8byte移動する。callerは新 `/FM` と定数で再確保する。旧raw contextの保存互換は対象外。
-- operatorは従来の16CELLを維持。cell0=通常キー要求、1=位相、2=`FM-OP-EG-ATTEN`、3=`FM-OP-EG-STAGE`、4=`FM-OP-EG-KEY`（適用済キー0/1）、5=`FM-OP-EG-INVERT`（将来のSSG-EG用、今回は0）、残り10CELL予約。
+- operatorは16CELLを維持。cell0=通常キー要求、1=位相、2=`FM-OP-EG-ATTEN`、3=`FM-OP-EG-STAGE`、4=`FM-OP-EG-KEY`（適用済キー0/1）、5=`FM-OP-EG-INVERT`（SSG反転）、6=`FM-OP-CSM-LIVE`、残り9CELL予約。
 - `FM-RESET` は冷間初期化としてEG attenuation **1023**、stage **release=4**、それ以外を0にする。新しいymfm機器のconstruct+resetを基準とする。既存機器へymfm `engine.reset()` だけを呼ぶ操作はcounterを保持するため、それと同一のsoft resetを提供するAPIではない。
 - stage定数は原本enumどおり `FM-EG-ATTACK`=1、DECAY=2、SUSTAIN=3、RELEASE=4。
 

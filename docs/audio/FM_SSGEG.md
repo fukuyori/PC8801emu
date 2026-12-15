@@ -85,3 +85,25 @@ python scripts/check-fm-ssgeg.py --sigma ./.work/sigma-fixed/bin/sigma.exe
 18caseの完全列は36,864行・552,960整数がForthと原本で完全一致した。engineのdirty/cadenceを用いてclockし、全15列とoperator raw出力を比較する。Forth側を2回採取して再現を確認し、54負例を拒否した。phase移動・正規化・許容差は0。getter前後の全FM contextも不変を要求する。報告 `.work/fm-ssgeg/result.json` に元参照reportと全runtime source/Sigma hashを保持する。
 
 この結果はFMオペレータ状態・raw出力の比較で、全FM channelのDAC後PCM、SSG-EGとCSMの全組合せ、host音声、実機を同時に確認したものではない。全体の通常/CH3/CSM/native PCM回帰は2556で行う。
+
+## 2556：DAC後PCM・12operator・既存回帰
+
+```powershell
+python scripts/check-fm-ssgeg-pcm.py --sigma ./.work/sigma-fixed/bin/sigma.exe
+python scripts/check-fm-ssgeg-pcm.py --help
+```
+
+同じ18入力へALG7を設定し、O1をcarrierとして実ym2203.generateのDAC後PCMと比較した。入力eventはFM tick×72へ変換し、5000tick/90,000標本まで進めてKEY OFF後の静音も確認する。加えて全12operatorへ8modeを分散し、ALG/FB、通常KEY、mode変更、SSG disable/enable、CH3特殊周波数、明示CSM満了、warm resetを組み合わせる3profileを比較した。原本wrapperは既存未変更 `reference/csm.cpp` を使用する。
+
+**21case・1,890,000 native標本が整数exact**、3つの混合profileは**1,500,000状態整数もexact**。全Forth列を2回生成して再現し、PCM/状態/4clockずらしの69負例を拒否した。全caseに非ゼロ出力があり、末尾4900tick以降はゼロを要求する。原本のquiet/active channel判定・FM channel出力を通して比較しており、単一operator getterの比較だけで代用しない。報告 `.work/fm-ssgeg-pcm/result.json` に入力、生成Forth、全runtime、wrapper、検査器、compilerとSigmaのhashを記録する。音声の位相探索、正規化、許容差は0。
+
+SSG-EG接続後の通常基準も再実行した。
+
+- 通常EG 1,610,716行・8負例、prepare 624,000整数・3負例を保持。
+- channel 2,583,549 scalar行、11固定PCM、4単独CH3 PCM、2本の3ch人工PCMを保持。
+- CSM 4,000,000整数・720,000 native標本・48負例を保持。
+- CH3全16mode遷移等の4096組と長期列はcomplete=true、4,239,600整数・763,128 native標本・1032負例を保持。
+
+canonicalは通常EG `213438a8012eda53e8ae38b9f457c5746300c974f2971372f2685e7b97413cab`、prepare `9c978510d3b56628a7a4f2eb26d36723eec324748a5eac459347a4df1f8c935c`、channel `0809612f05df28cc8480778a59d87938885c905c2ea825b212d1be31f2ba1c58`、CH3 profile配列 `df9df73181033a7a867129e9a62f234937d2185f249fab0b3951c1882799c3a4` を維持した。古い結果の流用ではなく、現在source hashを持つ報告へ更新した。
+
+ここで全レジスタ値・全KEY組合せ・全rate・全時刻の直積を検査したとはしない。CSM満了は比較器が明示注入し、実timer期限とCPU busの接続は2607以降。host audio/resampling、Linux/macOS、実機は未確認。

@@ -1,6 +1,6 @@
 # Forth FMレジスタ状態（2477）
 
-`src/audio/fm-state.fs` はYM2203の3チャネル・12オペレータのレジスタ状態を扱う。このファイル自体は波形・位相・EGの進行を行わない。位相の独立更新は [FM_PHASE.md](FM_PHASE.md)（2479）に追加した。attack/decay/sustain/releaseのEG進行は [FM_ENVELOPE.md](FM_ENVELOPE.md)（2480〜2482）に追加した。単一operatorと全8algorithm/feedbackは [FM_CHANNEL.md](FM_CHANNEL.md)（2483〜2486）で扱う。CSMの明示Timer満了通知と自動キーは [FM_CSM.md](FM_CSM.md)（2599）で接続した。実Timer期限の生成・SSG-EGは後続。C++を実行時にリンクしない。
+`src/audio/fm-state.fs` はYM2203の3チャネル・12オペレータのレジスタ状態を扱う。このファイル自体は波形・位相・EGの進行を行わない。位相の独立更新は [FM_PHASE.md](FM_PHASE.md)（2479）に追加した。attack/decay/sustain/releaseのEG進行は [FM_ENVELOPE.md](FM_ENVELOPE.md)（2480〜2482）に追加した。単一operatorと全8algorithm/feedbackは [FM_CHANNEL.md](FM_CHANNEL.md)（2483〜2486）で扱う。CSMの明示Timer満了通知と自動キーは [FM_CSM.md](FM_CSM.md)（2599）で接続した。実Timer期限の生成は [OPN_TIMER.md](OPN_TIMER.md)、SSG-EG全8modeは [FM_SSGEG.md](FM_SSGEG.md) に実装結果を記録する。CPU bus/host audioへの時刻接続は後続。C++を実行時にリンクしない。
 
 ## APIと配置
 
