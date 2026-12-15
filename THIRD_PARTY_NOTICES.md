@@ -104,7 +104,9 @@ TESTにはraw40bit一括carry・wrap、独立normal保持と元expiryへのcatch
 
 `src/text.fs`のdot生成・装飾優先順位・半図形maskと属性FIFO上限は、同固定MAME `pc8001.cpp::draw_text`と`upd3301.cpp`のcommand処理をForthへ移植したBSD-3-Clause派生部分です。copyright-holders: Curt Coder, Angelo Salese、条件・免責全文はソース先頭と`LICENSES/BSD-3-Clause-MAME.txt`に保持。QUASI88は仕様照合のみです。palette0〜7とは別に埋込1bit不透明maskを追加し、黒のforegroundと透明backgroundを区別します。maskの状態/API/bitsetは独自MIT。MAME `palette.h`のalpha255と透明0は意味の確認に使い、そのコードは移植していません。cursor/blink・走査timingは後続です。
 
-cursorと文字blink・RVVの優先順位も固定MAME `draw_text`由来のBSD-3-Clause部分です。mode2を非点滅block、mode3を明示phaseで点滅する選択はQUASI88のbit仕様を照合して採用しました。caller-owned phase APIはMIT。underline mode0/1の形状は資料未確定として、有効な画面内cursorの場合に描画前エラーへ制限しています。実機cursor形状や点滅周期を確認済みとはしません。
+cursorと文字blink・RVVの優先順位も固定MAME `draw_text`由来のBSD-3-Clause部分です。mode2を非点滅block、mode3を明示phaseで点滅する選択はQUASI88のbit仕様を照合して採用しました。caller-owned phase APIはMIT。実機cursor形状や点滅周期を確認済みとはしません。
+
+underline mode0/1は利用者選択に従い、指定ローカルQUASI88（waitingmoon/quasi88、Git `19898729564def241def40c663c4d78759dad203`）で確認したLOWER toggle・縦倍化の仕様事実を独自Forthとして実装しました。QUASI88原本はBSD-3-Clause、Copyright 1998–2018 Showzoh Fukunaga / Raphaël Zumer。Cコード・コメントの転載や逐語翻訳はなく、当該独自部分はMITです。対象cellだけ200行1走査線・400行2走査線とし、他cellの装飾は既存MAME由来を維持する混成互換方針です。[採用範囲と資料](docs/CURSOR_REFERENCES.md)に実機未確認の点を記録します。
 
 `src/sub-memory.fs`は固定MAME `pc80s31k.cpp`内の標準`pc80s31_device`のmap・port・固定ACKという事実を参照し、既存Z80 APIへ結線した独自MITコードです。MAME原本はBSD-3-Clause、Angelo Salese / Olivier Galibert。原本コード・コメントの転載や逐語翻訳はしていません。QUASI88はmirror/alias差異の照合用で、標準mapへは採用していません。[SUBメモリ](docs/SUB_MEMORY.md)にROM paddingとprogram未割当値の根拠・K型との差異を記録します。ROM自体の変更・同梱は行いません。
 

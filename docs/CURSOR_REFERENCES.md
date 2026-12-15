@@ -1,6 +1,12 @@
-# Underline cursorの資料照合（未解決）
+# Underline cursorの資料照合と採用方針
 
-2026-12-15の調査記録。2573は描画形状を確定できておらず、完了した実装とは扱わない。runtimeや既存試験は変更していない。[TEXT.md](TEXT.md)のblock cursor、明示phase、文字blink、RVVは実装済みで、この未解決項目と分ける。
+2026-12-15の調査・判断記録。一次資料による実機形状の確定には至らなかったが、レモンがQUASI88互換のLOWER toggleを採用する選択肢を明示的に選んだため、[TEXT.md](TEXT.md)へ限定した混成方針で実装した。実機確認済みへ格上げしたものではない。以下の資料不足と初期の選択肢は判断の経緯として残す。
+
+## 現在の採用範囲
+
+指定ローカル参照`D:/home/source/c/quasi88`のGit `19898729564def241def40c663c4d78759dad203`を読み、[src/crtcdmac.c](https://github.com/waitingmoon/quasi88/blob/19898729564def241def40c663c4d78759dad203/src/crtcdmac.c)のstyle選択（250行付近）、cursor XOR（658行付近）、glyph LOWER（742行付近）、[src/screen-vram-full.h](https://github.com/waitingmoon/quasi88/blob/19898729564def241def40c663c4d78759dad203/src/screen-vram-full.h#L33)のLINE400偶数行だけfont indexを進める条件を確認した。originはwaitingmoon/quasi88、[LICENSE.txt](https://github.com/waitingmoon/quasi88/blob/19898729564def241def40c663c4d78759dad203/LICENSE.txt)はBSD-3-Clause、Copyright 1998–2018 Showzoh Fukunaga / Raphaël Zumer。
+
+採用するのは表示中underline cursor対象cellのLOWER toggleと、そのcellの最下fontrowを200pixel時1line／400pixel時2lineへ対応させる規則だけ。元LOWER=1なら装飾を取消して元glyphへ戻す。他cellのLOWERと全cellのUPPERは既存MAMEのphysical1lineを維持する。block cursor、secret、文字blink、reverse/RVV、半図形も既存MAME優先へ統合し、QUASI88全体への完全一致ではない。確認した仕様事実を自前Forthで実装し、Cコードの転載・逐語翻訳は行わない。
 
 ## 一次資料と到達範囲
 
@@ -56,9 +62,9 @@ QUASI88はglyph単位でsecret/blink→line→reverseを計算してから縦倍
 
 priorityも別に確定が必要。LOWER属性toggleなら既存lowerlineとの打消しが起き得る。scanline単位のXORなら点灯glyphが消える場合がある。secret、文字blink、reverse、RVV、半図形と同時指定したときのpaletteと不透明maskにも差が出る。
 
-## 現在の扱いと再開条件
+## 採用前の保留と選択肢（履歴）
 
-本段階は既存の保留契約を維持する。mode0/1でcursorがON、画面内、40桁の捨てる奇数slotでもない場合は、描画前にTEXT-GEOMETRY-ERRORを返し、frame・mask・context・DMAを保持する。mode2/3のblockは継続使用できる。これは実機がunderlineを拒否するという主張ではなく、本実装の未対応境界である。
+採用前は、mode0/1でcursorがON、画面内、40桁の捨てる奇数slotでもない場合に、描画前にTEXT-GEOMETRY-ERRORを返していた。これは実機がunderlineを拒否するという主張ではなく、本実装の未対応境界だった。現在は前節の採用によりこの拒否を除去した。
 
 | 選択肢 | 影響 |
 |---|---|
@@ -66,10 +72,10 @@ priorityも別に確定が必要。LOWER属性toggleなら既存lowerlineとの�
 | QUASI88のLOWER toggleを互換方針として明示的に採用する | 参考実装へ合わせられるが、14lineコメントとの違い、400pixelの倍化、装飾優先について実機保証がない。別途方針決定と回帰試験が必要 |
 | 一次programming資料または実機CSR/videoを確認してから実装する | bit表・raster位置・倍化・priorityを根拠付きで決められる。資料入手／測定環境が必要 |
 
-根拠の揃うまで1番目を維持し、独立した他の機器実装を進める。最後の選択肢は次の成果物があれば再開できる。
+当初は1番目を維持して独立した機器実装を進め、その後レモンの回答により2番目を対象cellに限定して採用した。実機との照合は、次の成果物があれば別途進められる。
 
 - μPD3301のRESET parameter2のbit6/bit5およびCSR rasterを説明するメーカー資料の該当頁。PC-88mkIISRの外部回路による変換があるならその回路説明も確認する。
 - または実機で8/10/16/20scanlineを設定し、mode0/1/2/3、cursor ON/OFF、空glyph/全点灯glyphのCSRと表示pixelを記録する。どのmodeをどの周期で測ったかを添える。
 - secret/blink/upper/lower/reverse/RVV/半図形との組合せ、40桁の偶数/奇数cursor、最終cellと画面外を同じ設定で比較する。400pixelではCRTC line counterと出力scanlineを分けて記録する。
 
-実機測定やunderline対応のpixel試験は未実施。既存cursor試験のmode0/1拒否確認を、underlineの形状検証が済んだ証拠にはしない。私有ROM画像・font画像やdatasheet本文を成果物へ転載せず、参照資料の所在と確認箇所だけを記録する。
+採用した互換方針のpixel/mask試験は実施し、内容をTEXT.mdへ記録した。実機測定は未実施であり、人工pixel試験を実機形状が確定した証拠にはしない。私有ROM画像・font画像やdatasheet本文を成果物へ転載せず、参照資料の所在と確認箇所だけを記録する。

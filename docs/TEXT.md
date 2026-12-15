@@ -29,7 +29,7 @@ DRAWごとにdecoderのframeを初期化する（color=E8、decoration=0）。�
 
 装飾のbit0=secret、bit1=文字blink、bit2=reverse、bit4=upperline、bit5=lowerlineを適用する。color modeの半図形指定はcolor byte bit4、白黒はdecoration bit7。colorはcolor byte bit7:5（白黒時は7）で、未定義bitの意味を追加しない。
 
-描画順は固定MAMEのdraw_textと同じく、ANK/半図形のtile生成→secretで0→表示中cursorならFF XOR、そうでなければblink属性かつhidden phaseなら0→upper/lowerlineでFF→属性reverseと全画面RVVが異なる場合にFF XOR。upperlineは文字cellの最初、lowerlineは最後のscanlineで、secret/blink/cursor処理より後に適用する。reverseとRVVはANKの余白scanlineにも効き、色番号の変更ではなくdotの反転である。GVRAM合成runtimeは未実装。
+基本の描画順は固定MAMEのdraw_textと同じく、ANK/半図形のtile生成→secretで0→表示中block cursorならFF XOR、そうでなければblink属性かつhidden phaseなら0→upper/lowerlineでFF→属性reverseと全画面RVVが異なる場合にFF XOR。upperlineは文字cellの最初、通常lowerlineは最後のphysical scanlineで、secret/blink/cursor処理より後に適用する。採用したunderline cursorの対象cellだけは、後述のLOWER toggleと縦倍化を適用する混成方針。reverseとRVVはANKの余白scanlineにも効き、色番号の変更ではなくdotの反転である。GVRAM合成runtimeは未実装。
 
 半図形はコードのbit0〜3が左半分、bit4〜7が右半分を表し、上から4段。200行では1段2scanline、400行では4scanlineとなる。固定MAMEのmaskは段番号を4で折り返すため、20行モードのcell余白も背景にはせず先頭段へ戻る。この採用挙動をpixel試験で固定し、実機保証とは扱わない。通常ANKの余白は従来どおり0で、装飾だけがその後に作用する。
 
@@ -37,20 +37,26 @@ DRAWごとにdecoderのframeを初期化する（color=E8、decoration=0）。�
 
 `TEXT-PHASE!`でcursor-visibleとattr-hiddenを別々に渡す。両方とも0以外はTRUEへ正規化する。INITの初期値はcursor-visible=TRUE、attr-hidden=FALSE。DRAWはphaseを変えず、仮想時刻・host時計・frame数から自動生成しない。CRTC時刻とblink周期によるphase生成は後続タスクで接続する。
 
-cursorのON/X/Yは既存CRTC command/fieldsから読み、raw slotと行が一致するcellを対象にする。画面外なら描画せず、40桁では奇数raw位置のcursorもglyphと共に捨てる。block cursorのmode2はphaseと無関係に常時表示、mode3はcursor-visible=TRUEの間だけ表示する。点滅を無効にするbitと、cursorをONにするcommand bitは別である。blink属性とcursorが同時でも、表示中cursorが先のif分岐へ入り、文字blinkによる消去を受けない。
+cursorのON/X/Yは既存CRTC command/fieldsから読み、raw slotと行が一致するcellを対象にする。画面外なら描画せず、40桁では奇数raw位置のcursorもglyphと共に捨てる。mode0/2はphaseと無関係に常時表示、mode1/3はcursor-visible=TRUEの間だけ表示する。点滅を無効にするbitと、cursorをONにするcommand bitは別である。block cursorは表示中に文字blinkによる消去を受けない。underline cursorはblockのif分岐へ入れず、文字blinkで消去した後もeffective LOWERによる下線を描く。
 
 4encoded modeの対応は次のとおり。
 
 | CRTC cursor mode | 意味 | 本段階 |
 |---|---|---|
-| 0 | 非点滅underline | 有効位置でONなら消去前にgeometry error |
-| 1 | 点滅underline | 有効位置でONなら消去前にgeometry error |
+| 0 | 非点滅underline | 実装、cursor phaseを無視 |
+| 1 | 点滅underline | 実装、cursor phaseで表示/非表示 |
 | 2 | 非点滅block | 実装、cursor phaseを無視 |
 | 3 | 点滅block | 実装、cursor phaseで表示/非表示 |
 
 modeの意味は固定[MAME upd3301.cppのRESET parameter2](https://github.com/mamedev/mame/blob/922fe7634458e210f17941c021cf597fa391323e/src/devices/video/upd3301.cpp#L328)と[QUASI88のbit6/bit5解釈](https://github.com/bubio/QUASI88/blob/b74475c0ad245b2f45cbd1737f9223f175dc3152/src/pc88/crtcdmac.c#L227)で一致する。ただし固定MAMEはm_cを保存するだけで[draw_scanline](https://github.com/mamedev/mame/blob/922fe7634458e210f17941c021cf597fa391323e/src/devices/video/upd3301.cpp#L625)で形状や非点滅modeを区別していない。本実装のmode2常時表示はQUASI88の非点滅選択とも照合した方針で、MAME全modeの完全再現とは扱わない。
 
-underlineは未解決である。MAMEは14scanline以上を要するとのコメント、QUASI88は[最下lineのLOWER属性をtoggle](https://github.com/bubio/QUASI88/blob/b74475c0ad245b2f45cbd1737f9223f175dc3152/src/pc88/crtcdmac.c#L626)する実装になっている。NEC μPD3301-1/-2の[7頁datasheet](https://www.oguchi-rd.com/PC8001/3301/3301%20Datasheet.pdf)はPDF3頁のRaster Timing and Video ControlでCSRの出力概念を記すが、programming modeやunderline位置を確定できる記述を含まない。最下scanline、14行目固定、400行での倍化単位を推測で実装せず、追加資料照合を別タスクに残す。cursor OFF、画面外、40桁奇数位置では形状を使わないためmode0/1でも拒否しない。CRTC encoded値を変更したりblockへ代用したりはしない。
+underlineは2026-12-15にレモンが選んだQUASI88互換方針で実装した。参照は指定ローカルcheckoutに一致する[waitingmoon/quasi88固定19898729564def241def40c663c4d78759dad203](https://github.com/waitingmoon/quasi88/tree/19898729564def241def40c663c4d78759dad203)。[crtcdmac.cのcursor属性XORとglyph LOWER](https://github.com/waitingmoon/quasi88/blob/19898729564def241def40c663c4d78759dad203/src/crtcdmac.c)および[screen-vram-full.hのLINE400](https://github.com/waitingmoon/quasi88/blob/19898729564def241def40c663c4d78759dad203/src/screen-vram-full.h)で確認した仕様事実を、Cの転載・逐語翻訳をせず独自Forthへ実装している。
+
+表示中のunderline cursor対象cellだけ、LOWERを`元LOWER XOR TRUE`へ置き換える。effective LOWER=1ならcell末尾の200pixel時1scanline、400pixel時2scanlineをFFにする。元LOWER=1なら下線装飾が消え、元glyphが復元される。pixelを強制0にする処理ではないので、元glyphが全点灯ならそのpixelは残る。secretや文字blinkで元glyphが消えていても、effective LOWER=1なら下線は現れる。その後にreverse/RVVを適用し、半図形のdot maskへ渡す。色0の点灯下線も不透明mask=1を保持する。
+
+cursor非表示phase、OFF、画面外、40桁奇数位置ではLOWERをtoggleしない。他cellのLOWERは従来の最終physical1scanline、UPPERは対象cellも従来の先頭physical1scanlineを維持する。400pixel時の通常LOWERを全面的に2scanlineへ変えたものではない。cursor解除/hidden phaseでは元の通常LOWERへ戻る。block cursorとsecret/文字blink/UPPER/reverseの優先順位も既存MAME方式を維持し、runtime全体がQUASI88へ完全一致するとは称しない。
+
+一次資料では実機underlineの位置・回路の動作を確定できておらず、実機未確認の互換方針である。調査済み資料と採用判断は[CURSOR_REFERENCES.md](CURSOR_REFERENCES.md)に残す。以前のmode0/1のunsupported errorは、この採用によって取り除いた。
 
 ## APIと所有権
 
@@ -111,6 +117,6 @@ ANKやraw DMAの失敗は元のエラーを伝える。caller領域の実アド�
 
 mask専用試験は318,420 checks。実際に色3の人工背景へ重ね合わせた全128,000bytesで、黒文字が背景を覆い空白が透過することを確認する。secret、reverse、黒半図形、VEoff、属性不足、全mask容量のINIT消去、2contextのmask非混在、guardも検査する。描画開始前の失敗では既存試験がmaskを含むTEXT全体をsnapshot比較する。合成試験は人工背景であり、GVRAM合成runtimeの完成を意味しない。
 
-cursor試験は167,950 checks。block mode2/3×cursor phase×attr phase×RVV×装飾32通りの512frameで、対象cellと隣のcellをpalette/mask両方の実pixelへ比較する。40桁25行400pixelの最終cell、40桁奇数位置、画面外、OFF、黒半図形との優先順位、phase正規化・context分離、mode0/1拒否時のframe/context/DMA不変も確認する。実機でのcursorの形・点滅周期は測定していない。
+cursor試験は629,667 checks。全4mode×cursor phase×attr phase×RVV×装飾32通りの1024frameで、対象cellと隣のcellをpalette/mask両方の実pixelへ比較する。全8標準geometryの最終cell、40桁奇数位置、画面外、OFF/hiddenから通常画面への全byte復帰、黒ANK/半図形、secret/blinkと上下線/反転、phase正規化・2context非混在を確認する。400pixel時のLOWER競合は全点灯glyphと空glyphの両方を使い、装飾取消しが元glyphの復元であることと、cursor解除/非表示phaseでは通常physical1lineへ戻ること、UPPERは対象cellも1physical lineのままであることを検査する。属性stripの開始位置ちょうどのcursorでも前後cellとdecoderのLOWERを変更しないことを確認する。実機でのcursorの形・点滅周期は測定していない。
 
 DRAM変更後の再描画、奇数codeの40/80表示差、VE無効の全体消去、geometry/capacity/font/DMA前検査時のframe不変、次行の不正reload時の既完了行保持も確認する。実ROM、実機画面、CRTC FIFOの正確な時間動作は未検証。

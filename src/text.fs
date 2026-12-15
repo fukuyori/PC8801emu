@@ -31,6 +31,8 @@
 \ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 \ Changes: Forth caller-owned rendering state and bounded geometry validation.
 \ Drawing derives from pc8001.cpp::draw_text; new API/validation MIT.
+\ Underline compatibility facts independently implemented from QUASI88
+\ 19898729564def241def40c663c4d78759dad203; no C source copied/translated.
 [UNDEFINED] PC88-TEXT-DMA [IF] INCLUDE ./text-dma.fs [THEN]
 [UNDEFINED] PC88-CHARACTERS [IF] INCLUDE ./characters.fs [THEN]
 [UNDEFINED] PC88-TEXT-ATTRIBUTES [IF] INCLUDE ./text-attributes.fs [THEN]
@@ -104,13 +106,16 @@ TEXT>BLINK-PHASE CELL+ CONSTANT /TEXT
  80 * SWAP TEXT>MASK + SWAP ;
 : TEXT-OPAQUE! { offset context -- }
  context TEXT>MASK + offset 3 RSHIFT + DUP C@ $80 offset 7 AND RSHIFT OR SWAP C! ;
-: TEXT-DRAW-GLYPH { code sx row context | hscale vscale lineheight font frame bits base pixel attr color semigraphic cursor reverse -- }
+: TEXT-DRAW-GLYPH { code sx row context | hscale vscale lineheight font frame bits base pixel attr color semigraphic cursor reverse underline lower-start -- }
  context TEXT>COLUMNS + @ 40 = IF 2 ELSE 1 THEN TO hscale
  context TEXT>HEIGHT + @ 200 / TO vscale
  context TEXT>CRTC + @ CRTC-SCANLINES TO lineheight
  context TEXT>ANK + @ TO font context TEXT>FRAME + @ TO frame
  sx context TEXT>ATTRIBUTES + ATTR-COLUMN@ TO attr
  sx row context TEXT-CURSOR? TO cursor
+ cursor context TEXT>CRTC + @ CRTC-CURSOR-MODE 2 < AND TO underline
+ underline IF attr $20 XOR TO attr THEN
+ lineheight underline IF vscale ELSE 1 THEN - TO lower-start
  attr 4 AND 0<> context TEXT>CRTC + @ CRTC>REVERSE + @ 0<> XOR TO reverse
  context TEXT>CRTC + @ CRTC-ATTRIBUTE-MODE 2 = IF
   attr 13 RSHIFT 7 AND TO color attr $1000 AND 0<> TO semigraphic
@@ -120,10 +125,10 @@ TEXT>BLINK-PHASE CELL+ CONSTANT /TEXT
    I vscale / DUP 8 < IF code SWAP font ANK-ROW@ ELSE DROP 0 THEN
   THEN TO bits
   attr 1 AND IF 0 TO bits THEN
-  cursor IF bits 255 XOR TO bits ELSE
+  cursor underline 0= AND IF bits 255 XOR TO bits ELSE
    attr 2 AND context TEXT>BLINK-PHASE + @ AND IF 0 TO bits THEN
   THEN
-  I 0= attr $10 AND 0<> AND I lineheight 1- = attr $20 AND 0<> AND OR IF 255 TO bits THEN
+  I 0= attr $10 AND 0<> AND I lower-start >= attr $20 AND 0<> AND OR IF 255 TO bits THEN
   reverse IF bits 255 XOR TO bits THEN
   row lineheight * I + TEXT-FRAME-WIDTH * frame + sx 8 * + TO base
   8 0 DO
@@ -159,10 +164,6 @@ TEXT>BLINK-PHASE CELL+ CONSTANT /TEXT
   IF TEXT-GEOMETRY-ERROR THROW THEN
   crtc CRTC-SCANLINES context TEXT>HEIGHT + @ rows / <> IF TEXT-GEOMETRY-ERROR THROW THEN
   crtc TEXT-ROW-BYTES context TEXT>ROW-BYTES + @ <> IF TEXT-GEOMETRY-ERROR THROW THEN
-  crtc CRTC>CURSOR-ON + @ crtc CRTC>CURSOR-X + @ 80 < AND
-  crtc CRTC>CURSOR-Y + @ rows < AND crtc CRTC-CURSOR-MODE 2 < AND
-  context TEXT>COLUMNS + @ 80 = crtc CRTC>CURSOR-X + @ 1 AND 0= OR AND
-  IF TEXT-GEOMETRY-ERROR THROW THEN
   context TEXT>ANK + @ ANK-CHECK DROP
   2 dma DMA-ENABLED? IF dma TEXT-DMA-TYPE-CHECK THEN
  ELSE 0 TO rows THEN
