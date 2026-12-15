@@ -1,6 +1,6 @@
 # Forth FMレジスタ状態（2477）
 
-`src/audio/fm-state.fs` はYM2203の3チャネル・12オペレータのレジスタ状態を扱う。このファイル自体は波形・位相・EGの進行を行わない。位相の独立更新は [FM_PHASE.md](FM_PHASE.md)（2479）に追加した。attackのEG進行は [FM_ENVELOPE.md](FM_ENVELOPE.md)（2480）に追加した。波形・decay/sustain/release進行、CSMの自動キー、タイマー、BUSY、IRQ、SSGの動作は後続。C++を実行時にリンクしない。
+`src/audio/fm-state.fs` はYM2203の3チャネル・12オペレータのレジスタ状態を扱う。このファイル自体は波形・位相・EGの進行を行わない。位相の独立更新は [FM_PHASE.md](FM_PHASE.md)（2479）に追加した。attack/decay/sustainのEG進行は [FM_ENVELOPE.md](FM_ENVELOPE.md)（2480・2481）に追加した。波形・release進行、CSMの自動キー、タイマー、BUSY、IRQ、SSGの動作は後続。C++を実行時にリンクしない。
 
 ## APIと配置
 

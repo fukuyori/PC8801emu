@@ -49,4 +49,55 @@ int main() {
         setup(engine,0,31,0,0); snapshot(engine,0);
         for(int tick=0;tick<3;tick++) snapshot(engine,engine.clock(7));
     }
+    // 2481: preserve all 2480 rows above, then append D1R/D2R/SL evidence.
+    index=0;
+    for(auto packed:keys) for(uint32_t ksr=0;ksr<4;ksr++) for(uint32_t rate=0;rate<32;rate++) {
+        write(0xa4,packed>>8); write(0xa0,packed&255); write(0x50,ksr<<6); write(0x60,rate); write(0x70,rate);
+        ymfm::opdata_cache cache; regs.cache_operator_data(0,0,cache);
+        row('d',index,cache.eg_rate[ymfm::EG_DECAY]); row('s',index++,cache.eg_rate[ymfm::EG_SUSTAIN]);
+    }
+    for(uint32_t sl=0;sl<16;sl++) {
+        write(0x80,sl<<4); ymfm::opdata_cache cache; regs.cache_operator_data(0,0,cache); row('L',sl,cache.eg_sustain);
+    }
+    for(uint32_t kind=0;kind<2;kind++) for(uint32_t ksr: {0u,3u}) for(uint32_t rate=0;rate<32;rate++) {
+        ymfm::ymfm_interface intf; ymfm::fm_engine_base<ymfm::opn_registers> engine(intf);
+        setup(engine,8809,31,ksr,kind==0?15:0); engine.write(kind==0?0x60:0x70,rate); engine.debug_operator(0)->prepare(); snapshot(engine,0);
+        for(int tick=0;tick<512;tick++) snapshot(engine,engine.clock(7));
+    }
+    for(uint32_t kind=0;kind<2;kind++) {
+        ymfm::ymfm_interface intf; ymfm::fm_engine_base<ymfm::opn_registers> engine(intf);
+        setup(engine,0,31,0,kind==0?15:0); engine.write(kind==0?0x60:0x70,1); engine.debug_operator(0)->prepare();
+        for(int tick=0;tick<32768;tick++) snapshot(engine,engine.clock(7));
+    }
+    for(uint32_t sl=0;sl<16;sl++) {
+        ymfm::ymfm_interface intf; ymfm::fm_engine_base<ymfm::opn_registers> engine(intf);
+        setup(engine,0,31,0,sl); engine.write(0x60,31); engine.debug_operator(0)->prepare(); snapshot(engine,0);
+        for(int tick=0;tick<512;tick++) snapshot(engine,engine.clock(7));
+    }
+    {
+        ymfm::ymfm_interface intf; ymfm::fm_engine_base<ymfm::opn_registers> engine(intf);
+        setup(engine,0,31,0,14); engine.write(0x60,31); engine.debug_operator(0)->prepare(); uint32_t counter=0; snapshot(engine,counter);
+        for(int tick=0;tick<24;tick++){counter=engine.clock(7);snapshot(engine,counter);}
+        engine.write(0x80,16); engine.debug_operator(0)->prepare(); snapshot(engine,counter);
+        for(int tick=0;tick<3;tick++){counter=engine.clock(7);snapshot(engine,counter);}
+        engine.write(0x70,31); engine.debug_operator(0)->prepare(); snapshot(engine,counter);
+        for(int tick=0;tick<3;tick++){counter=engine.clock(7);snapshot(engine,counter);}
+        engine.write(0x70,0); engine.debug_operator(0)->prepare(); snapshot(engine,counter);
+        for(int tick=0;tick<100;tick++){counter=engine.clock(7);snapshot(engine,counter);}
+        engine.write(0x80,240); engine.debug_operator(0)->prepare(); snapshot(engine,counter);
+        for(int tick=0;tick<3;tick++){counter=engine.clock(7);snapshot(engine,counter);}
+        engine.write(0x28,0); engine.debug_operator(0)->prepare(); snapshot(engine,counter);
+    }
+    {
+        ymfm::ymfm_interface intf; ymfm::fm_engine_base<ymfm::opn_registers> engine(intf);
+        setup(engine,0,31,0,14); uint32_t counter=0; snapshot(engine,counter);
+        for(int tick=0;tick<100;tick++){counter=engine.clock(7);snapshot(engine,counter);}
+        engine.write(0x60,31); engine.debug_operator(0)->prepare(); snapshot(engine,counter);
+        for(int tick=0;tick<12;tick++){counter=engine.clock(7);snapshot(engine,counter);}
+        engine.write(0x60,0); engine.debug_operator(0)->prepare(); snapshot(engine,counter);
+        for(int tick=0;tick<200;tick++){counter=engine.clock(7);snapshot(engine,counter);}
+        engine.write(0x80,0); engine.debug_operator(0)->prepare(); snapshot(engine,counter);
+        for(int tick=0;tick<3;tick++){counter=engine.clock(7);snapshot(engine,counter);}
+    }
+
 }

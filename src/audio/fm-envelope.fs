@@ -27,7 +27,7 @@
 \ CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 \ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 \ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-\ Attack-only OPN EG semantics translated from fixed ymfm; see FM_ENVELOPE.md.
+\ Attack/decay/sustain OPN EG semantics translated from fixed ymfm; see FM_ENVELOPE.md.
 \ Independent Forth API and validation: project MIT.
 [UNDEFINED] PC88-FM-PHASE [IF] INCLUDE ./fm-phase.fs [THEN]
 BASE @ DECIMAL
@@ -62,6 +62,14 @@ CREATE FM-EG-INCREMENT-TABLE
 : FM-EG-ATTACK-RATE@ { ch slot fm -- rate }
  ch slot fm FM-AR@ 2* ch slot fm FM-OP-FREQ@ FM-FREQ-KEYCODE
  ch slot fm FM-KSR@ 3 XOR RSHIFT FM-EG-EFFECTIVE-RATE ;
+: FM-EG-DECAY-RATE@ { ch slot fm -- rate }
+ ch slot fm FM-D1R@ 2* ch slot fm FM-OP-FREQ@ FM-FREQ-KEYCODE
+ ch slot fm FM-KSR@ 3 XOR RSHIFT FM-EG-EFFECTIVE-RATE ;
+: FM-EG-SUSTAIN-RATE@ { ch slot fm -- rate }
+ ch slot fm FM-D2R@ 2* ch slot fm FM-OP-FREQ@ FM-FREQ-KEYCODE
+ ch slot fm FM-KSR@ 3 XOR RSHIFT FM-EG-EFFECTIVE-RATE ;
+: FM-EG-SUSTAIN-LEVEL@ ( ch slot fm -- attenuation )
+ FM-SL@ DUP 15 = IF DROP 31 THEN 5 LSHIFT ;
 : FM-EG-INCREMENT@ { rate index -- increment }
  rate 0 64 WITHIN index 0 8 WITHIN AND 0= IF FM-EG-ARGUMENT-ERROR THROW THEN
  rate CELLS FM-EG-INCREMENT-TABLE + @ index 4 * RSHIFT 15 AND ;
@@ -87,22 +95,29 @@ CREATE FM-EG-INCREMENT-TABLE
  THEN ;
 : FM-EG-PREPARE { fm -- }
  fm FM-EG-VALIDATE 3 0 DO 4 0 DO J I fm FM-EG-PREPARE-OP LOOP LOOP ;
-: FM-EG-OP-CLOCK { counter ch slot fm | operator rate shift scaled increment attenuation -- }
+: FM-EG-OP-CLOCK { counter ch slot fm | operator stage rate shift scaled increment attenuation -- }
  counter 0 4294967296 WITHIN 0= IF FM-EG-ARGUMENT-ERROR THROW THEN
  ch slot fm FM-EG-VALIDATE-OP counter 3 AND IF EXIT THEN
  ch slot fm FM-OPERATOR TO operator
- operator FM-OP-EG-STAGE + @ FM-EG-ATTACK <> IF EXIT THEN
- operator FM-OP-EG-ATTEN + @ TO attenuation
- attenuation 0= IF
-  ch slot fm FM-SL@ 0= IF FM-EG-SUSTAIN ELSE FM-EG-DECAY THEN
-  operator FM-OP-EG-STAGE + ! EXIT
+ operator FM-OP-EG-STAGE + @ TO stage operator FM-OP-EG-ATTEN + @ TO attenuation
+ stage FM-EG-ATTACK = attenuation 0= AND IF FM-EG-DECAY TO stage THEN
+ stage FM-EG-DECAY = IF
+  attenuation ch slot fm FM-EG-SUSTAIN-LEVEL@ >= IF FM-EG-SUSTAIN TO stage THEN
  THEN
- ch slot fm FM-EG-ATTACK-RATE@ TO rate rate 62 >= IF EXIT THEN
+ stage operator FM-OP-EG-STAGE + !
+ stage FM-EG-ATTACK = IF ch slot fm FM-EG-ATTACK-RATE@ TO rate
+ ELSE stage FM-EG-DECAY = IF ch slot fm FM-EG-DECAY-RATE@ TO rate
+ ELSE stage FM-EG-SUSTAIN = IF ch slot fm FM-EG-SUSTAIN-RATE@ TO rate
+ ELSE EXIT THEN THEN THEN
+ stage FM-EG-ATTACK = rate 62 >= AND IF EXIT THEN
  rate 2 RSHIFT TO shift
  counter 2 RSHIFT shift LSHIFT 4294967295 AND TO scaled
  scaled 2047 AND IF EXIT THEN
  rate scaled shift 11 MAX RSHIFT 7 AND FM-EG-INCREMENT@ TO increment
- attenuation attenuation 1+ increment * 15 + 4 RSHIFT - operator FM-OP-EG-ATTEN + ! ;
+ stage FM-EG-ATTACK = IF
+  attenuation attenuation 1+ increment * 15 + 4 RSHIFT -
+ ELSE attenuation increment + 1023 MIN THEN
+ operator FM-OP-EG-ATTEN + ! ;
 : FM-EG-CLOCK { fm | counter -- }
  fm FM-EG-VALIDATE fm FM-EG-COUNTER@ FM-EG-NEXT-COUNTER TO counter
  counter fm FM-EG-COUNTER + !

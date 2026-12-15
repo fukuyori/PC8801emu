@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare Forth attack envelope updates against the fixed ymfm oracle."""
+"""Compare Forth attack/decay/sustain envelope updates against the fixed ymfm oracle."""
 import argparse
 import hashlib
 import json
@@ -56,13 +56,27 @@ def forth_program():
     text += ' 31 80 W PREPARE SNAP 100 0 DO TICK LOOP\n'
     text += ' 0 40 W PREPARE SNAP 20 80 W 16 40 W PREPARE SNAP 200 0 DO TICK LOOP\n'
     text += ' 0 31 0 0 SETUP SNAP 3 0 DO TICK LOOP\n'
+    text += ' 0 RATE-SEQUENCE ! 32 0 DO 4 0 DO J CELLS KEYS + @ FREQUENCY I 6 LSHIFT 80 W 32 0 DO I 96 W I 112 W 100 RATE-SEQUENCE @ 0 0 ORACLE-CONTEXT FM-EG-DECAY-RATE@ ROW 115 RATE-SEQUENCE @ 0 0 ORACLE-CONTEXT FM-EG-SUSTAIN-RATE@ ROW 1 RATE-SEQUENCE +! LOOP LOOP LOOP\n'
+    text += ' 16 0 DO I 4 LSHIFT 128 W 76 I 0 0 ORACLE-CONTEXT FM-EG-SUSTAIN-LEVEL@ ROW LOOP\n'
+    # Full static keyscale sweep above; temporal sweeps use KSR0 and3.
+    for kind in range(2):
+        for ksr in (0, 3):
+            text += f' 32 0 DO 8809 31 {ksr} {15 if kind == 0 else 0} SETUP I {96 if kind == 0 else 112} W PREPARE SNAP 512 0 DO TICK LOOP LOOP\n'
+    for kind in range(2):
+        text += f' 0 31 0 {15 if kind == 0 else 0} SETUP 1 {96 if kind == 0 else 112} W PREPARE 32768 0 DO TICK LOOP\n'
+    text += ' 16 0 DO 0 31 0 I SETUP 31 96 W PREPARE SNAP 512 0 DO TICK LOOP LOOP\n'
+    text += ' 0 31 0 14 SETUP 31 96 W PREPARE SNAP 24 0 DO TICK LOOP\n'
+    text += ' 16 128 W PREPARE SNAP 3 0 DO TICK LOOP 31 112 W PREPARE SNAP 3 0 DO TICK LOOP\n'
+    text += ' 0 112 W PREPARE SNAP 100 0 DO TICK LOOP 240 128 W PREPARE SNAP 3 0 DO TICK LOOP 0 40 W PREPARE SNAP\n'
+    text += ' 0 31 0 14 SETUP SNAP 100 0 DO TICK LOOP 31 96 W PREPARE SNAP 12 0 DO TICK LOOP\n'
+    text += ' 0 96 W PREPARE SNAP 200 0 DO TICK LOOP 0 128 W PREPARE SNAP 3 0 DO TICK LOOP\n'
     return text + ';\nDUMP-ALL BYE\n'
 
 
 def rows(data):
     result = []
     for line in data.decode("ascii").splitlines():
-        match = re.fullmatch(r"([IERASPC])\s+(-?\d+)\s+(-?\d+)\s*", line)
+        match = re.fullmatch(r"([IERASPCLds])\s+(-?\d+)\s+(-?\d+)\s*", line)
         if not match:
             raise ValueError(f"Unexpected output line: {line!r}")
         result.append((match[1], int(match[2]), int(match[3])))
@@ -114,9 +128,11 @@ def main():
     increments = [("I", r * 8 + i, (table[r] >> (4 * i)) & 15) for r in range(64) for i in range(8)]
     if expected[:512] != increments:
         raise ValueError("Original increment table differs from actual oracle")
+    if digest(json.dumps(expected[:533488], separators=(",", ":")).encode("ascii")) != "b44dd61ea845ef278239b8c16b00f1b9424aa1fbc6b5ad7d8b767c642d9e527c":
+        raise ValueError("Original attack baseline prefix changed")
     compare(expected, observed)
     # Reject increment/rate/temporal-state mutations.
-    for index in (123, 512 + 1000, 512 + 2048 + 4096 + 1000):
+    for index in (123, 512 + 1000, 512 + 2048 + 4096 + 1000, 533488 + 123, 533488 + 8208 + 1000):
         negative = observed.copy()
         kind, value, result = negative[index]
         negative[index] = (kind, value, result + 1)
@@ -128,7 +144,7 @@ def main():
             raise ValueError("Negative mutation was not rejected")
     canonical = json.dumps(observed, separators=(",", ":")).encode("ascii")
     report = {"reference_revision": SHA, "rows_exact": len(observed), "table_elements_exact": 64,
-              "negative_mutations_rejected": 3, "integer_tolerance": 0,
+              "negative_mutations_rejected": 5, "integer_tolerance": 0,
               "compiler": zig, "compiler_version": subprocess.check_output([zig, "version"], env=env, text=True).strip(),
               "command": command, "sigma": sigma, "sigma_sha256": digest(Path(sigma).read_bytes()),
               "sigma_version": subprocess.check_output([sigma, "--version"], env=env, text=True).strip(), "oracle_sha256": digest(oracle), "forth_sha256": digest(actual),
@@ -136,7 +152,7 @@ def main():
               "inputs_sha256": {str(path.relative_to(ROOT)): digest(path.read_bytes()) for path in
                   [ROOT / "vendor/ymfm/manifest.json", ROOT / "src/audio/fm-envelope.fs", ROOT / "src/audio/fm-phase.fs", ROOT / "src/audio/fm-state.fs", ROOT / "tests/audio/reference/envelope.cpp", program]}}
     (build / "result.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8", newline="\n")
-    print(f"PASS {len(observed)} exact rows; 64 table elements; 3 negative mutations rejected")
+    print(f"PASS {len(observed)} exact rows; 64 table elements; 5 negative mutations rejected")
     return 0
 
 

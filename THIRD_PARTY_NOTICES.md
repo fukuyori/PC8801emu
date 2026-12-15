@@ -44,6 +44,8 @@ MAME・QUASI88は仕様の参照先です。参照しただけでコードを取
 
 `src/audio/fm-envelope.fs`の増分64定数、effective rate/keyscale、divide3 x.2 counter、通常KEYのedge・attack開始・attack進行と後続stageへの受渡し、および`src/audio/fm-state.fs`のEG reset初期値は、固定ymfm（`ymfm_fm.ipp` / `ymfm_fm.h` / `ymfm_opn.cpp`）からForthへ翻訳したBSD-3-Clause派生です。Copyright (c) 2021, Aaron Giles、条件・免責全文をForth先頭に保持。Forth整数による減衰更新、caller-owned EG状態と専用counter、PREPARE/CLOCK API、引数検証・SSG-EG未対応の明示を加えました。独自API/配置と検証用`envelope.cpp` wrapperはMIT。原本engineはオフライン照合専用で、実行版へC++を組み込みません。[FMエンベロープ](docs/audio/FM_ENVELOPE.md)に範囲を記録します。
 
+FMエンベロープには、同じ固定ymfmの`cache_operator_data/clock_envelope`に由来するD1R/D2Rのkeyscale、SL=15の31への展開、decay/sustainの段階遷移と線形増分・1023飽和を追加しました。BSD-3-Clause、Copyright (c) 2021, Aaron Giles、条件・免責はForth先頭に保持。途中rate/SL変更・ゼロrateを含む原本engineのオフライン比較を拡張しています。独自API・検証wrapperはMIT。releaseとSSG-EG進行は後続タスクとして分離します。
+
 ## MAME由来のIRQ制御
 
 `src/irq.fs`は固定MAME `922fe7634458e210f17941c021cf597fa391323e`の`src/mame/nec/pc8001.cpp`（Curt Coder, Angelo Salese）と`src/devices/machine/i8214.cpp`（Curt Coder）の制御を、正規化したPC-88用状態へForthで移したBSD-3-Clause派生物です。著作権表示と条件全文は`LICENSES/BSD-3-Clause-MAME.txt`に保持します。割込番号の反転をlogical source番号へ統一し、caller-owned配置・診断API・引数検証を追加しました。MAMEの`int_dis_hack`を含む採用方針とQUASI88との差異は [IRQ](docs/IRQ.md) を参照。原本の実行コードをネイティブ部品としてリンクしません。

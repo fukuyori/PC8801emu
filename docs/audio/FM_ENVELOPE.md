@@ -1,6 +1,6 @@
-# FMエンベロープ：KEY ON・attack（2480）
+# FMエンベロープ：KEY ON・attack・decay・sustain（2480・2481）
 
-`src/audio/fm-envelope.fs` はYM2203の通常KEY源、attack rate、attack進行と後続ステージへの受渡しを実装する。decay/sustain/releaseの減衰進行、CSM、SSG-EGの反転・hold・再周期は後続。音声出力やネイティブ実行時ライブラリは追加しない。
+`src/audio/fm-envelope.fs` はYM2203の通常KEY源、keyscale、attack/decay/sustain進行を実装する。releaseの減衰進行、CSM、SSG-EGの反転・hold・再周期は後続。音声出力やネイティブ実行時ライブラリは追加しない。
 
 ## 状態・API
 
@@ -17,11 +17,13 @@
 | `FM-EG-COUNTER@` | `( fm -- counter )` 共通uint32 x.2カウンタ |
 | `FM-EG-EFFECTIVE-RATE` | `( raw ksr -- rate )` raw=0..63、ksr=0..31、raw0は0、その他はmin(raw+ksr,63) |
 | `FM-EG-ATTACK-RATE@` | `( ch slot fm -- rate )` 有効周波数のkeycodeとKSRからattack rateを算出 |
+| `FM-EG-DECAY-RATE@` / `FM-EG-SUSTAIN-RATE@` | `( ch slot fm -- rate )` D1R/D2R*2へ同じkeyscaleを適用 |
+| `FM-EG-SUSTAIN-LEVEL@` | `( ch slot fm -- attenuation )` SL0..14はSL*32、SL15は31*32=992 |
 | `FM-EG-INCREMENT@` | `( rate index -- nibble )` rate=0..63、index=0..7、固定表の増分 |
 | `FM-EG-NEXT-COUNTER` | `( counter -- next )` x.2・divide3のuint32更新 |
 | `FM-EG-PREPARE-OP` / `FM-EG-PREPARE` | `( ch slot fm -- )` / `( fm -- )` 通常KEY要求のedge適用。立上がりでattack・位相reset、立下がりでreleaseへ |
-| `FM-EG-OP-CLOCK` | `( counter ch slot fm -- )` 渡されたx.2 counterで1opのattack更新 |
-| `FM-EG-CLOCK` | `( fm -- )` 共通counterを1tick進め、全12opのattack更新。位相は更新しない |
+| `FM-EG-OP-CLOCK` | `( counter ch slot fm -- )` 渡されたx.2 counterで1opのattack/decay/sustain更新 |
+| `FM-EG-CLOCK` | `( fm -- )` 共通counterを1tick進め、全12opのattack/decay/sustain更新。位相は更新しない |
 
 呼出順は、レジスタ書込み → 次のFM tick前の `FM-EG-PREPARE` → `FM-EG-CLOCK` → `FM-PHASE-CLOCK-ALL`。現在の音源設定の1 FM tickは72chip clocks。今回のコードはスケジューラへ未接続。PREPARE前に複数の通常KEY書込みが来た場合は最後のレベルだけを適用し、途中のOFF/ONを架空のedgeへ変換しない。held KEYは再triggerしない。
 
@@ -38,17 +40,20 @@ ymfm `7c14828549bcfc0fde5347aa32518eb25386d68b` をForthへ翻訳したBSD-3-Cla
 - [clock_envelope](https://github.com/aaronsgiles/ymfm/blob/7c14828549bcfc0fde5347aa32518eb25386d68b/src/ymfm_fm.ipp#L679-L742)：rate_shift=rate>>2。整数EG counterを左shiftし、低11bit=0の機会だけ指定nibbleで減衰を更新。attackの減少量は `ceil((attenuation+1)*increment/16)` として整数で再現する。
 - [engine clock](https://github.com/aaronsgiles/ymfm/blob/7c14828549bcfc0fde5347aa32518eb25386d68b/src/ymfm_fm.ipp#L1303-L1320)：x.2 counterは0→1→2→4→5→6→8。3tickごとに整数部が1増える。uint32で折り返す。
 
-attackが0へ到達したtickではまだattack状態で、**次のEG境界**にdecayへ移る。SL=0なら同じ境界でsustainへ進む。今回D/S/Rの更新本体はなく、これらの状態では減衰値を保持して後続実装へ渡す。rate62/63へattack途中で書き換えても、原本のglitch扱いどおり即座に0へせずattack増分も止める。再triggerはOFFをPREPAREで適用した後のONで位相を0にし、現在の減衰値からattackを再開する。
+attackが0へ到達したtickではまだattack状態で、**次のEG境界**にdecayへ移る。SL=0なら同じ境界でsustainへ進む。2481ではdecay/sustainの各rateを使って増分を加え、1023へ飽和させる。raw D1R/D2R=0はkeyscaleによらず保持する。releaseの更新本体は2482へ渡す。rate62/63へattack途中で書き換えても、原本のglitch扱いどおり即座に0へせずattack増分も止める。再triggerはOFFをPREPAREで適用した後のONで位相を0にし、現在の減衰値からattackを再開する。
 
 ## 検証
 
 ```powershell
 & ./.work/sigma-fixed/bin/sigma.exe tests/audio/fm-attack.fs
+& ./.work/sigma-fixed/bin/sigma.exe tests/audio/fm-decay.fs
 python scripts/check-fm-envelope.py --sigma ./.work/sigma-fixed/bin/sigma.exe
 python scripts/check-fm-envelope.py --help
 ```
 
 検証専用 `tests/audio/reference/envelope.cpp` は未改変ymfmをincludeし、実際の `fm_engine_base<opn_registers>` のwrite/clockと公開debug gettersで減衰・stage・phase・返却counterを記録する。effective_rateだけはprotectedな原本関数を検証用派生classのusingで公開する。原本の処理を検証wrapperに再実装しない。
+
+2480のattack基準は次の533488行。2481のcheckerでも先頭にそのまま維持し、原本出力の基準prefix hashを確認する。
 
 | 比較対象 | 件数 |
 | --- | ---: |
@@ -61,8 +66,30 @@ python scripts/check-fm-envelope.py --help
 | SL0最大attackの境界trace | 4観測点 |
 | 時系列の4値（attenuation/stage/phase/counter）と上記静的値の合計 | **533488行** |
 
-D1R/D2Rは0、SLは原則15とし、未実装のD/S/R進行が比較へ混入しない。KEYOFF直後は減衰clockを挟まず状態を記録し再ONするので、release進行の一致も主張しない。SSG-EGは無効。全比較は整数差0、順序/種類/入力も検査する。increment/rate/時系列内部値をそれぞれ1変えた3負例を拒否。生成物は `.work/fm-envelope/` のみで、固定参照SHA、実compiler/版/command、Sigma実行版/版/hash、入力・出力・正規化比較列hashを記録する。
+このattack基準のD1R/D2Rは0、SLは原則15とし、attack以外の進行が比較へ混入しない。KEYOFF直後は減衰clockを挟まず状態を記録し再ONするので、release進行の一致も主張しない。SSG-EGは無効。全比較は整数差0、順序/種類/入力も検査する。2480のincrement/rate/時系列内部値を変えた3負例に、2481のD/S cache rate・時系列内部値の2負例を加えて拒否。生成物は `.work/fm-envelope/` のみで、固定参照SHA、実compiler/版/command、Sigma実行版/版/hash、入力・出力・正規化比較列hashを記録する。
 
 実行版は固定Git `1ebef4af1f6ae4713af9ce15a7d7a2860543969a` からビルドしたSigma **0.15.3**（SHA-256 `46f3a203f252163f7cc81562cc7e7cca529bb10a5241c2b5246f39a2d5f16c82`）、compilerはZig **0.17.1**、Windows。単体は **73 checks, 0 failures**。原本 **533488行exact**、3負例拒否を2回確認し正規化列hashも一致。正規化列SHA-256は `b44dd61ea845ef278239b8c16b00f1b9424aa1fbc6b5ad7d8b767c642d9e527c`。新resetに合わせたstate2412項目、phase79項目、table67343項目も回帰成功。phase原本185604行・table原本149004行も整数exact/各3負例拒否を再確認した。完全なFM合成音声・全EG・実機・他OSは未検証。
 
-後続は2481/2482のD/S/R、さらにSSG-EGの8mode参照列（20分）、inverted/hold/交互反転と4倍減衰（25分）、再attack/phase reset/KEYOFF反転補正（25分）、複数周期とKEY境界の原本比較（20分）の検証可能な単位へ分ける。メインが登録した親2552・子2553〜2556の後続タスクで制約を解除し、最終回帰の依存へ組み込む。
+後続は2482のrelease、さらにSSG-EGの8mode参照列（20分）、inverted/hold/交互反転と4倍減衰（25分）、再attack/phase reset/KEYOFF反転補正（25分）、複数周期とKEY境界の原本比較（20分）の検証可能な単位へ分ける。メインが登録した親2552・子2553〜2556の後続タスクで制約を解除し、最終回帰の依存へ組み込む。
+
+
+## 2481の追加仕様と原本比較
+
+配置・`/FM`=2008は変更しない。decayの閾値はSL0..14→0..448（32刻み）、SL15→992。sourceの `eg_sustain |= (eg_sustain + 1) & 0x10` と同じ展開である。EG境界で状態遷移を先に判定し、その後で新しいstageのrateによる更新を行う。減衰を増やしてSLを越えたtickではdecayのまま、次のEG境界でsustainとなる。途中でSLを下げて既存減衰値以下にした場合も次のEG境界で移り、減衰値をSLまで戻さない。sustain中にSLを上げてもdecayへ戻らない。D1R/D2Rの変更は次のEG境界で参照する。decay/sustainの最大rate62/63はattackのglitch制限を受けず増分を加える。
+
+根拠は上記 `clock_envelope` と [cache_operator_data](https://github.com/aaronsgiles/ymfm/blob/7c14828549bcfc0fde5347aa32518eb25386d68b/src/ymfm_opn.cpp#L330-L343)。SSG-EGが有効な場合の4倍増分・反転等は今回未実装として-8904を維持する。
+
+| 追加対象 | 行数 |
+| --- | ---: |
+| 全32keycode×KSR4×rate32、D1R/D2Rの実cache | 8192 |
+| SL0..15の実cache閾値 | 16 |
+| D1R/D2Rそれぞれ全32raw rate×KSR0/3、初期点+512tick、4値 | 262656 |
+| 最低非零D1R/D2R（packed0/KSR0）、各32768tick、4値 | 262144 |
+| SL全16値、各初期点+512tick、4値 | 32832 |
+| 途中D1R/D2R/SL変更とKEYOFF受渡し、458観測点×4値 | 1832 |
+| 追加分 | **567672** |
+| 既存attack基準を含む総数 | **1101160** |
+
+時間列の4値は減衰値・stage・phase整数部・原本返却counter。すべて未改変の原本engineの実clock/debug gettersと比較する。D1R sweepではD2R=0/SL15、D2R sweepではD1R=0/SL0とし、各段階を独立して検査する。SL sweepはD1R31/D2R0、境界比較はKEYOFF後のclockを行わない。release進行の一致は未検証。
+
+固定Sigma0.15.3で `fm-decay.fs` **45 checks, 0 failures**。新しい総数 **1101160行exact**、5負例拒否を2回確認し、正規化hashも一致。正規化列SHA-256は `a5484c1f07cd0de121076941fa159b1eee77e45c0a69d5c5cc28596e91e7bb21`。既存attack基準prefixの正規化SHA-256は引き続き `b44dd61ea845ef278239b8c16b00f1b9424aa1fbc6b5ad7d8b767c642d9e527c` を要求する。全rate/keyscaleの静的比較と、KSR0/3に絞った時間列を区別しており、全パラメータ直積の全時刻を網羅したとは主張しない。既存attack73/state2412/phase79/table67343項目も固定Sigma0.15.3で回帰成功。
