@@ -41,7 +41,8 @@ FM-CHANNELS 3 /FM-CHANNEL * + CONSTANT FM-OPERATORS
 16 CELLS CONSTANT /FM-OPERATOR
 FM-OPERATORS 12 /FM-OPERATOR * + CONSTANT /FM
 \ Channel cells: key mask, algorithm, feedback, five reserved.
-\ Operator cells: normal key Boolean, fifteen reserved for later phase/EG.
+\ Operator cells: normal key Boolean, uint32 phase, fourteen reserved for later EG.
+1 CELLS CONSTANT FM-OP-PHASE
 : FM-RESET ( fm -- ) /FM ERASE ;
 : FM-CH-CHECK ( ch -- ch ) DUP 0 3 WITHIN 0= IF FM-ARGUMENT-ERROR THROW THEN ;
 : FM-SLOT-CHECK ( slot -- slot ) DUP 0 4 WITHIN 0= IF FM-ARGUMENT-ERROR THROW THEN ;

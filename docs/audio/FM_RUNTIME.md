@@ -1,6 +1,6 @@
 # Forth FMレジスタ状態（2477）
 
-`src/audio/fm-state.fs` はYM2203の3チャネル・12オペレータのレジスタ状態を扱う。波形、位相・EGの進行、CSMの自動キー、タイマー、BUSY、IRQ、SSGの動作はまだ実装しない。C++を実行時にリンクしない。
+`src/audio/fm-state.fs` はYM2203の3チャネル・12オペレータのレジスタ状態を扱う。このファイル自体は波形・位相・EGの進行を行わない。位相の独立更新は [FM_PHASE.md](FM_PHASE.md)（2479）に追加した。波形・EG、CSMの自動キー、タイマー、BUSY、IRQ、SSGの動作は後続。C++を実行時にリンクしない。
 
 ## APIと配置
 
@@ -21,7 +21,7 @@
 
 channel=0..2、slot=0..3、register/value=0..255。範囲外や不正なparameter baseは `FM-ARGUMENT-ERROR` (-8900)。書込み引数の検証は状態変更より先に行う。contextポインタの有効性・確保サイズは呼出側の責任。
 
-配置定数はバイト単位。先頭256バイトが有効レジスタ像、`FM-LATCHES` から2CELLが通常/特殊の共有上位ラッチ。`FM-CHANNELS` から3個の `/FM-CHANNEL` (=8CELL)：キーmask、algorithm、feedback、予約5CELL。`FM-OPERATORS` から論理channel-major・slot順の12個の `/FM-OPERATOR` (=16CELL)：通常key Booleanと予約15CELL。`/FM` はSigmaの8バイトCELLで2000バイト。予約領域はresetで0にし、今回のwriteでは更新しない。将来の位相/EG等の割当てを可能にする余白であり、実機内部状態の配置を表さない。
+配置定数はバイト単位。先頭256バイトが有効レジスタ像、`FM-LATCHES` から2CELLが通常/特殊の共有上位ラッチ。`FM-CHANNELS` から3個の `/FM-CHANNEL` (=8CELL)：キーmask、algorithm、feedback、予約5CELL。`FM-OPERATORS` から論理channel-major・slot順の12個の `/FM-OPERATOR` (=16CELL)：通常key Boolean、`FM-OP-PHASE` (=1CELL) のuint32位相、予約14CELL。`/FM` はSigmaの8バイトCELLで2000バイト。予約領域はresetで0にし、今回のwriteでは更新しない。将来のEG等の割当てを可能にする余白であり、実機内部状態の配置を表さない。
 
 ## 固定根拠と採用した挙動
 
@@ -38,8 +38,8 @@ channel=0..2、slot=0..3、register/value=0..255。範囲外や不正なparamete
 
 ## 実行試験
 
-PowerShellで `& D:/home/source/zig/forthz/zig-out/bin/sigma.exe tests/audio/fm-state.fs`。
+PowerShellで `& ./.work/sigma-fixed/bin/sigma.exe tests/audio/fm-state.fs`。
 
-Sigma 0.15.3（固定参照チェックアウト）の実行結果は **2380 checks, 0 failures**。`python scripts/snapshot-ymfm.py --verify` も原本10ファイルの一致を確認した。
+初回実行版はSigma **0.15.2**だった。その後 [固定版検証記録](../VALIDATION.md) の新ビルドSigma **0.15.3** で **2380 checks, 0 failures** を再確認した。2479の位相領域割当て後も2380項目を再実行し成功。位相更新の新規試験79項目は [FM_PHASE.md](FM_PHASE.md) に別記する。`python scripts/snapshot-ymfm.py --verify` も原本10ファイルの一致を確認した。
 
 全領域reset、2contextの非混在、全12slot・全7parameter groupの対応、通常キーON/OFF・無効ch・OPNA bit、共有highラッチと通常/特殊の独立、特殊周波数4slot、64通りのALG/FB、引数拒否時の不変性を試験する。これはレジスタ状態の試験であり、Forth波形・実機音声・EGの一致は未検証。
