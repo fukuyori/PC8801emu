@@ -117,3 +117,5 @@ underline mode0/1は利用者選択に従い、指定ローカルQUASI88（waiti
 `src/kanji.fs`は固定MAME `922fe7634458e210f17941c021cf597fa391323e`の`src/mame/nec/pc8801.cpp`にある`kanji_r/kanji_w`からForthへ移したBSD-3-Clause派生物です。copyright-holder: Angelo Salese。全文は`LICENSES/BSD-3-Clause-MAME.txt`に保持。第1水準限定のcaller-owned借用ROM view、ready/size検査、独立16bit latchとMAIN専用I/O登録を追加しました。EA/EBのFF/no-opは参照実装由来の未解明register方針です。第2水準、漢字描画、ANK抽出とは分けて扱います。[漢字ROM I/O](docs/KANJI.md)に範囲を記録します。
 
 ROM・フォントROM・ゲーム・市販ディスクイメージは本プロジェクトのライセンス対象ではなく、リポジトリと配布物に含めません。
+
+`src/audio/ssg-tone.fs`のtone counter、period decode、gateと32段振幅表は固定ymfm `7c14828549bcfc0fde5347aa32518eb25386d68b` の `ymfm_ssg.cpp/.h` をForthへ移したBSD-3-Clause派生です。Copyright (c) 2021, Aaron Giles。条件・免責全文をソース先頭と `vendor/ymfm/LICENSE` に保持します。独自caller-owned配置と借用APIはMIT。native C++は検証専用で実行版へリンクしません。[SSG tone](docs/audio/SSG_TONE.md)に未対応機能と検証範囲を記録します。
