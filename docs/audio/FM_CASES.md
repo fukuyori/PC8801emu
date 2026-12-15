@@ -2,11 +2,11 @@
 
 ## このタスクで定義するもの
 
-[`fm-cases.json`](../../tests/audio/fm-cases.json)は、[固定ymfm](REFERENCE.md)のYM2203へ与える18件の人工入力である。レジスタ配置と入力の検査を行ったが、**参照音源の実行・数値波形の生成・Forthとの比較は未実施**。`comparison_goals`は後続の比較目的であり、記載だけで合格したと扱わない。
+[`fm-cases.json`](../../tests/audio/fm-cases.json)は、[固定ymfm](REFERENCE.md)のYM2203へ与える18件の人工入力である。レジスタ配置と入力を検査し、参照音源の実行・数値波形生成・再生成一致と、[FM_EXPECTATIONS.md](FM_EXPECTATIONS.md)の補助判定を確認した。**Forthとの比較と実機の確認は未実施**。`comparison_goals`は比較目的の説明であり、記載だけで全項目を自動検査済みとは扱わない。
 
 共通形式、時刻、同時刻の処理順、状態読出し、BUSY中の人工設定は[SSG・タイマーの定義](CASES.md#jsonの最小形式と実行順)と同じ。入力クロック3,993,600 Hz、出力刻み4クロック、MAX fidelity、初期分周6、ケースごとに新規構築・リセットする。SSGの音量レジスタはリセット値0のままとし、FMとの混同を避ける。
 
-今回の範囲は基本の発音経路と設定変更の比較入力に限定する。数値波形、音声比較許容差、envelope段階の実際の到達時刻は、生成器を動かす後続タスクで確定する。
+今回の範囲は基本の発音経路と設定変更の比較入力に限定する。ネイティブ整数列の数値波形とexact比較条件は確定した。envelope段階は有限区間の信号挙動で確認し、内部EG状態の直接計測とは区別する。ホスト音声への変換とその比較条件は別途扱う。
 
 ## オペレータ・レジスタの対応
 
@@ -42,7 +42,7 @@
 | --- | --- |
 | `fm_single_operator_1`～`4`（4件） | Algorithm 7、対象オペレータだけTL0・KEY ON。他はTL127かつKEY OFF。4通りのアドレスとKEY ONビットを独立に検証する |
 | `fm_algorithm_0`～`7`（8件） | 同じ周波数、O1–O4のTLを32/24/16/0、倍率を1/2/3/1として全KEY ON。Algorithmだけを変え、接続の数値波形を別々に参照生成する |
-| `fm_envelope_attack_decay_sustain_release` | O1単独、AR20、D1R20、D2R0、SL4、RR12。1024でKEY ON、1572864でKEY OFF、2097152まで採取。attack/decay/一定sustain/releaseの到達を参照生成時に確認する |
+| `fm_envelope_attack_decay_sustain_release` | O1単独、AR20、D1R20、D2R0、SL4、RR12。1024でKEY ON、1572864でKEY OFF、2097152まで採取。attack/decay/一定sustain/releaseを有限区間の信号として確認し、内部状態の証明とは区別する |
 | `fm_feedback_0_3_7` | O1単独、Algorithm 7でfeedbackを0→3→7に変更。B0h書込み時に位相や履歴を誤ってリセットしないことを比較する |
 | `fm_frequency_block_multiple` | FNUM/Block/倍率を順に変更し、周波数ラッチ、Blockの効果、倍率2、倍率0の0.5倍動作を比較する |
 | `fm_detune_zero_positive_negative` | 倍率1でDTの符号化0→2→6を比較。デチューンはkeycode依存であり、一定Hzの増減として期待値を決めない |
@@ -58,7 +58,7 @@
 | 5–6 | O2 + O3 + O4 |
 | 7 | O1 + O2 + O3 + O4 |
 
-同じ出力オペレータの組でも変調の接続は異なる。Algorithm番号に従って音量が増える、または任意の短い窓のFFTが必ずすべて異なる、という条件は置かない。完全な入力履歴に対して参照生成したFM整数列を比較する。
+同じ出力オペレータの組でも変調の接続は異なる。Algorithm番号に従って音量が増える、または任意の短い窓のFFTが必ずすべて異なる、という条件は置かない。完全な入力履歴に対する参照FM整数列を生成済みで、候補出力はその列へexact比較する。本パッチでの8列の違いは確認したが、任意のパッチの識別可能性とは区別する。
 
 ## 理論上の最低条件
 
@@ -67,7 +67,7 @@
 - `nonzero_windows`: 指定した区間に少なくとも1標本の非0があること。全標本が非0という意味ではない。KEY ON直後の遅延を避け、基本発音は4096～65536の区間を使う。
 - `comparison_goals`: 人間が比較項目を追跡するための文字列。機械的な合格判定として数えない。
 
-KEY ON前のFMと全ケースのSSG3出力は0。基本発音と各Algorithmは明示KEY ON後にFM出力が存在することを最低条件とする。releaseの完了時刻・envelope形状・feedbackの高調波量・デチューン量の数値は、未生成の段階で断定しない。
+KEY ON前のFMと全ケースのSSG3出力は0。基本発音と各Algorithmは明示KEY ON後にFM出力が存在することを最低条件とする。生成後のrelease・envelope・feedback・デチューンの判定範囲と測定条件は[FM_EXPECTATIONS.md](FM_EXPECTATIONS.md)へ記録した。未測定の内部状態や実機の音質を断定しない。
 
 FNUM/Block/倍率のケースはDT0であり、ソースの位相増分計算から次の関係を導出できる。これはFM内部の位相増分であり、ホストの1標本ごとの位相やHz値ではない。
 
@@ -81,9 +81,9 @@ FNUM/Block/倍率のケースはDT0であり、ソースの位相増分計算か
 
 式は`phase_step = ((FNUM × 2) << Block) >> 2`、DTを加えて17ビット化した後、倍率を適用する。今回のDT0の値では17ビット境界をまたがない。後続比較ではこの関係と参照波形を照合する。
 
-CSMケースはTimer Aの周期が`(1024 - 1008) × 12 × 6 = 1152`クロック。2048開始なので初回満了は3200。3196/3200の状態読出しで満了を挟み、IRQは3200にON、16384の停止・状態解除でOFFとする。状態が既に立っている間の繰返し満了を余計なIRQエッジにしない。CSMのキーイベント・波形はこのIRQ状態だけでは検証済みにならず、後続の参照生成で比較する。
+CSMケースはTimer Aの周期が`(1024 - 1008) × 12 × 6 = 1152`クロック。2048開始なので初回満了は3200。3196/3200の状態読出しで満了を挟み、IRQは3200にON、16384の停止・状態解除でOFFとする。状態が既に立っている間の繰返し満了を余計なIRQエッジにしない。このIRQ列と、ソフトウェアKEY ONなしの非0音声・停止後の末尾無音を参照生成で確認した。Forth実装のCSM対応が確認できたことにはならない。
 
-envelopeケースではD2R0を使って、sustain中の減衰とKEY OFF後のreleaseを分ける。実際の参照出力で所定の段階へ到達しなかった場合は、その段階を試験済みとせず、採取時間または別ケースを調整してから基準波形を固定する。
+envelopeケースではD2R0を使って、sustain中の減衰とKEY OFF後のreleaseを分ける。今回の参照出力で長いsustain区間のピーク範囲とrelease後の0を確認した。内部状態まで検証する追加ケースでは、所定の段階へ到達しなかった場合に試験済みとせず、採取時間かケースを調整する。
 
 ## 固定ソースと確認状態
 
@@ -97,6 +97,6 @@ envelopeケースではD2R0を使って、sustain中の減衰とKEY OFF後のrel
 | `fm_engine` | [ymfm_fm.ipp](https://github.com/aaronsgiles/ymfm/blob/7c14828549bcfc0fde5347aa32518eb25386d68b/src/ymfm_fm.ipp): `keyonoff`、envelope処理、`output_4op`、feedback |
 | `csm_timer` | 同ファイルの`engine_timer_expired`と`engine_mode_write`: Timer A満了によるCSMとモード/タイマー解除 |
 
-標準PythonでJSON構文、18ケースのID重複、必須項目、イベント時刻順・範囲・4クロック境界、バイト範囲、使用するレジスタ範囲、O1–O4の配置、Algorithm値、FNUM上位→下位の順序、期待区間・IRQエッジの時刻を検査する。
+標準PythonでJSON構文、18ケースのID重複、必須項目、イベント時刻順・範囲・4クロック境界、バイト範囲、使用するレジスタ範囲、O1–O4の配置、Algorithm値、FNUM上位→下位の順序、期待区間・IRQエッジの時刻を検査済み。参照生成・exact再生成一致・補助判定の結果は[FM_EXPECTATIONS.md](FM_EXPECTATIONS.md)に記録する。
 
-残る試験範囲は、SSG-EG各形状、全Key Scale Rate/各envelope rate境界、全DT/倍率組み合わせ、極端なFNUM/Block、CSMと通常KEY ONの重なり、同時刻のリセット、4クロック境界外の書込みなど。これらは基本列の参照生成後、必要な実装単位へ追加する。初版の全FM機能を18入力だけで網羅したとは扱わない。
+残る試験範囲は、チャンネル3の各Oと特殊周波数の対応を分離する単独発音、SSG-EG各形状、全Key Scale Rate/各envelope rate境界、全DT/倍率組み合わせ、極端なFNUM/Block、CSMと通常KEY ONの重なり、同時刻のリセット、4クロック境界外の書込みなど。必要な実装単位へ追加し、初版の全FM機能を18入力だけで網羅したとは扱わない。
