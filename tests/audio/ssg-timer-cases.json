@@ -1,0 +1,204 @@
+{
+  "format_version": 1,
+  "device": "ym2203",
+  "reference_revision": "7c14828549bcfc0fde5347aa32518eb25386d68b",
+  "clock_hz": 3993600,
+  "time_unit": "input_clock",
+  "fidelity": "OPN_FIDELITY_MAX",
+  "sample_step_clocks": 4,
+  "initial_prescale": 6,
+  "reset_each_case": true,
+  "cases": [
+    {
+      "id": "ssg_three_tones",
+      "duration_clocks": 12288,
+      "sources": ["ssg_clock", "ssg_output", "ym2203_prescale"],
+      "events": [
+        {"t": 0, "op": "write_register", "register": 0, "value": 32},
+        {"t": 0, "op": "write_register", "register": 1, "value": 0},
+        {"t": 0, "op": "write_register", "register": 2, "value": 64},
+        {"t": 0, "op": "write_register", "register": 3, "value": 0},
+        {"t": 0, "op": "write_register", "register": 4, "value": 96},
+        {"t": 0, "op": "write_register", "register": 5, "value": 0},
+        {"t": 0, "op": "write_register", "register": 7, "value": 56},
+        {"t": 0, "op": "write_register", "register": 8, "value": 15},
+        {"t": 0, "op": "write_register", "register": 9, "value": 15},
+        {"t": 0, "op": "write_register", "register": 10, "value": 15}
+      ],
+      "expect": {
+        "silent_outputs": ["fm"],
+        "periods": [
+          {"output": "ssg_a", "period_clocks": 1024, "low": 0, "high": 16382},
+          {"output": "ssg_b", "period_clocks": 2048, "low": 0, "high": 16382},
+          {"output": "ssg_c", "period_clocks": 3072, "low": 0, "high": 16382}
+        ]
+      }
+    },
+    {
+      "id": "ssg_zero_and_one_tone_period",
+      "duration_clocks": 4096,
+      "sources": ["ssg_clock"],
+      "events": [
+        {"t": 0, "op": "write_register", "register": 0, "value": 0},
+        {"t": 0, "op": "write_register", "register": 1, "value": 0},
+        {"t": 0, "op": "write_register", "register": 7, "value": 62},
+        {"t": 0, "op": "write_register", "register": 8, "value": 15},
+        {"t": 2048, "op": "write_register", "register": 0, "value": 1}
+      ],
+      "expect": {
+        "silent_outputs": ["fm", "ssg_b", "ssg_c"],
+        "periods": [
+          {"output": "ssg_a", "from": 0, "until": 2048, "period_clocks": 32},
+          {"output": "ssg_a", "from": 2048, "until": 4096, "period_clocks": 32}
+        ]
+      }
+    },
+    {
+      "id": "ssg_mixer_gate_and_volume_mute",
+      "duration_clocks": 8192,
+      "sources": ["ssg_registers", "ssg_output"],
+      "events": [
+        {"t": 0, "op": "write_register", "register": 0, "value": 32},
+        {"t": 0, "op": "write_register", "register": 1, "value": 0},
+        {"t": 0, "op": "write_register", "register": 7, "value": 62},
+        {"t": 0, "op": "write_register", "register": 8, "value": 15},
+        {"t": 4096, "op": "write_register", "register": 7, "value": 63},
+        {"t": 6144, "op": "write_register", "register": 8, "value": 0}
+      ],
+      "expect": {
+        "silent_outputs": ["fm", "ssg_b", "ssg_c"],
+        "periods": [
+          {"output": "ssg_a", "from": 0, "until": 4096, "period_clocks": 1024}
+        ],
+        "constant_windows": [
+          {"output": "ssg_a", "from": 4112, "until": 6144, "value": 16382},
+          {"output": "ssg_a", "from": 6160, "until": 8192, "value": 0}
+        ]
+      }
+    },
+    {
+      "id": "ssg_noise_lfsr",
+      "duration_clocks": 32768,
+      "sources": ["ssg_clock", "ssg_output", "ym2203_prescale"],
+      "events": [
+        {"t": 0, "op": "write_register", "register": 6, "value": 5},
+        {"t": 0, "op": "write_register", "register": 7, "value": 55},
+        {"t": 0, "op": "write_register", "register": 8, "value": 15}
+      ],
+      "expect": {
+        "silent_outputs": ["fm", "ssg_b", "ssg_c"],
+        "noise": {
+          "output": "ssg_a",
+          "initial_lfsr": 1,
+          "bits": 17,
+          "xor_taps": [0, 3],
+          "shift": "right",
+          "update_clocks": 160,
+          "low": 0,
+          "high": 16382
+        }
+      }
+    },
+    {
+      "id": "ssg_envelope_repeat_and_hold",
+      "duration_clocks": 8192,
+      "sources": ["ssg_registers", "ssg_clock", "ssg_output"],
+      "events": [
+        {"t": 0, "op": "write_register", "register": 7, "value": 63},
+        {"t": 0, "op": "write_register", "register": 8, "value": 16},
+        {"t": 0, "op": "write_register", "register": 11, "value": 4},
+        {"t": 0, "op": "write_register", "register": 12, "value": 0},
+        {"t": 0, "op": "write_register", "register": 13, "value": 12},
+        {"t": 4096, "op": "write_register", "register": 13, "value": 9}
+      ],
+      "expect": {
+        "silent_outputs": ["fm", "ssg_b", "ssg_c"],
+        "envelopes": [
+          {"output": "ssg_a", "from": 0, "until": 4096, "shape": 12, "step_clocks": 64, "steps": 32, "repeat_clocks": 2048, "direction": "rising"},
+          {"output": "ssg_a", "from": 4096, "until": 8192, "shape": 9, "step_clocks": 64, "steps": 32, "direction": "falling", "hold_value": 0}
+        ],
+        "constant_windows": [
+          {"output": "ssg_a", "from": 6160, "until": 8192, "value": 0}
+        ]
+      }
+    },
+    {
+      "id": "timer_a_busy_irq_clear",
+      "duration_clocks": 800,
+      "sources": ["opn_registers", "fm_timers", "ym2203_busy"],
+      "events": [
+        {"t": 0, "op": "write_register", "register": 36, "value": 255},
+        {"t": 0, "op": "write_register", "register": 37, "value": 0},
+        {"t": 0, "op": "write_register", "register": 39, "value": 5},
+        {"t": 188, "op": "read_status", "mask": 128, "expected": 128},
+        {"t": 192, "op": "read_status", "mask": 128, "expected": 0},
+        {"t": 284, "op": "read_status", "mask": 3, "expected": 0},
+        {"t": 288, "op": "read_status", "mask": 3, "expected": 1},
+        {"t": 400, "op": "write_register", "register": 39, "value": 16},
+        {"t": 400, "op": "read_status", "mask": 3, "expected": 0},
+        {"t": 796, "op": "read_status", "mask": 3, "expected": 0}
+      ],
+      "expect": {
+        "timer_a_period_clocks": 288,
+        "irq_initial": false,
+        "irq_edges": [
+          {"t": 288, "asserted": true},
+          {"t": 400, "asserted": false}
+        ]
+      }
+    },
+    {
+      "id": "timer_b_irq_clear",
+      "duration_clocks": 2400,
+      "sources": ["opn_registers", "fm_timers"],
+      "events": [
+        {"t": 0, "op": "write_register", "register": 38, "value": 255},
+        {"t": 0, "op": "write_register", "register": 39, "value": 10},
+        {"t": 1148, "op": "read_status", "mask": 3, "expected": 0},
+        {"t": 1152, "op": "read_status", "mask": 3, "expected": 2},
+        {"t": 1200, "op": "write_register", "register": 39, "value": 32},
+        {"t": 1200, "op": "read_status", "mask": 3, "expected": 0},
+        {"t": 2396, "op": "read_status", "mask": 3, "expected": 0}
+      ],
+      "expect": {
+        "timer_b_first_start_clocks": 0,
+        "timer_b_period_clocks": 1152,
+        "irq_initial": false,
+        "irq_edges": [
+          {"t": 1152, "asserted": true},
+          {"t": 1200, "asserted": false}
+        ]
+      }
+    },
+    {
+      "id": "timer_a_flag_enable_and_running_clear",
+      "duration_clocks": 1200,
+      "sources": ["opn_registers", "fm_timers"],
+      "events": [
+        {"t": 0, "op": "write_register", "register": 36, "value": 255},
+        {"t": 0, "op": "write_register", "register": 37, "value": 0},
+        {"t": 0, "op": "write_register", "register": 39, "value": 1},
+        {"t": 288, "op": "read_status", "mask": 3, "expected": 0},
+        {"t": 400, "op": "write_register", "register": 39, "value": 5},
+        {"t": 572, "op": "read_status", "mask": 3, "expected": 0},
+        {"t": 576, "op": "read_status", "mask": 3, "expected": 1},
+        {"t": 600, "op": "write_register", "register": 39, "value": 21},
+        {"t": 600, "op": "read_status", "mask": 3, "expected": 0},
+        {"t": 864, "op": "read_status", "mask": 3, "expected": 1},
+        {"t": 920, "op": "write_register", "register": 39, "value": 16},
+        {"t": 920, "op": "read_status", "mask": 3, "expected": 0},
+        {"t": 1196, "op": "read_status", "mask": 3, "expected": 0}
+      ],
+      "expect": {
+        "timer_a_period_clocks": 288,
+        "irq_initial": false,
+        "irq_edges": [
+          {"t": 576, "asserted": true},
+          {"t": 600, "asserted": false},
+          {"t": 864, "asserted": true},
+          {"t": 920, "asserted": false}
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "format_version": 1,
+  "device": "pc88_beep",
+  "reference_revision": "922fe7634458e210f17941c021cf597fa391323e",
+  "clock_hz": 3993600,
+  "time_unit": "input_clock",
+  "sample_step_clocks": 4,
+  "reset_each_case": true,
+  "cases": [
+    {
+      "id": "beep_fixed_tone_gate",
+      "duration_clocks": 7488,
+      "sources": ["pc88_beep"],
+      "events": [
+        {"t": 0, "op": "write_port", "port": 64, "value": 0},
+        {"t": 832, "op": "write_port", "port": 64, "value": 32},
+        {"t": 5824, "op": "write_port", "port": 64, "value": 0}
+      ],
+      "expect": {
+        "frequency_hz": 2400,
+        "period_clocks": 1664,
+        "half_period_clocks": 832,
+        "enabled_windows": [
+          {"from": 832, "until": 5824}
+        ],
+        "silent_windows": [
+          {"from": 0, "until": 832},
+          {"from": 5824, "until": 7488}
+        ],
+        "absolute_amplitude_checked": false,
+        "absolute_phase_checked": false
+      }
+    }
+  ]
+}
