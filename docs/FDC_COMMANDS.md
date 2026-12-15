@@ -1,6 +1,6 @@
 # 標準PC80S31のμPD765A command frontend
 
-2437の調査と実装記録。2634では`src/fdc.fs`にcommand識別・長さmetadataだけを実装した。context/phase/data registerは2635・2636、reset/IRQ、seek、media read等の実処理も後続へ分ける。対象は固定MAMEの標準PC80S31とNEC μPD765A。未実装の処理を成功statusで置き換えない。
+2437の調査と実装記録。`src/fdc.fs`に2634のcommand metadataと2635のcaller context・収集・Specify・result drainを実装した。MSR/backend接続は2636、実chip reset/IRQ、seek、media read等の実処理も後続へ分ける。対象は固定MAMEの標準PC80S31とNEC μPD765A。未実装の処理を成功statusで置き換えない。
 
 ## 参照元と機種境界
 
@@ -59,13 +59,48 @@ ID0=`FDC-CMD-INVALID`、ID1〜15は表の有効command順。`FDC-COMMAND-COUNT`�
 | `FDC-COMMAND-NAME` | `( id -- addr length )`、dictionary内の固定ASCII名 |
 | `FDC-INVALID-RESULT` | 80Hというprotocol定数。まだresult処理を実行する機能ではない |
 
-byte入力の正規化に対し、metadata IDは正規化せず、−1/16等を−9200でtable参照前に拒否する。raw table/row helperは内部用でcallerが書き換えない。phase、cold FDC context、FIFO、MSR、IRQ、drive/media stateはまだない。
+byte入力の正規化に対し、metadata IDは正規化せず、−1/16等を−9200でtable参照前に拒否する。raw table/row helperは内部用でcallerが書き換えない。MSR、IRQ、drive/media動作はまだない。
 
 ```powershell
 .\.work\sigma-fixed\bin\sigma.exe tests/disk/fdc-commands.fs
 ```
 
 固定Sigma0.15.3、SHA256 `46f3a203f252163f7cc81562cc7e7cca529bb10a5241c2b5246f39a2d5f16c82`で392 checks、0 failures。実装maskを再計算しない独立256byte ID oracle、全metadata/name、reserved上位alias、fixed command上位拒否、A Version invalid80分類、byte正規化、全getterの不正IDを検査した。リポジトリ直下と`tests`から実行した。
+
+## command収集とresult drain（2635）
+
+callerが`/FDC` bytesを確保し、`FDC-INIT`する。固定Sigmaの8byte cellで40cells=320bytes。0〜15cellはphase/position/Specify等、16cellからcommand用16bytes（最大9）、18cellからresult用16bytes（最大7）、20cellから16command handler用cellを予約する。残り4cellsも後続用。32bit pointer配置を前提にした構造ではなく、領域の寿命・非重複はcallerの責任とする。
+
+| API | スタック・現段階の契約 |
+| --- | --- |
+| `FDC-INIT` | `( fdc -- )`、全320bytesをcold構築。Specifyも0。IRQ/drive resetを実施したとの意味ではない |
+| `FDC-FRONTEND-RESET` | `( fdc -- )`、collector/result/byte requestを診断用に清掃。Specify・予約backend binding・drive metadataを保持 |
+| `FDC-PHASE@` | `( fdc -- phase )`、COMMAND=0、EXECUTION=1、RESULT=2 |
+| `FDC-COMMAND-ID@` | `( fdc -- id )`、現在のcollector/EXEC/resultに対応するID |
+| `FDC-COMMAND@` | `( fdc -- addr length )`、受理済みraw opcode/parameterの診断view。flagsも保持し、callerが書き換えない |
+| `FDC-BACKEND-PENDING?` | `( fdc -- flag )`、全byteが揃い、EXEC入口で実backendを待っている状態 |
+| `FDC-SPECIFY-RAW@` | `( fdc -- word )`、Specifyの後続2byteを上位/下位へ並べたraw16bit |
+| `FDC-SPECIFY@` | `( fdc -- srt hut hlt nd )`、encoded nibble/7bit/1bit。まだms換算timerを動かさない |
+| `FDC-DATA!` | `( byte fdc -- )`、commandを必要数まで収集。Specify設定、invalid80だけを内部実処理 |
+| `FDC-DATA@` | `( fdc -- byte )`、resultを1byte消費。command readの採用動作は下記 |
+| `FDC-PUBLISH-RESULT` | `( addr length fdc -- )`、明示backend用copy API。EXEC限定、source非null、length1〜7かつcommand metadataのMIN/MAX内のみ |
+| `FDC-RESULT-REMAINING` | `( fdc -- count )`、未読result数。getterは消費しない |
+
+Specifyは最後のparameterでraw設定をcommitし、resultなしでCOMMANDへ戻る。partial設定は公開値を変えない。invalid opcodeは実80Hを1byte resultに置く。他の有効commandはfull raw bytesを保持してEXEC入口へ移り、まだhandlerを呼ばず、正常resultもinvalid80も作らない。DATA!が戻ったことは**command収集の受理**であり、command実行完了を意味しない。EXEC中の追加DATA read/writeは現段階では−9202。2636でhandlerとMSRへ接続する。
+
+PUBLISHはresult sourceをcontext内へcopyするので、callerがsource bufferを再利用しても未読byteは変わらない。SISの人工resultはlength1または2、通常readは7、ST3は1に制限する。Specifyは内部で終了し、Seek/Recalibrate等の直接result0に対して正の長さをpublishしてはならない。length0もこのAPIでは受けず、no-result backend完了は後続APIへ分離する。SISのpending理由をこのmoduleが創作してresultを生成することはない。
+
+result DATA readは1byteを返して位置を進め、最後のbyteでcollectorを空のCOMMANDへ戻す。result中writeは無視し、未読buffer/位置を保持する。これは固定MAME `fifo_w`のRESULT時の採用方針で、IRQの副作用は未実装である。
+
+command待受でのDATA readはFF。収集中なら固定MAME `fifo_r`の`command_pos`あり→`fifo_w(FF)`に合わせ、**FFを実parameterとして1byte追加した上で**FFを返す。そのreadがSpecifyを完成したり、9byte commandをEXECへ進めたりし得る。これは方向違反をthrowする独自仕様とせず、原本の採用箇所を明示した互換動作。後続IRQ clear作用まで完成したとはしない。
+
+null/不正markerは−9201、phase違反は−9202、publishの不正source/size/metadata長は−9200。publishはphase・長さをcopy前に検査し、失敗でcontext全bytesを保持する。raw offsetsと内部helperは診断用で、callerがphase/position/markerを書き換えて契約を迂回しない。FRONTEND-RESETは実チップのRESET線/IRQ/seek取消しを表さず、実chip resetは2438で別に定義する。
+
+```powershell
+.\.work\sigma-fixed\bin\sigma.exe tests/disk/fdc-frontend.fs
+```
+
+固定Sigma0.15.3で3278 checksが成功。全256 opcodeの収集途中/完了、raw parameter/flag保持、Specifyのpartial/commit/reset、invalid80、人工backend dataだけの1/2/7byte drainとsource copy、result write無視、partial command readのFF注入、EXEC拒否、全context不変のpublish負例、2context分離・guardを検証した。リポジトリ直下と`tests`から実行した。これらの人工resultは実media/SIS/seekが動作した証拠ではない。
 
 ## MSRとphase
 
@@ -94,13 +129,12 @@ MSR readはcommand/result位置を進めない。result data readは1byteだけ�
 
 ## runtime/APIの提案
 
-以下は未実装の後続案。全てForth、caller-owned `PC88-FDC` contextとする。固定command9byte/result7byte領域、収集位置、command ID、phase、Specify、transfer方向/active/request、drive busy、後続handler slotを持つ。配置はmetadata child後、他機能用領域と合わせて決定する。
+以下は2636以後の未実装案。既存caller contextへ実行handler・転送・MSRを接続する。
 
 | 候補API | 契約案 |
 | --- | --- |
-| `FDC-INIT ( fdc -- )` | frontend cold構築。reset IRQを完成したとはしない |
 | `FDC-MSR@ ( fdc -- byte )` | phaseとbackend requestからMSRを合成。読出し非消費 |
-| `FDC-DATA! / FDC-DATA@` | `( byte fdc -- )` / `( fdc -- byte )`。収集・転送・result drain、方向違いは上記採用方針 |
+| `FDC-DATA! / FDC-DATA@`の転送部分 | 実行backendを呼ぶ。収集/result部分は実装済み |
 | handler設定 | command IDごとの実行xt。完全収集後に呼ぶ。未接続の有効commandは診断errorで停止し、invalid80や正常resultへ偽装しない |
 | backend用result/transfer API | result bytes publish、byte request設定/消費。人工backend fixtureでphaseの機械部分を検証し、media成功とはしない |
 
@@ -113,7 +147,7 @@ CPU port/glue、ns時刻、TC/motor、reset IRQ、4unit reason、seek/PCN、D88 
 全表＋phase/data register＋backend境界を一括にすると30分を超えるため、メインが以下へ分割した。
 
 1. **2634 参照表・decoder metadata**：実装と392 checks済み。disk/ROMは使わない。
-2. **2635 context・収集・result drain**：後続。caller context、Specifyとinvalidの実処理、結果1/2/7byte、partial command、境界・2context・不正方向を試験。未実装valid commandのfalse successは作らない。
+2. **2635 context・収集・result drain**：実装と3278 checks済み。未実装valid commandはEXEC pendingのまま保持し、false successを作らない。
 3. **2636 MSR・実行handler境界**：後続。ND/active/request/direction/drivebusyのMSR組合せ、実行xt、人工byte backend、未接続/throw/不正publish・状態保持を確認。2のMSRをpublicにする場合はこの子で最終統合する。
 
-採用maskは承認済み。後続のwrong-direction挙動、未実装commandの失敗状態は上記案を基に実装前に固定する。reset/IRQは2438、seek/recalibrateは2439、readは2440以後へ依存分離する。現時点はmetadata試験だけで、FDC command executionやmedia転送を実行したとはしない。
+採用maskと2635のwrong-direction/phase方針は承認済み。未接続backendの完了時error等は2636で最終接続する。reset/IRQは2438、seek/recalibrateは2439、readは2440以後へ依存分離する。現時点はfrontend試験までで、media command executionやdisk転送を実行したとはしない。
