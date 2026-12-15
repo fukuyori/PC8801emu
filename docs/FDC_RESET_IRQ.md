@@ -91,4 +91,10 @@ pending maskをIRQへ直ORしない。MAMEのFIFOアクセスはserviceをclear�
 
 メインが2647を2650根拠/API→2651state core→2652境界回帰へ分割した。2651/2652ではassert/held/release/repeat、100us前/丁度/後、1024us周期、busy/partial skip、4unit READY変化とpending保持・seek置換、Specify/PCN保持、serviceとbyte-request/reset gate、2context、overflow disarm、callback例外と再入を人工時間で確認する。
 
-2651の人工単体試験は`tests/disk/fdc-reset-irq.fs`。reset held bus、Specify/PCN保持、READYの最初のpollとskip、pending/lineの分離、SEEK置換、non-DMA request、2context、事前引数検査、backend内POST/SYNC許可とRESET拒否、通知throw後のcommitとguard cleanupを確認する。全mask・最大整数など網羅境界は2652へ残す。実Sense・SUB結線・media/seek完了、実ROMのIRQ受入は未実装・未検証。
+2651の人工単体試験は`tests/disk/fdc-reset-irq.fs`（114 checks）。reset held bus、Specify/PCN保持、READYの最初のpollとskip、pending/lineの分離、SEEK置換、non-DMA request、2context、事前引数検査、backend内POST/SYNC許可とRESET拒否、通知throw後のcommitとguard cleanupを確認する。
+
+2652では`tests/disk/fdc-irq-boundaries.fs`（9721 checks）を追加した。初期READY 16通り×次READY 16通りを、実装のpoll helperを使わない期待mask・ST0と比較する。既pendingへのnot-ready変化によるlastReady更新、全4unitへのSEEK置換、同時4unitの通知、100000ns/1124000nsの前・丁度、pin変更とpollの同時刻順を確認する。CMD空・partial CMD・EXEC・RESULTの4状態×16maskについて、40000000nsへの一括advanceを39回の個別poll時刻によるadvanceと比較し、両core全byteとIRQの借用先pointer以外の全fieldが一致する。held中skipとrelease後の再開、10^18nsの正確な位相、TIME-MAX丁度の最終poll・直後のdisarmも固定値で検証する。巨大回数のpoll loopは使わない。
+
+callback検証は8つのpublic mutatorの同context再入、POST/RESET/SYNCのpostcommit throw、future READY/RESET/SERVICE/POSTより先に旧poll通知がthrowする複合境界を含む。事前不正入力と過去時刻ではcontext全byte保持を比較し、通知throwでは確定済みline・reason・now・next cursorを保持してguardを解除する契約を確認する。境界試験中の再定義警告も除き、既存単体のpreloaded vocabularyと領域alias拒否に加えて、丁度隣接するcore/IRQ領域の受入を確認する。これらは人工pin/backend・時刻だけの試験で、外部デバイスの実測ではない。
+
+固定Sigma 0.15.3（SHA256 `46f3a203f252163f7cc81562cc7e7cca529bb10a5241c2b5246f39a2d5f16c82`）で、既存command 392/frontend 3278/MSR 802と上記2本を合わせて14307 checks、失敗0。repo rootと`tests/disk`からの実行を確認した。2652でruntime変更は不要だった。実Sense・FIFO自動IRQ・SUB結線・media/seek完了、実ROMのIRQ受入は未実装・未検証。
