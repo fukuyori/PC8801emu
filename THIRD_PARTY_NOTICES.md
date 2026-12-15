@@ -70,6 +70,8 @@ release rate（RR*4+2へkeyscaleを加算し最大63）、releaseの線形増分
 
 `src/characters.fs`は固定MAME `922fe7634458e210f17941c021cf597fa391323e`の`pc8801.cpp`（BSD-3-Clause、Angelo Salese）のmk2sr cgrom領域定義・8×8 layoutと、`pc8001.cpp`（BSD-3-Clause、Curt Coder / Angelo Salese）の行・bit順を参照した独自Forth実装です。原本コード・コメントの転載や逐語翻訳はせず、caller-owned借用source/APIと0/1 byte展開は新規MITコードです。ANK領域はkanji1 offset1000H/800Hを参照し、ROMデータを同梱・複製しません。16×16漢字I/Oとは分けて扱います。[ANK文字パターン](docs/CHARACTERS.md)に形式と検証を記録します。
 
+`src/text.fs`は同固定MAME `pc8001_base_state::draw_text`の表示位置・倍率・glyph後のblank scanlineという形式上の動作を参照し、caller-owned framebufferとraw DMA/ANK APIを接続する独自Forthコードです。40桁でraw偶数slotを選ぶこと、横2倍、24KHz相当の縦2倍と標準20/25行の配置を採用しました。原本コード・コメントの転載や逐語翻訳はなく、新規state/API/render処理はMIT。属性・cursor・FIFO/走査timingは後続です。[テキスト描画](docs/TEXT.md)にencoded geometryと部分frameの契約を記録します。
+
 ## MAME由来の第1水準漢字ROM I/O
 
 `src/kanji.fs`は固定MAME `922fe7634458e210f17941c021cf597fa391323e`の`src/mame/nec/pc8801.cpp`にある`kanji_r/kanji_w`からForthへ移したBSD-3-Clause派生物です。copyright-holder: Angelo Salese。全文は`LICENSES/BSD-3-Clause-MAME.txt`に保持。第1水準限定のcaller-owned借用ROM view、ready/size検査、独立16bit latchとMAIN専用I/O登録を追加しました。EA/EBのFF/no-opは参照実装由来の未解明register方針です。第2水準、漢字描画、ANK抽出とは分けて扱います。[漢字ROM I/O](docs/KANJI.md)に範囲を記録します。
