@@ -1,4 +1,4 @@
-# GVRAMカラーbitmap
+# GVRAM bitmap
 
 `src/bitmap.fs` は [GVRAM](GVRAM.md) の3planeからpalette indexを生成する独自MITコード。固定MAMEのplane0/1/2をindex bit0/1/2へ対応させる形式事実を使い、原本コードは移植しない。ここでは640×200カラーの純粋な画像生成だけを扱う。
 
@@ -23,3 +23,22 @@ context不正は−9122、容量不足は−9123、不正heightや領域重複�
 ```
 
 固定Sigma0.15.3で258,067 checks成功。全128000pixelを独立した画素APIへ照合し、256byteパターンの展開、容量tail128000byteと前後guard、NULL source/容量/未描画結果/出力・descriptor重複の失敗時保持を確認した。GVRAM planeの末尾384byteを可視画像へ含めない。実ROM、host画面、palette切替、走査中のメモリ時刻、実機は未確認。
+
+## モノクロと属性色入力
+
+追加APIは固定MAME [draw_bitmap/screen_update](https://github.com/mamedev/mame/blob/922fe7634458e210f17941c021cf597fa391323e/src/mame/nec/pc8801.cpp) の形式事実を参照した独立MIT実装。モノクロの背景をindex8 (`BITMAP-BACKGROUND`) として区別する。0..7は前景色の番号で、ここではRGBへ変換しない。mono200ではprogrammable graphic palette、mono400ではfixed CRTC palette、背景ではBGPALを使うため、この区別を後段へ渡す。属性色0の点はMAME同様に背景へ戻す。TEXTの不透明黒とは異なる契約である。
+
+| API | 契約 |
+| --- | --- |
+| `BITMAP-MONO200 ( planes colors bytes height bitmap -- addr length )` | 論理plane mask0..7で3planeをOR。height200/400、400は各行を2行へ複製 |
+| `BITMAP-MONO400 ( colors bytes height bitmap -- addr length )` | height400では上200行がBlue、下200行がRed。Greenと各plane末尾384byteを使用しない。height200ではBlueだけ |
+
+`colors=0, bytes=0` は白7固定。色mapを渡す場合は物理高さ×80byte以上、各byte0..7、左から8pixel単位。mono200の倍化では物理偶数行の色を2行ともに用いる。描画前に使用範囲の全色を検証し、出力やbitmap contextと重なるmapを拒否する。mapとGVRAMは読み取り専用として共有できる。色mapの生成・CRTC属性の取得時刻は後続の合成処理で接続する。空白字形のpixel値から属性色を復元してはいけない。
+
+高さ200でのmono400呼出しは参照実装の上半分描画に対応する。実機15kHz時の走査との一致を確認したものではない。これらのAPIは表示enableやraw port53を扱わず、選択済みの論理mask・高さを受け取る。
+
+```powershell
+.\.work\sigma-fixed\bin\sigma.exe tests/graphics/bitmap-mono.fs
+```
+
+固定Sigma0.15.3で6,912,085 checks成功。全plane mask×高さ×属性有無を全pixelで別の除算・bit抽出式と比較し、Blue/Red境界、FG0..6と白fallback、複製行の属性、前後guard、不正map末尾/容量/重複時の画像・descriptor保持を確認した。既存カラー258,067 checksも成功。人工データのみで、実ROM・GUI・実機による検証は未実施。

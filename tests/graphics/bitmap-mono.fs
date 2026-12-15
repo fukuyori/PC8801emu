@@ -1,0 +1,67 @@
+INCLUDE ./../../src/bitmap.fs
+INCLUDE ./../support/assert.fs
+ALSO PC88-GVRAM ALSO PC88-BITMAP ALSO PC88-TEST DEFINITIONS DECIMAL
+CREATE M-RAM GVRAM-BYTES ALLOT CREATE M-GV /GVRAM ALLOT
+CREATE M-PREFIX $1234 , CREATE M-FRAME 256000 ALLOT $5678 ,
+CREATE M-COLORS 32000 ALLOT CREATE M-CTX /BITMAP ALLOT
+CREATE M-SAVED /BITMAP ALLOT CREATE M-BEFORE 256000 ALLOT
+: M-FRESH ( -- )
+ M-RAM GVRAM-BYTES $FF FILL
+ 3 0 DO 16000 0 DO I 13 * J 73 * + 255 AND M-RAM J GVRAM-PLANE-BYTES * + I + C! LOOP LOOP
+ 32000 0 DO I 7 MOD M-COLORS I + C! LOOP
+ M-FRAME 256000 $CD FILL M-RAM GVRAM-BYTES M-GV GVRAM-INIT
+ M-GV M-FRAME 256000 M-CTX BITMAP-INIT ;
+: M-BIT { x y plane -- value }
+ M-RAM plane 16384 * + y 80 * + x 8 / + C@ 7 x 8 MOD - RSHIFT 1 AND ;
+: M-EXPECTED200 { x y planes height colored | bit row color -- index }
+ y height 200 / / TO row 0 TO bit
+ 3 0 DO planes 1 I LSHIFT AND IF x row I M-BIT bit OR TO bit THEN LOOP
+ colored IF M-COLORS y height 200 / / height 200 / * 80 * + x 8 / + C@ ELSE 7 THEN TO color
+ bit 0= color 0= OR IF 8 ELSE color THEN ;
+: TEST-MONO200 { | height colored -- }
+ M-FRESH
+ 2 0 DO I 200 * 200 + TO height
+  2 0 DO I TO colored
+   8 0 DO I colored IF M-COLORS 32000 ELSE 0 0 THEN height M-CTX BITMAP-MONO200
+    height 640 * S" mono200 byte count" CHECK M-FRAME S" mono200 borrowed frame" CHECK
+    height 0 DO 640 0 DO
+     M-FRAME J 640 * + I + C@ I J K height colored M-EXPECTED200
+     S" mono200 independent bit/color/plane formula" CHECK
+    LOOP LOOP
+   LOOP
+  LOOP
+ LOOP ;
+: TEST-MONO400 { | height colored bit color expected -- }
+ M-FRESH
+ 2 0 DO I 200 * 200 + TO height
+  2 0 DO I TO colored
+   colored IF M-COLORS 32000 ELSE 0 0 THEN height M-CTX BITMAP-MONO400 2DROP
+   height 0 DO 640 0 DO
+    I J 200 MOD J 200 / M-BIT TO bit
+    colored IF M-COLORS J 80 * + I 8 / + C@ ELSE 7 THEN TO color
+    bit 0= color 0= OR IF 8 ELSE color THEN TO expected
+    M-FRAME J 640 * + I + C@ expected S" mono400 physical blue/red rows and attribute" CHECK
+   LOOP LOOP
+  LOOP
+ LOOP
+ M-PREFIX @ $1234 S" prefix intact" CHECK M-FRAME 256000 + @ $5678 S" suffix intact" CHECK ;
+: M-REMEMBER ( -- ) M-CTX M-SAVED /BITMAP MOVE M-FRAME M-BEFORE 256000 MOVE ;
+: M-SAME ( -- )
+ M-CTX /BITMAP M-SAVED /BITMAP COMPARE 0 S" invalid draw preserves context" CHECK
+ M-FRAME 256000 M-BEFORE 256000 COMPARE 0 S" invalid draw preserves entire output" CHECK ;
+: BAD-MASK ( -- ) 8 0 0 200 M-CTX BITMAP-MONO200 2DROP ;
+: BAD-COLORS ( -- ) M-COLORS 32000 400 M-CTX BITMAP-MONO400 2DROP ;
+: SHORT-COLORS ( -- ) M-COLORS 31999 400 M-CTX BITMAP-MONO400 2DROP ;
+: NULL-COLORS ( -- ) 0 1 200 M-CTX BITMAP-MONO400 2DROP ;
+: OVERLAP-COLORS ( -- ) M-FRAME 32000 400 M-CTX BITMAP-MONO400 2DROP ;
+: BAD-HEIGHT ( -- ) 0 0 201 M-CTX BITMAP-MONO400 2DROP ;
+: TEST-FAILURES ( -- )
+ M-FRESH M-REMEMBER ['] BAD-MASK CATCH BITMAP-ARGUMENT-ERROR S" invalid plane mask" CHECK M-SAME
+ ['] SHORT-COLORS CATCH BITMAP-CAPACITY-ERROR S" short attribute map" CHECK M-SAME
+ ['] NULL-COLORS CATCH BITMAP-ARGUMENT-ERROR S" null map must have zero size" CHECK M-SAME
+ ['] OVERLAP-COLORS CATCH BITMAP-ARGUMENT-ERROR S" output overlap rejected" CHECK M-SAME
+ ['] BAD-HEIGHT CATCH BITMAP-ARGUMENT-ERROR S" invalid height" CHECK M-SAME
+ 8 M-COLORS 31999 + C! ['] BAD-COLORS CATCH BITMAP-ARGUMENT-ERROR
+ S" last bad attribute rejected before writing" CHECK M-SAME ;
+TEST-MONO200 TEST-MONO400 TEST-FAILURES
+TEST-END BYE
