@@ -1,6 +1,6 @@
 # US物理入力の確認demo
 
-基本キーは2667、F8 GRAPHとF8+Aは2699で利用者の実操作ログを確認済み。2691で特殊キー対応、2698でGRAPHをF8へ移すデモへ更新した。現行は93scan/90targetで、左右Shift/Ctrl、F8 GRAPH、機能キー、かな/Capsの保持を表示する。残りの追加特殊キーは2700で確認する。人工試験、native能力照会、実キー操作を区別する。ROMやBASIC文字出力の確認画面ではない。
+基本キーは2667、F8 GRAPHとF8+Aは2699、Shift/かな/Caps/その他特殊キーは2716で利用者の実操作ログを確認済み。Ctrlは入力ログと利用者の表示報告の差を2717で確認中。2691で特殊キー対応、2698でGRAPHをF8へ移すデモへ更新した。現行は93scan/90targetで、左右Shift/Ctrl、F8 GRAPH、機能キー、かな/Capsの保持を表示する。人工試験、native能力照会、実キー操作を区別する。ROMやBASIC文字出力の確認画面ではない。
 
 ## 現行の特殊キー確認手順
 
@@ -34,6 +34,24 @@ F8のRAW scanは65、Shiftは225/229、Ctrlは224/228。各scanにkind1/2の対�
 利用者報告で左右AltがChatGPTの操作と衝突したため、2698でGRAPH用の割当を外した。これはエミュレータの入力mapの変更で、ホスト側のAlt操作を無効にするものではない。F8単独とF8+Aの実キー操作は、下記2699のログで確認した。
 
 現行の期待能力照会は`KEY SUPPORT mapped=93 supported=93 unsupported=0`。unsupportedがある場合はscan/targetを記録し、文字入力で代用しない。最終summaryのfailed/host-busy/native-busy、CLEANUPのowner/binding/open/cleanup-error/last-errorが0、RUNNER EXIT code0を確認する。自動runnerの末尾`physical-key-input=not-verified`は実操作を自動判定しないという意味で、利用者の確認結果は別に記録する。
+
+## 2716のShift・かなCaps・特殊キー実操作（2026-12-15 20:56 JST）
+
+利用者が提示したUTC `11:56:47.6738539Z`開始の実行を根拠とする。固定Sigma0.15.3/SHA256一致、mapped93/supported93/unsupported0。後続のCtrl専用操作で同じ`.work/keyboard-special-rest-user.log`が上書きされたため、以下の値はチャットへ提示済みの旧実行ログによる。
+
+Shiftは左225/右229の各単独押下・解放と、左を保持→右も押下→左release→右releaseを記録した。ID70 row8/bit6は合計press3/release3、shift-max-sources2。一方のreleaseで他方の保持を消すAGGは発生せず、最後のreleaseでOFFとなった。
+
+F6/KANA69とF7/CAPS87は、それぞれphysical down/upを2回記録した。最初のdownでvirtual ON、physical upでは保持、2回目downでvirtual OFFとなり、各virtual press1/release1/最終held0。OFF通知時のsources1は押した瞬間の物理状態であり、toggleの仕様に合致する。
+
+F1〜F5（ID73〜77）、F11 STOP72、F12 COPY84、End HELP83、PageUp ROLL-DOWN89、PageDown ROLL-UP88のpress/releaseを確認した。F4は2組、それ以外は各1組で、全90targetが最後held0だった。
+
+raw38/aggregate32、resync0、dropped-log0、failed/host-busy/native-busyは0。closed、frames1349、submitted1350/painted1350、elapsed66070ms、exit0、全CLEANUP値0。Ctrlのscan224/228はこの実行にはなく、ctrl-max-sources0なので、このログでCtrlを確認済みとはしない。個々のセル色の目視結果は明示報告されていない。
+
+## 2717のCtrl入力と表示の切り分け（確認中）
+
+利用者は「Ctrlは右だけしか反応しない」と報告した。その後、メインが読んだ同LogPathの最新実行（UTC `12:04:32.3517668Z`）には左Ctrl224の4組、右Ctrl228の2組のpress/releaseがあり、すべて同じID71 row8/bit7へON/OFFを通知していた。raw12/aggregate12、ctrl-max-sources1、全error/busy/cleanup0、closed、frames292、submitted293/painted293、elapsed16616ms、exit0だった。保存コピーはGit除外の`.work/keyboard-ctrl-before-hold-20261215T120948000.log`。
+
+この実行では入力が届いていることを確認できるが、両側同時保持と、左Ctrlの表示が右と異なるという利用者報告は未解決である。原因を推測して割当やruntimeを変更せず、別LogPath `.work/keyboard-ctrl-user.log`で左右各2秒と両側保持を確認する。Ctrlの両側が同じセルを操作する仕様を伝え、結果を受け取ってから受入判定する。
 
 ## 2699の利用者によるF8実操作ログ（2026-12-15 20:22 JST）
 
