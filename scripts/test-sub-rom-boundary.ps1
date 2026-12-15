@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([string] $Sigma)
+param([string] $Sigma, [switch] $CommandProbe)
 
 $ErrorActionPreference = 'Stop'
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
@@ -20,10 +20,11 @@ if ((Get-FileHash -LiteralPath $rom -Algorithm SHA1).Hash -ne 'bb7103a0818850a03
 $before = (Get-FileHash -LiteralPath $rom -Algorithm SHA256).Hash
 $workDirectory = Join-Path $repositoryRoot '.work/sub-rom-boundary'
 New-Item -ItemType Directory -Force -Path $workDirectory | Out-Null
-$logPath = Join-Path $workDirectory 'initial-waits.log'
+$logPath = Join-Path $workDirectory $(if ($CommandProbe) { 'command-boundary.log' } else { 'initial-waits.log' })
+$test = if ($CommandProbe) { 'tests/disk/sub-rom-command-local.fs' } else { 'tests/disk/sub-rom-boundary-local.fs' }
 Push-Location -LiteralPath $repositoryRoot
 try {
-    $output = & $sigmaExecutable 'tests/disk/sub-rom-boundary-local.fs' 2>&1
+    $output = & $sigmaExecutable $test 2>&1
     $exitCode = $LASTEXITCODE
     $output | Set-Content -LiteralPath $logPath -Encoding utf8
 }
@@ -31,10 +32,13 @@ finally { Pop-Location }
 $after = (Get-FileHash -LiteralPath $rom -Algorithm SHA256).Hash
 if ($before -ne $after) { throw 'The private ROM file changed during the diagnostic.' }
 $completion = @($output | Select-String -Pattern '^([0-9]+) checks, 0 failures\s*$')
-$cases = @($output | Select-String -Pattern '^case host-control ')
-if ($exitCode -ne 0 -or $completion.Count -ne 1 -or $cases.Count -ne 3) {
+$casePattern = if ($CommandProbe) { '^command probe start\s*$' } else { '^case host-control ' }
+$expectedCases = if ($CommandProbe) { 1 } else { 3 }
+$cases = @($output | Select-String -Pattern $casePattern)
+if ($exitCode -ne 0 -or $completion.Count -ne 1 -or $cases.Count -ne $expectedCases) {
     throw "Private SUB ROM diagnostic failed or did not complete (exit $exitCode). Details: $logPath"
 }
 $checks = [int] $completion[0].Matches[0].Groups[1].Value
-Write-Host "$checks local SUB ROM checks, 0 failures; three bounded initial waits; ROM SHA256 unchanged."
+$label = if ($CommandProbe) { 'command0 transfer reached first unimplemented FDC control access' } else { 'three bounded initial waits' }
+Write-Host "$checks local SUB ROM checks, 0 failures; $label; ROM SHA256 unchanged."
 Write-Host "Private diagnostic log: $logPath"

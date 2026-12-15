@@ -1,6 +1,6 @@
 # 未改変SUB ROM：初期待ちの診断
 
-2623の結果。手元の標準PC80S31 `disk.rom`を既存の厳密サイズloaderと[標準SUB map](SUB_MEMORY.md)へread-onlyで接続し、MAIN側のPPI初期条件を比較した。ここでFDC到達・boot通信・割込み応答の成功は確認していない。2624の根拠付きhost command検証を後続へ残す。
+2623・2624の結果。手元の標準PC80S31 `disk.rom`を既存の厳密サイズloaderと[標準SUB map](SUB_MEMORY.md)へread-onlyで接続した。初期待ち3条件はFDC未到達。人工MAINのcommand0転送を接続すると、最初の未実装F8 motor書込みへ到達した。commandの最終正常終了、boot、割込み応答は未確認である。
 
 ## ローカル専用harness
 
@@ -45,4 +45,39 @@ SUBは全caseで自らPPI91Hを設定し、以後はPPIを繰り返し読んで�
 
 公開APIではATNによるcommand開始、RFD/DAV/DACによるdata handshakeを扱うが、これはRaspberry Piによる代替FDD側の実装。手元ROMが同じ細部・解除順で動くと決めず、private I/O traceで実際の受理条件を確認してから人工MAIN senderを構成する。初期tri FFをready/ackとして誤認しない条件も必要となる。
 
-FDCアクセスが実測できた時点では、診断wrapperで停止して未実装境界として報告する。そこで初めてFDC依存がboot通信やIRQ確認を妨げるかを判断する。現時点で親2431やboot/IRQ項目を完了にせず、ROM byte/opcode断片は共有文書へ載せない。
+## 2624：人工hostからcommand0転送
+
+```powershell
+./scripts/test-sub-rom-boundary.ps1 -CommandProbe
+```
+
+`tests/disk/sub-rom-command-local.fs`を実行し、private I/O変更traceを`.work/sub-rom-boundary/command-boundary.log`へ保存する。ROM bytesや逆アセンブリは含めない。初期待ちrunnerと同じROM/Sigma固定値を確認し、ROM buffer全2048byteとfile SHA256不変も検査する。46 checks、0 failuresで、repository直下・`tests`からのrunner実行が成功した。
+
+人工MAIN91Hの手順と根拠は次の通り。
+
+1. peer下位3bitが0になるまで待つ。cold9BHの未駆動FをRFD/DACと誤認せず、実SUBのmode91H出力を観測するための初期barrier。
+2. MAIN C7のATNを上げ、peer C1のRFDを待つ。flag対応は固定MAMEと公開RPi API、実際のRFD立上りはprivate I/O traceで確認した。
+3. RFD確認後にATNを下げ、PBへcommand0の1byteを出し、C4のDAVを上げる。
+4. peer C2のDACを待ってDAVを下げ、DACが下がるまで待つ。これを完了して人工MAINはHALTする。
+
+ATN解除の細かい位置まで公開RPi APIが実ROMとの一致を保証するものではない。ATNを保持した試行では受信後にRFDが再度立ち、終了DAC解除へ進まなかった。RFD確認後にATNを解除する上記条件では、実ROMのPA読出しとRFD/DAC解除、続くF8到達を確認した。これは観測に基づいて採用したsender条件で、ROM内部で分岐した理由を断定しない。
+
+testは全stageをassertし、SUBがPAから0をちょうど1回読み、SUBの制御書込みがmode91H→RFD set→RFD clear→DAC set→DAC clearとなることを確認する。MAIN側もdata writeが1回、DAC解除観測がFDCアクセスより前、HALT完了済みであることを確認した。**F8へ到達するまでの転送は1byteで足りた**という結果であり、その後のcommand0の正常完了・追加parameter不要を検証したという意味ではない。
+
+| 境界の診断項目 | 観測値 |
+| --- | --- |
+| 最初の未実装I/O | OUT F8H、full port 05F8H |
+| 書込値 | 05H |
+| handler時SUB PC | 00FBH |
+| SUB port開始T | 1037T（SUB 4MHzで259250ns） |
+| 成功済みscheduler step | 226 |
+| SUB PPI read / write | 7 / 5 |
+| SUB IM / IFF1 / IFF2 / HALTED | 0 / 0 / 0 / 0 |
+| IRQ ACK | 0。sourceは未接続 |
+| CPU / scheduler / source-origin guard | すべて0へ解除 |
+
+固定MAMEのF8 writeはmotor control。診断wrapperはここで−7795をthrowし、その書込みを成功扱いせず、先のFDC readへFFを返すこともない。CPUはhandler時の部分命令状態を保存しているので、そのまま継続する成功手順は提供しない。復旧・再試験はfresh machine resetから行う。
+
+この結果から、未改変ROMの初期化入口以後を確認するには少なくとも未実装のFDC motor/control側の接続が必要と分かる。FA/FBのμPD765アクセスやTC readへ到達したとはしていない。FDC control未実装のまま、親2431のboot通信・IRQ検証を完了にしない。
+
+タスク依存ではFDC実装を、実SUB ROMのFDC境界以後の検証より先に置く必要がある。FDC側が8255親の全完了を待ち、その親が実ROM/FDC通信完了を含む構成は循環するため、PPI人工検証済み部分とFDC依存の実ROM検証を分ける案をメインへ報告した。ここではtqueを変更していない。ROM byte/opcode断片を共有文書へ転載せず、実ROMbootやIRQ成功も主張しない。
