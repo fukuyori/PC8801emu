@@ -208,3 +208,6 @@ python scripts/check-fm-channel.py --sigma ./.work/sigma-fixed/bin/sigma.exe --r
 
 
 2599ではCSM80のCLOCK/SAMPLE拒否を解除し、TimerA通知とprepare時normal|CSM合成を接続した。旧節のCSM未対応/拒否は各タスク当時の履歴。現行の制約・解除時刻・原本波形比較は [FM_CSM.md](FM_CSM.md) に従う。SSG-EGは引続き変更前に拒否する。
+
+
+2590: normal/CH3/CSMの指定因子4096組と共有ラッチ・cadence境界を追加比較し、runtime修正なしで原本と一致した。[FM_CH3_MODES.md](FM_CH3_MODES.md) に対象因子・独立位相式・結果と未検証範囲を記録する。

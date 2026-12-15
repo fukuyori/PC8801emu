@@ -51,4 +51,7 @@ python scripts/check-fm-csm.py --sigma ./.work/sigma-fixed/bin/sigma.exe
 
 通常回帰もstate2429/prepare297/attack73/decay45/release116/phase79/tables67343/operator24/channel82/CH3 42/OPN3726が成功。旧EG1610716行exactと8負例、旧prepare624000整数exactと3負例、旧channel2583549 scalar行・15固定wave・2synthetic native列もexactで旧canonical/PCM hashを維持した。数値条件は [FM_RUNTIME.md](FM_RUNTIME.md) と [FM_CHANNEL.md](FM_CHANNEL.md)。
 
-この結果は明示満了通知からFM内部状態・波形までの比較である。TimerAの実期限/再設定/status/IRQをForth側で実行した試験、モード全組合せの網羅（次2590）、SSG-EG、実機、host audio/resampling、Linux/macOS実行は未検証。
+この結果は明示満了通知からFM内部状態・波形までの比較である。TimerAの実期限/再設定/status/IRQをForth側で実行した試験、考えられるすべてのeventの網羅、SSG-EG、実機、host audio/resampling、Linux/macOS実行は未検証。
+
+
+2590ではモード全16遷移を含む指定因子4096組とcadence/共有ラッチ代表列を追加し、4239600整数・763128 native frame exactを確認した。対象と網羅の限界は [FM_CH3_MODES.md](FM_CH3_MODES.md)。2599の8profileとcanonicalは保持している。
