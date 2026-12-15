@@ -23,4 +23,13 @@ null/未初期化contextは−9070、不正channel/register/noiseは−9071。�
 .\.work\sigma-fixed\bin\sigma.exe tests/audio/ssg-tone.fs
 ```
 
-固定Sigma0.15.3で61,458 checks、0 failures。全4096periodの初回更新、最大周期と変更途中のcounter保持、全64mixer×16音量×2noise×2tone×3channel、独立context、resetと失敗時不変を確認した。native波形照合は2601で別に実施し、ここで実機やhost音声の確認済みとはしない。
+固定Sigma0.15.3で61,458 checks、0 failures。全4096periodの初回更新、最大周期と変更途中のcounter保持、全64mixer×16音量×2noise×2tone×3channel、独立context、resetと失敗時不変を確認した。
+
+```powershell
+python scripts/check-ssg-tone.py --sigma ./.work/sigma-fixed/bin/sigma.exe
+python scripts/check-ssg-tone.py --help
+```
+
+2601では既存native参照のtone3件、6,144標本×3channelを整数完全一致で照合した。音量正規化・位相合わせ・許容誤差はすべて0。各caseを新規構築し、書込みはOPN bus APIを通し、SSGは同じraw16bytesを借用する。rendererのtimer期限処理と、generate内部のSSG更新を区別し、明示writeの後にSSG tickを行う。16clock境界以外では保持する。比較器の標本変更・切詰め・1標本循環移動の9負例を拒否した。
+
+原本10ファイルと参照metadata・入力・実行ファイル・PCMのハッシュ連鎖は既存検証器を再使用する。成功報告 `.work/ssg-tone/result.json` は毎回除去してから生成し、Sigma・実装・検査器のhashを保存する。入力クロックdividerは比較adapterにあり、runtimeの時刻接続が完了したことにはしない。noise/EG、実機、host音声は未確認。
