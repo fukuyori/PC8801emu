@@ -21,6 +21,15 @@ MITの原文は `vendor/sigma/LICENSE` に保持する。以後、実行用ソ�
 
 ## 仕様参照
 
-MAME・QUASI88・ymfmは仕様や試験の参照候補です。参照しただけでコードを取り込んだものとは扱いません。部品ごとの出典・ライセンスと固定リビジョンは [仕様表](docs/SPEC.md) に記録します。
+MAME・QUASI88は仕様の参照先です。参照しただけでコードを取り込んだものとは扱いません。部品ごとの出典・ライセンスと固定リビジョンは [仕様表](docs/SPEC.md) に記録します。
+
+## ymfm（オフライン検証専用）
+
+- 取得元: <https://github.com/aaronsgiles/ymfm>
+- リビジョン: `7c14828549bcfc0fde5347aa32518eb25386d68b`
+- 原本: `vendor/ymfm/src/` のYM2203関連9ファイルと `vendor/ymfm/LICENSE`。ハッシュと取得URLは `vendor/ymfm/manifest.json` に保持。
+- ライセンス: BSD-3-Clause、Copyright (c) 2021, Aaron Giles。全文は同梱LICENSEおよび各原本に保持。
+- 原本は未改変。C++14の検証専用プログラムから利用し、Forthエミュレータの実行版にはリンクしない。
+- 構築と確認範囲: [音源ビルド手順](docs/audio/BUILD.md)。最小smokeの成功は完全ケース・IRQ・BUSYや他OSの成功を意味しない。
 
 ROM・フォントROM・ゲーム・市販ディスクイメージは本プロジェクトのライセンス対象ではなく、リポジトリと配布物に含めません。

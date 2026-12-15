@@ -1,0 +1,69 @@
+{
+  "upstream": "https://github.com/aaronsgiles/ymfm",
+  "revision": "7c14828549bcfc0fde5347aa32518eb25386d68b",
+  "purpose": "offline verification only; never linked into the Forth emulator",
+  "license": "BSD-3-Clause",
+  "copyright": "Copyright (c) 2021, Aaron Giles",
+  "files": [
+    {
+      "path": "LICENSE",
+      "source": "https://raw.githubusercontent.com/aaronsgiles/ymfm/7c14828549bcfc0fde5347aa32518eb25386d68b/LICENSE",
+      "git_blob": "f73e841aa27bc5490b6f23a9efb739dd46752eb1",
+      "sha256": "2d2e9213c170a9866c616fa85b6da993a6724e10befc61f468ed9bfb84c4691c"
+    },
+    {
+      "path": "src/ymfm.h",
+      "source": "https://raw.githubusercontent.com/aaronsgiles/ymfm/7c14828549bcfc0fde5347aa32518eb25386d68b/src/ymfm.h",
+      "git_blob": "6427e34cda2c94f013443a49647119b99ff861cd",
+      "sha256": "f5ab6fed63c8669abab8403e0e93132e1dad0ae4d8e4954e7836ab9e5b228405"
+    },
+    {
+      "path": "src/ymfm_fm.h",
+      "source": "https://raw.githubusercontent.com/aaronsgiles/ymfm/7c14828549bcfc0fde5347aa32518eb25386d68b/src/ymfm_fm.h",
+      "git_blob": "a8cbb2bc2b38167c4664a8a66a095606c9d7b0ac",
+      "sha256": "351b4cd0e9afc10d1a1b1285ad2dbfc56fd757dfe987f1a15e864bd611da1fe4"
+    },
+    {
+      "path": "src/ymfm_fm.ipp",
+      "source": "https://raw.githubusercontent.com/aaronsgiles/ymfm/7c14828549bcfc0fde5347aa32518eb25386d68b/src/ymfm_fm.ipp",
+      "git_blob": "9df95a411c7570d5dbb4b049846fa0dd4eabefdc",
+      "sha256": "a0b2af154f0e7b2521fc4306f79caf96e97c42078b2859c7019c0e81b972dde7"
+    },
+    {
+      "path": "src/ymfm_opn.h",
+      "source": "https://raw.githubusercontent.com/aaronsgiles/ymfm/7c14828549bcfc0fde5347aa32518eb25386d68b/src/ymfm_opn.h",
+      "git_blob": "daed8b0bf24435a58e5ccc00d2b345a5b6f2c2c4",
+      "sha256": "1950990c3ea0c6d492a20f66a683a372a7367ef39f7830aa65b20a20d1bcbef5"
+    },
+    {
+      "path": "src/ymfm_opn.cpp",
+      "source": "https://raw.githubusercontent.com/aaronsgiles/ymfm/7c14828549bcfc0fde5347aa32518eb25386d68b/src/ymfm_opn.cpp",
+      "git_blob": "1762ba1f0ac805983fb08c6b63521d96485a9d06",
+      "sha256": "5dc345397c00c86e8313ba682e502f6fa8a0bf9998b11d406659481087d233ec"
+    },
+    {
+      "path": "src/ymfm_ssg.h",
+      "source": "https://raw.githubusercontent.com/aaronsgiles/ymfm/7c14828549bcfc0fde5347aa32518eb25386d68b/src/ymfm_ssg.h",
+      "git_blob": "cb7ec9e7c419414d1a9c4e2d3b6a78924961a584",
+      "sha256": "27966b0887fe98f2d06a96be2776c911107e2f2a13a64f9a349e1ffc19cf7584"
+    },
+    {
+      "path": "src/ymfm_ssg.cpp",
+      "source": "https://raw.githubusercontent.com/aaronsgiles/ymfm/7c14828549bcfc0fde5347aa32518eb25386d68b/src/ymfm_ssg.cpp",
+      "git_blob": "1c477d0de0cc0ea6dbb6961567398aea4c887bcd",
+      "sha256": "73a3028a77f13f3769b7705079659eb8325431a67b8164ded25e12f324f42bfd"
+    },
+    {
+      "path": "src/ymfm_adpcm.h",
+      "source": "https://raw.githubusercontent.com/aaronsgiles/ymfm/7c14828549bcfc0fde5347aa32518eb25386d68b/src/ymfm_adpcm.h",
+      "git_blob": "ef27b36427bf48e10bd34f48fcc3715ad6f76a89",
+      "sha256": "b691d6bfd5d627561e5a8ee44dbf6a4a02cce37b43b8d7248228e6438e0a7811"
+    },
+    {
+      "path": "src/ymfm_adpcm.cpp",
+      "source": "https://raw.githubusercontent.com/aaronsgiles/ymfm/7c14828549bcfc0fde5347aa32518eb25386d68b/src/ymfm_adpcm.cpp",
+      "git_blob": "0917e7c361a589e4fd724c50a04548499860d4c4",
+      "sha256": "d2767f26790d4ff68b6ef3c472d21de4838effbbe7cad4dc36f0b374c2b6359a"
+    }
+  ]
+}
