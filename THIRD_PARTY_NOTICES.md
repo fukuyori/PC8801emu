@@ -38,4 +38,6 @@ MAME・QUASI88は仕様の参照先です。参照しただけでコードを取
 
 変更内容は、caller-ownedな3ch/12operator状態、別領域の2個の周波数上位ラッチ、診断用API、引数検証をForthで構成したことです。独自の状態配置/APIはMIT。波形・EG進行はまだ実装せず、ymfm C++を実行版へリンクしません。詳細は [FM実行時状態](docs/audio/FM_RUNTIME.md)。オフライン用原本は未改変です。
 
+`src/audio/fm-tables.fs` のquarter log sine/power表512要素、反転・減衰lookup、DAC encode/decode/roundtripも同じ固定ymfm (`ymfm_fm.ipp` / `ymfm.h`) からForthへ移植したBSD-3-Clause派生物です。Copyright (c) 2021, Aaron Giles、条件・免責全文をForth先頭に保持。16進表の十進整数化、powerのX変換の事前適用、Forth整数による指数・負数丸め、入力域検証を加えました。独自APIと検証用 `tests/audio/reference/tables.cpp` wrapperはMIT。原本C++はオフラインの全値比較にのみ使い、実行版には組み込みません。再現方法と確認範囲は [FM変換表](docs/audio/FM_TABLES.md)。
+
 ROM・フォントROM・ゲーム・市販ディスクイメージは本プロジェクトのライセンス対象ではなく、リポジトリと配布物に含めません。
