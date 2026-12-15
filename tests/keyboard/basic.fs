@@ -7,7 +7,7 @@ CREATE KEYS-B /KEYBOARD ALLOT CREATE OLD-A /KEYBOARD ALLOT CREATE OLD-B /KEYBOAR
 CREATE EMPTY-KB /KEYBOARD ALLOT EMPTY-KB /KEYBOARD ERASE
 \ Independent expected row masks from fixed pc88_kbd matrix.
 CREATE EXPECTED $FF C, $FF C, $FF C, $FF C, $FF C, $FF C, $FF C, $FF C,
- $0F C, $C0 C, $67 C, 0 C, 0 C, 0 C, 0 C, 0 C,
+ $FF C, $FF C, $FF C, $03 C, 0 C, 0 C, 0 C, 0 C,
 VARIABLE TARGET-ID
 CREATE ALPHABET KB-A , KB-B , KB-C , KB-D , KB-E , KB-F , KB-G , KB-H , KB-I , KB-J , KB-K , KB-L , KB-M ,
  KB-N , KB-O , KB-P , KB-Q , KB-R , KB-S , KB-T , KB-U , KB-V , KB-W , KB-X , KB-Y , KB-Z ,
@@ -59,7 +59,7 @@ CREATE PAD-DIGITS KB-PAD0 , KB-PAD1 , KB-PAD2 , KB-PAD3 , KB-PAD4 , KB-PAD5 , KB
  KB-ROWS 0 DO I KEYS-A KB-ROW@ $FF EXPECTED I + C@ XOR S" every supported key can be held simultaneously" CHECK LOOP
  KB-A KEYS-A KB-RELEASE 2 KEYS-A KB-ROW@ 2 S" one release leaves other keys down" CHECK
  KB-PAD0 KEYS-A KB-RELEASE 0 KEYS-A KB-ROW@ 1 S" independent row release" CHECK
- KB-ROWS 11 DO I KEYS-A KB-ROW@ $FF S" reserved/FH rows remain FF" CHECK LOOP
+ KB-ROWS 12 DO I KEYS-A KB-ROW@ $FF S" reserved/FH rows remain FF" CHECK LOOP
  KEYS-A KB-RELEASE-ALL SAVE-A KEYS-A KB-RELEASE-ALL SAME-A GUARDS ;
 : CHANGE ( -- ) TARGET-ID @ TRUE KEYS-A KB-KEY! ;
 : BAD-ROW ( -- ) TARGET-ID @ KEYS-A KB-ROW@ DROP ;

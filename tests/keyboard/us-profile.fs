@@ -6,6 +6,9 @@ CREATE KEYS-B /KEYBOARD ALLOT CREATE HOST-B /KEYBOARD-HOST ALLOT HOST-B /KEYBOAR
 CREATE EXPECTED 256 ALLOT CREATE SEEN 128 ALLOT CREATE CUSTOM 256 ALLOT
 CREATE SAVED-HOST /KEYBOARD-HOST ALLOT CREATE SAVED-KEYS /KEYBOARD ALLOT
 CREATE SNAP 32 ALLOT CREATE OLD-ROWS 16 ALLOT
+CREATE TARGET-MASK $FF C, $FF C, $FF C, $FF C, $FF C, $FF C, $FF C, $FF C,
+ $DF C, $FF C, $7F C, $03 C, 0 C, 0 C, 0 C, 0 C,
+: EXPECT-TARGET? ( id -- flag ) DUP 8 / TARGET-MASK + C@ SWAP 7 AND 1 SWAP LSHIFT AND 0<> ;
 VARIABLE SCAN-COUNT VARIABLE TARGET-COUNT VARIABLE EDGE-COUNT
 \ Independent expected raw matrix IDs, not copied from either runtime table.
 : E! ( id scan -- ) EXPECTED + C! ;
@@ -20,7 +23,10 @@ VARIABLE SCAN-COUNT VARIABLE TARGET-COUNT VARIABLE EDGE-COUNT
  66 79 E! 82 80 E! 81 81 E! 65 82 E!
  86 84 E! 10 85 E! 85 86 E! 11 87 E! 15 88 E!
  9 0 DO I 1+ I 89 + E! LOOP
- 0 98 E! 14 99 E! 12 103 E! 13 133 E! ;
+ 0 98 E! 14 99 E! 12 103 E! 13 133 E!
+ 70 225 E! 70 229 E! 71 224 E! 71 228 E! 68 226 E! 68 230 E!
+ 73 58 E! 74 59 E! 75 60 E! 76 61 E! 77 62 E!
+ 72 68 E! 84 69 E! 83 77 E! 89 75 E! 88 78 E! ;
 : FRESH ( -- ) KEYS KB-INIT KEYS-B KB-INIT KEYS HOST KH-INIT KEYS-B HOST-B KH-INIT ;
 : USE-US ( -- ) HOST KP-USE-US-PHYSICAL ;
 : SAVE-ALL ( -- ) HOST SAVED-HOST /KEYBOARD-HOST MOVE KEYS SAVED-KEYS /KEYBOARD MOVE ;
@@ -40,10 +46,10 @@ VARIABLE SCAN-COUNT VARIABLE TARGET-COUNT VARIABLE EDGE-COUNT
    1 SCAN-COUNT +! 1 SEEN id + C!
   ELSE id 0 S" every unmapped scan fixed zero output" CHECK THEN
  LOOP
- 128 0 DO SEEN I + C@ 0<> I KB-SUPPORTED? S" profile reaches all and only basic matrix IDs" CHECK
+ 128 0 DO SEEN I + C@ 0<> I EXPECT-TARGET? S" profile reaches independently specified momentary IDs" CHECK
   SEEN I + C@ IF 1 TARGET-COUNT +! THEN LOOP
- SCAN-COUNT @ 76 S" 76 mapped physical sources" CHECK
- TARGET-COUNT @ 75 S" all 75 basic keys reachable" CHECK
+ SCAN-COUNT @ 92 S" 92 mapped physical sources" CHECK
+ TARGET-COUNT @ 88 S" 88 momentary keys reachable; physical toggles deferred" CHECK
  53 HOST KH-MAP FALSE S" Sigma grave remains unmapped" CHECK DROP
  50 HOST KH-MAP FALSE S" non-US switch remains unmapped" CHECK DROP
  100 HOST KH-MAP FALSE S" ISO switch remains unmapped" CHECK DROP
@@ -58,7 +64,7 @@ VARIABLE SCAN-COUNT VARIABLE TARGET-COUNT VARIABLE EDGE-COUNT
    id HOST KH-COUNT@ 1 S" isolated source count is one" CHECK THEN
   I R HOST KH-ALL-UP? TRUE S" each scan release returns whole state all-up" CHECK
  LOOP
- EDGE-COUNT @ 152 S" mapped sources produce both edges only" CHECK
+ EDGE-COUNT @ 184 S" mapped sources produce both edges only" CHECK
  16 0 DO I KEYS-B KB-ROW@ 255 S" independent matrix untouched" CHECK LOOP
  HOST-B KH-ALL-UP? TRUE S" independent host untouched" CHECK
  47 HOST-B KH-MAP FALSE S" unselected context retains COMMON" CHECK DROP
