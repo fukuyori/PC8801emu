@@ -18,6 +18,7 @@ $765A51 CONSTANT FDC-SENSE-MAGIC
 7 CELLS CONSTANT FSENSE>GUARD
 8 CELLS CONSTANT FSENSE>BOUND-XT
 9 CELLS CONSTANT FSENSE>RESULT
+10 CELLS CONSTANT FSENSE>BOUND-SDS-XT
 11 CELLS CONSTANT /FDC-SENSE
 : (FSENSE-OVERLAP?) { left left-size right right-size -- flag }
  left right U< IF right left - left-size U< ELSE left right - right-size U< THEN ;
@@ -30,6 +31,8 @@ $765A51 CONSTANT FDC-SENSE-MAGIC
  sense FSENSE>BOUND-XT + @ TO xt xt IF
   core FDC-OWNER@ sense <> IF FDC-SENSE-OWNER-ERROR THROW THEN
   FDC-CMD-SENSE-INTERRUPT core FDC-HANDLER@ xt <> IF FDC-SENSE-OWNER-ERROR THROW THEN
+  FDC-CMD-SENSE-DRIVE core FDC-HANDLER@ sense FSENSE>BOUND-SDS-XT + @ <>
+  IF FDC-SENSE-OWNER-ERROR THROW THEN
  THEN sense ;
 : (FSENSE-MUTATE) ( sense -- )
  FDC-SENSE-CHECK FSENSE>GUARD + @ IF FDC-SENSE-REENTRY-ERROR THROW THEN ;
@@ -64,6 +67,28 @@ $765A51 CONSTANT FDC-SENSE-MAGIC
   \ No callback between validated publication and consumption.
   unit irq FDC-IRQ-CONSUME
  THEN ;
+: (FSENSE-PIN!) { flag unit offset sense | mask bits -- }
+ 1 unit LSHIFT TO mask sense offset + @ mask INVERT AND TO bits
+ flag IF bits mask OR TO bits THEN bits sense offset + ! ;
+: FDC-SENSE-DRIVE! { present wp track0 two-sided unit sense -- }
+ sense (FSENSE-MUTATE) sense FSENSE>IRQ + @ (FIRQ-MUTATE)
+ unit 0 4 WITHIN 0= IF FDC-SENSE-ARGUMENT-ERROR THROW THEN
+ present unit FSENSE>PRESENT sense (FSENSE-PIN!)
+ wp unit FSENSE>WP sense (FSENSE-PIN!) track0 unit FSENSE>TRACK0 sense (FSENSE-PIN!)
+ two-sided unit FSENSE>TWOSIDE sense (FSENSE-PIN!) ;
+: (FDC-SENSE-DRIVE) { core | sense irq parameter unit mask status -- }
+ core FDC-SENSE-OF TO sense sense (FSENSE-MUTATE)
+ core FDC-PHASE@ FDC-PHASE-EXECUTION <>
+ core FDC-COMMAND-ID@ FDC-CMD-SENSE-DRIVE <> OR IF FDC-PHASE-ERROR THROW THEN
+ sense FSENSE>IRQ + @ TO irq irq (FIRQ-MUTATE)
+ core FDC>COMMAND + 1+ C@ TO parameter parameter 3 AND TO unit 1 unit LSHIFT TO mask
+ parameter 7 AND TO status irq FIRQ>LAST + @ mask AND IF status $20 OR TO status THEN
+ sense FSENSE>PRESENT + @ mask AND IF
+  sense FSENSE>WP + @ mask AND IF status $40 OR TO status THEN
+  sense FSENSE>TRACK0 + @ mask AND IF status $10 OR TO status THEN
+  sense FSENSE>TWOSIDE + @ mask AND IF status 8 OR TO status THEN
+ THEN
+ status sense FSENSE>RESULT + C! sense FSENSE>RESULT + 1 core FDC-PUBLISH-RESULT ;
 : FDC-SENSE-BIND { sense | core owner xt -- }
  sense (FSENSE-MUTATE) sense FSENSE>CORE + @ TO core core FDC-MUTATE-CHECK
  sense FSENSE>IRQ + @ (FIRQ-MUTATE)
@@ -71,8 +96,11 @@ $765A51 CONSTANT FDC-SENSE-MAGIC
  owner 0<> owner sense <> AND IF FDC-SENSE-OWNER-ERROR THROW THEN
  FDC-CMD-SENSE-INTERRUPT core FDC-HANDLER@ TO xt
  xt 0<> xt ['] (FDC-SENSE-INTERRUPT) <> AND IF FDC-SENSE-OWNER-ERROR THROW THEN
- FDC-CMD-SENSE-DRIVE core FDC-HANDLER@ IF FDC-SENSE-OWNER-ERROR THROW THEN
+ FDC-CMD-SENSE-DRIVE core FDC-HANDLER@ TO xt
+ xt 0<> xt ['] (FDC-SENSE-DRIVE) <> AND IF FDC-SENSE-OWNER-ERROR THROW THEN
  sense core FDC-OWNER! ['] (FDC-SENSE-INTERRUPT) FDC-CMD-SENSE-INTERRUPT core FDC-HANDLER!
- ['] (FDC-SENSE-INTERRUPT) sense FSENSE>BOUND-XT + ! ;
+ ['] (FDC-SENSE-DRIVE) FDC-CMD-SENSE-DRIVE core FDC-HANDLER!
+ ['] (FDC-SENSE-INTERRUPT) sense FSENSE>BOUND-XT + !
+ ['] (FDC-SENSE-DRIVE) sense FSENSE>BOUND-SDS-XT + ! ;
 PREVIOUS PREVIOUS PREVIOUS DEFINITIONS
 BASE !

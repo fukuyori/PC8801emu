@@ -1,6 +1,6 @@
 # FDC Sense・FIFO IRQ副作用の採用仕様
 
-2658の根拠と採用API・例外契約、および2659のSIS core実装記録。`src/fdc-sense.fs`はSIS handlerとowner bindingを実装した。SDSと時刻付きFIFO wrapperは2660へ残す。既存[reset/IRQ](FDC_RESET_IRQ.md)の標準UPD765A profileを継続する。実seek、drive/media、SUB port接続は別タスク。
+2658の根拠と採用API・例外契約、2659のSIS core、2671のSDS実装記録。`src/fdc-sense.fs`はSIS/SDS handlerとowner bindingを実装した。時刻付きFIFO wrapperと結合境界は2672/2673へ残す（親2660）。既存[reset/IRQ](FDC_RESET_IRQ.md)の標準UPD765A profileを継続する。実seek、drive/media、SUB port接続は別タスク。
 
 ## 出典と採用範囲
 
@@ -70,16 +70,16 @@ dev未接続ならTS/T0/WPは0、RYは別に保持するlastReadyに従う。col
 
 1coreに1IRQ objectという契約を継続し、global singletonによるhandler lookupは避ける。新caller-owned `/FDC-SENSE`はcore/IRQの借用pointer、4unit分のconnected/WP/T0/two-sided mask、wrapper guardとmagicを持つ。SISとSDSは同じcontextを共有する。cold時のdrive maskはすべて0。
 
-2659のlayoutは11個の8byte cell、`/FDC-SENSE=88`。cell0 magic、1 core、2 IRQ、3〜6将来drive mask、7 own guard、8 bound SIS xt、9〜10所有result scratch。`PC88-FDC-SENSE` vocabularyを使用する。drive maskは予約済みだがSDS公開APIはまだない。
+layoutは11個の8byte cell、`/FDC-SENSE=88`。cell0 magic、1 core、2 IRQ、3〜6drive mask、7 own guard、8 bound SIS xt、9所有result scratch（SISの2byteまで）、10 bound SDS xt。2671で未使用cell10をSDS bindingへ割り当て、サイズと既存offsetを維持した。`PC88-FDC-SENSE` vocabularyを使用する。
 
 既存coreの予約cell15を`FDC>OWNER`（Sense context pointer）として公開し、handler `( fdc -- )`から正規に所有contextを取得する。1coreに1Sense contextとし、`/FDC=320`と既存offsetを維持する。owner getter/setterはborrowed coreのvalid/guardを検査し、foreign ownerを黙って置換しない。setterはcore backend実行中の再bindを拒否する。Sense bindはownerとSIS/SDS handlerの既存値を**すべて事前検査**し、freeまたは同じbindingだけを許す。他command handlerは変更しない。
 
 | API案 | 契約 |
 | --- | --- |
 | `FDC-SENSE-INIT ( irq sense -- )` | 実装済み。借用IRQ/coreを確認し、caller領域のaliasを拒否してcold構築。core/IRQは変更しない |
-| `FDC-SENSE-BIND ( sense -- )` | 実装済み。2659ではownerとSIS handlerのみ登録し、foreign SDS handlerも事前拒否。2660でSDSを追加 |
+| `FDC-SENSE-BIND ( sense -- )` | 実装済み。ownerとSIS/SDS handlerを全事前検査して登録。各handlerはfreeまたは同じ自handlerだけを許可 |
 | `FDC-SENSE-CHECK / FDC-SENSE-OF ( sense -- sense ) / ( fdc -- sense )` | 実装済み。handlerからcore→owner→core/IRQ相互参照を検査 |
-| `FDC-SENSE-DRIVE! ( present wp track0 two-sided unit sense -- )` | 正論理flagを正規化。unitを変更前検査しmask更新。READY/PCNは変更しない |
+| `FDC-SENSE-DRIVE! ( present wp track0 two-sided unit sense -- )` | 実装済み。正論理flagを正規化。unitを変更前検査しmask更新。READY/PCNは変更しない |
 | `FDC-IRQ-FIRST ( irq -- unit-or-minus1 )` | 実装済み。filledの最小unit。read-only、pendingなし−1 |
 | `FDC-IRQ-CONSUME ( unit irq -- )` | 実装済み。unit/filled/own callback guardを検査後、filledだけclear。line、service、PCN、kindは保持。SIS以外の成功を作らない |
 | `FDC-SENSE-DATA@ ( now-ns sense -- byte )` | poll advance→service clear→core DATA@→result副作用→line同期 |
@@ -91,7 +91,9 @@ owner binding・Sense contextはcore/IRQより先に破棄しない。bind中の
 
 `FDC-OWNER@ ( fdc -- owner )`と`FDC-OWNER! ( owner fdc -- )`をcoreへ追加した。setterはfree→ownerまたは同ownerだけを許可し、foreign ownerへの置換と暗黙detachは既存`FDC-ARGUMENT-ERROR`で拒否する。core実行中のsetterは既存`FDC-REENTRY-ERROR`。既存field offsetと`/FDC=320`は変わらない。
 
-Sense固有errorはstate −9210、領域aliasなど引数 −9211、owner/handler衝突・stale binding −9212、Sense own guard再入 −9213。bound contextのCHECKはcore ownerとSIS handler一致も確認する。生`FDC-INIT`はowner/handlerを消すため既存Sense bindingをstaleにする。旧coreがなおそのSenseをownerとして使っている間の再INITは拒否し、core INITでownerが消えた後に明示Sense INIT→BINDで再構築する。IRQ chip resetはowner/handlerを保持する。借用IRQを別coreへ再構築した場合も相互参照検査で拒否する。
+Sense固有errorはstate −9210、領域aliasなど引数 −9211、owner/handler衝突・stale binding −9212、Sense own guard再入 −9213。bound contextのCHECKはcore ownerとSIS/SDS両handler一致も確認する。生`FDC-INIT`はowner/handlerを消すため既存Sense bindingをstaleにする。旧coreがなおそのSenseをownerとして使っている間の再INITは拒否し、core INITでownerが消えた後に明示Sense INIT→BINDで再構築する。IRQ chip resetはowner/handlerを保持する。借用IRQを別coreへ再構築した場合も相互参照検査で拒否する。
+
+DRIVE!はSense own guardと借用IRQ callback guardを先に検査する。SDS handlerもpublish前に両guardを検査するので、IRQ observerから生frontend経由でSDSへ再入した場合は、収集済みEXECを保持してresult発行前に拒否する。drive入力の変更に時刻引数はないため、稼働中は変更前にcallerが旧状態をIRQ ADVANCEする。physical READYは別APIへ供給し、DRIVE!が勝手にREADYを立てたりpollしたりしない。
 
 ## callback・失敗契約
 
@@ -114,4 +116,12 @@ foreign owner/SIS/SDSのbind衝突で全context保持、同binding再登録、co
 
 この試験は**生frontend DATAによるSIS core単体**であり、FIFO IRQ service clear、busy clear、残SEEK再assertをまだ実装・検証したものではない。未接続部分を成功に見せないため、raw SIS後は既存service lineとbusy maskがそのまま残ることも確認している。
 
-固定Sigma 0.15.3（SHA256 `46f3a203f252163f7cc81562cc7e7cca529bb10a5241c2b5246f39a2d5f16c82`）で既存FDC 14307＋SIS 6228＝20535 checks、失敗0。repo rootと`tests/disk`の両cwdで確認。2660にはSDS全unit/head/実drive入力・未接続、時刻付きwrapper、FIFO first/last result・wrong-direction・ND request保持・段階別throwを残す。実SUB/ROM、media/seek実行も未着手。
+固定Sigma 0.15.3（SHA256 `46f3a203f252163f7cc81562cc7e7cca529bb10a5241c2b5246f39a2d5f16c82`）で既存FDC 14307＋SIS 6228＝20535 checks、失敗0。repo rootと`tests/disk`の両cwdで確認した。続くSDSの検証は下記2671へ、時刻付きwrapper、FIFO first/last result・wrong-direction・ND request保持・段階別throwは2672/2673へ分離した。実SUB/ROM、media/seek実行も未着手。
+
+## 2671の検証と残作業
+
+`tests/disk/fdc-sense-drive.fs`は525355 checks。present/WP/T0/TSの各maskを独立に16通り、READYを16通り、parameterを全256byteに変え、入力値から独立計算したST3と比較した。計262144回のSDSについて1byte結果のdrainとCOMMAND復帰も確認する。headはbit2、unitはbit0/1だけを使い、FTは0。unit0〜3は独立で、2/3を0/1へaliasしない。
+
+READY入力high→poll直前/丁度、切断直後の古いREADY保持、partial commandによるpoll skip、将来idle pollの更新、resetでlastReady0を確認した。未接続driveのWP/T0/TS0、Forth TRUEやbitmask値の正規化、2owner分離、invalid unitで全context保持、Sense/IRQ callback guard、SDS handler置換によるstaleと拒否も検証する。既存SISのforeign SDS preflight・同binding再登録・88byte layout回帰を維持する。
+
+固定Sigmaで既存20535＋SDS 525355＝545890 checks、失敗0、repo rootと`tests/disk`両cwdで確認。この試験は人工のdrive入力を生frontendへ渡したものであり、FIFOのservice clear・busy clear・再assertはまだ2672、結合境界は2673へ残る。実drive接続、実SUB/ROM、media/seekは未実装のまま。
