@@ -1,2 +1,13 @@
 # Local ROM images
 /roms/
+
+# Private machine images and generated verification/build output
+*.rom
+*.ROM
+*.d88
+*.D88
+*.t88
+*.T88
+/.work/
+/dist/
+__pycache__/

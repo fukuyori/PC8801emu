@@ -9,7 +9,12 @@
 - リビジョン: `1ebef4af1f6ae4713af9ce15a7d7a2860543969a`
 - バージョンファイル: `0.15.3`
 - ライセンス: MIT、Copyright (c) 2026 fukuyori
-- 対象: `emu/z80/` と `emu/6502/bus.fs` の取り込みを計画している。取り込み完了時にファイルとローカル変更を記録する。
+- 原本: `vendor/sigma/emu/z80/{z80,cpu}.fs`、`vendor/sigma/emu/6502/bus.fs`、`vendor/sigma/LICENSE`、`vendor/sigma/VERSION`。Gitの固定blobから取得し、ローカル作業ツリーの変更は取り込まない。
+- 検査情報: `vendor/sigma/manifest.json` に各ファイルのGit blob IDとSHA-256を記録。
+- 実行用: `src/z80/bus.fs` と `src/z80/cpu.fs` は原本とバイト一致。`src/z80/z80.fs` はローダーの配置とINCLUDEをソースファイル相対に変更したもの。
+- 再取得: `python scripts/snapshot-sigma.py --source <SigmaのローカルGitチェックアウト>`。この補助は固定版の原本だけを更新し、実行用のローカル変更を上書きしない。
+
+MITの原文は `vendor/sigma/LICENSE` に保持する。以後、実行用ソースを修正したときはこの節へ変更内容を追記する。
 
 ## 仕様参照
 

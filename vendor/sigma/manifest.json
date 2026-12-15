@@ -1,0 +1,32 @@
+{
+  "upstream": "https://github.com/fukuyori/ForthSigma",
+  "revision": "1ebef4af1f6ae4713af9ce15a7d7a2860543969a",
+  "version": "0.15.3",
+  "files": [
+    {
+      "path": "LICENSE",
+      "git_blob": "a762842fe6d58daf20793eaec473827903963d37",
+      "sha256": "4e506bd0fb984e66c05f26d59f67d569f0c2d3c7a40829855631a5a9491bbe0a"
+    },
+    {
+      "path": "VERSION",
+      "git_blob": "1985d91413de88cf6eb3d3e033eb747cd1093f40",
+      "sha256": "fad958a3c5fecd33c2b2bc667b8ad8661fce304517d3167543e93761fd155599"
+    },
+    {
+      "path": "emu/6502/bus.fs",
+      "git_blob": "d0f1c9e4d5fa6464a76769969c696a1e48b94143",
+      "sha256": "fb010a691b90f002bf5cf39607c3658c2fe3b3e6657da8a0d5ec0908087a7a44"
+    },
+    {
+      "path": "emu/z80/cpu.fs",
+      "git_blob": "18b956ffd9e137790fd452ddc33ef4461e8254f6",
+      "sha256": "9e7a9b5d90b2b95a8f48c273584c6e9c8ff10a6236bf3c2c1065b6285942a342"
+    },
+    {
+      "path": "emu/z80/z80.fs",
+      "git_blob": "ed5b517f9b7d4134352af7411747eeae56aa8597",
+      "sha256": "4033e6623ee1ae0e2592ca5a01d9acc582f385b5a0586034a674998814da5f9d"
+    }
+  ]
+}
