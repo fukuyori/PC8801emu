@@ -1,6 +1,6 @@
 # Sigma画面upload adapter
 
-`src/host-window.fs`の`PC88-HOST-WINDOW`は、callerのopaque RGBA8画像を固定Sigmaの画面imageへuploadする独自Forth adapter（MIT）。今回2625はRAM上の変換とuploadのみで、SHOW、native window開始、HOST-FRAMEへの結線は行わない。window寿命とopt-in接続は2626、人工表示demoとメイン担当による実Windows GUI確認は2627へ分ける。
+`src/host-window.fs`の`PC88-HOST-WINDOW`は、callerのopaque RGBA8画像を固定Sigmaの画面imageへuploadする独自Forth adapter（MIT）。2625のRAM uploadに加え、2626でnative window寿命とHOST-FRAMEのopt-in接続を用意する。moduleを読み込んだだけではSHOW、window開始、callback変更は行わない。人工表示demoとメイン担当による実Windows GUI確認は2627へ分ける。
 
 ## 固定SigmaのAPIと形式
 
@@ -34,18 +34,46 @@ null、寸法、容量、入力長、重なり、UPLOADS上限を確認し、さ
 
 ## HEADLESSと時計
 
-moduleは既存HOSTがなければ読み込むが、HOST-CLOCK/RTC-SEED/INPUT/FRAME/PCMのいずれも書き換えない。既存fakeの値・入力・frame/PCM snapshotを維持する。GRAPHICS読み込みとRAM image操作を、native window表示成功とは区別する。
+moduleは既存HOSTがなければ読み込むが、読み込みとHW-SUBMITはHOST-CLOCK/RTC-SEED/INPUT/FRAME/PCMのいずれも書き換えない。既存fakeの値・入力・frame/PCM snapshotを維持する。明示HW-ATTACH時だけHOST-FRAMEを変更する。GRAPHICS読み込みとRAM image操作を、native window表示成功とは区別する。
 
 固定SigmaのUTIMEはUnix epoch microseconds、NTIMEはUnix epoch nanosecondsで、[words_system.zig](https://github.com/fukuyori/ForthSigma/blob/1ebef4af1f6ae4713af9ce15a7d7a2860543969a/src/core/words_system.zig#L230)からwall clock callbackへ接続される。`host_clock.zig`にはQPC/CLOCK_MONOTONICの内部APIがあるが、調査した公開語一覧では直接読むForth語を確認できなかった。このadapterはUTIME/NTIMEを単調HOST-CLOCKの代用にせず、仮想時計やfakeを変更しない。
+
+## Native windowとcallback binding（2626）
+
+| API | 契約 |
+|---|---|
+| `HW-OPEN ( context -- )` | capabilityを検査し、明示native表示を選んでwindowを開始。元drawing targetを復元。成功済み同一ownerへの再OPENはno-op |
+| `HW-ATTACH ( context -- )` | OPEN済みcontextをHOST-FRAMEへ接続。直前のcallbackだけを保存。同一contextへの再ATTACHは保存値を変えない |
+| `HW-DETACH ( -- )` | 現HOST-FRAMEが自wrapperのときだけ保存callbackへ戻し、bindingを解除。別ownerが差替え済みなら保持 |
+| `HW-PRESENT ( rgba bytes context -- shown )` | close countを先に確認。閉じられていればFALSEでupload/SHOWを行わず、それ以外はHW-SUBMIT→native SHOWしてTRUE |
+| `HW-CLOSED? ( context -- flag )` | OPEN前/正常CLOSE後はTRUE。OPEN中は保存close countとの差を確認して保持。再OPENは新baselineを取る |
+| `HW-CLOSE ( context -- )` | 自bindingをDETACHしてnative windowを閉じる。正常終了済みならno-op。他contextのwindowを閉じない |
+| `HW-PAINT-COUNTERS ( context -- submitted painted-through )` | native backendの提出位置と描画済み位置を照会 |
+| `HW-PAINT-WAIT ( ms context -- flag )` | 0..60000msの描画完了待ち。physical presentationの保証ではない |
+
+同時に1つのHW-OWNERがnative資源を持ち、別にHW-BINDINGがHOST-FRAMEの借用先を持つ。OPENだけではHOST-FRAMEを変えず、DETACHだけではwindowを閉じない。別contextをOPENする前に旧ownerをCLOSEする。active owner/bindingのcontextはHW-INITで消せない。context/stagingと保存callback xtを保持し、破棄やFORGETの前にDETACH/CLOSEする。
+
+HW-OPENはDISPLAY-WINDOWを明示し、サイズ・integer fit・smooth無効・keep-open無効を設定して初期imageをSHOWする。native capabilityがなければ−21。native startup失敗をterminal/Tkへfallbackして成功に見せない。window表示選択とSCREENはadapterの使用中に他用途から変更しない。native showの度にもDISPLAY-WINDOWを明示する。close/count/paint操作はSigmaのnative GFX語を使い、別Tk windowへ誤適用しない。
+
+SHOWは画像を非同期に提出する。`HW-PRESENT`のTRUEは提出までを表す。Sigmaではuser close後の次SHOWがwindowを再openできるため、先にclose countを調べ、closedならSHOWを呼ばない。HOST-FRAME wrapperはPRESENTの返値を捨てるので、application loopがCLOSED?を確認して終了する。adapterがschedulerや仮想時計を自動停止することはない。
+
+OPEN/PRESENTが失敗した場合は元エラーを保存してCLOSE cleanupする。cleanup成功ならownerを解放し、bindingも復元する。cleanup失敗ならownerとOPENを保持しFAILED=TRUEとし、別OPEN・ATTACH・PRESENTを拒否する。明示HW-CLOSEで再試行できる。LAST-ERRORは元の処理エラー、CLEANUP-ERRORはcleanupのエラーで、片方をもう片方で隠さない。再CLOSE成功後はLAST-ERROR=0となり、CLEANUP-ERRORは次OPENまで直前の記録を保持する。
+
+CLOSE単体の失敗もFAILED/owner保持となる。CLOSE時は先にDETACHし、その後別ownerが設定したHOST-FRAMEを復旧時に古いcallbackで上書きしない。通常HOST-CLOCK/RTC-SEED/INPUT/PCMには一切触れず、HEADLESSの値・queue・snapshotも変更しない。元callbackが借用していた領域の寿命はcallerが維持する。
+
+OS境界のDEFERはHW-NATIVE-AVAILABLE?、HW-NATIVE-OPEN、HW-NATIVE-SHOW、HW-NATIVE-CLOSE、HW-NATIVE-CLOSES、HW-NATIVE-FRAMES、HW-NATIVE-WAIT。通常は固定Sigmaのnative語に接続し、試験は全てmockへ差替える。productionで資源利用中にこれらを差替えない。
 
 ## 試験
 
 ```powershell
 .\.work\sigma-fixed\bin\sigma.exe --version
 .\.work\sigma-fixed\bin\sigma.exe tests/host/window-upload.fs
+.\.work\sigma-fixed\bin\sigma.exe tests/host/window-lifecycle.fs
 .\.work\sigma-fixed\bin\sigma.exe tests/time/headless.fs
 ```
 
 固定Sigma 0.15.3でupload183 checks、既存HEADLESS614 checks成功。8色をGFX-PGETで照合し、B/G/R/0のstaging実byte、640×200/400と画像サイズ変更、別drawing target保持、SCREEN clip解除、prefix/suffix guard、遅い位置のalpha不正・長さ/容量/null/overlap/未初期化・count上限での全保持を確認する。fake時計/RTCの値、固定入力、frame/PCMの内容とcallback同一性も検査する。
 
-全試験でWINDOW-OPEN?=FALSEを確認し、SHOWを実行していない。OSの実画面、描画完了counter、physical presentation、resize/close/focusの実操作は未確認。Windows GUI確認は後続demoをメイン担当が実行して別に記録する。
+native寿命はmock84 checks成功。callback単独保存/復元・他callback保持、idempotent OPEN/ATTACH、単一owner、close count→SHOW抑止、native capability拒否、startup/close query/SHOW/cleanup失敗とowner保持/明示再CLOSE、失敗後に別callback ownerへ変わった際の保護を検査する。mockのpaint counterとwaitも確認するが、OSの描画完了としては扱わない。
+
+upload試験はSHOWを実行せず、寿命試験はnative境界をmockにする。どちらもWINDOW-OPEN?=FALSE。実画面、実paint counter、physical presentation、resize/close/focusの実操作は未確認。Windows GUI確認は後続demoをメイン担当が実行して別に記録する。キーeventを消費したり、機種key matrixへ変換したり、focusによるpause政策を追加することもこの段階では行わない。
