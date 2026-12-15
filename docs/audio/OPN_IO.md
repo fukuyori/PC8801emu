@@ -58,7 +58,7 @@ constructorのprescale6と、既存ymfm engineのwarm resetは別である。ym2
 
 ## warm resetの範囲
 
-`OPN-WARM-RESET` は、address、prescale、NOW、hostのBUSY期限、callback設定、borrowed FM bindingを保持する。診断statusflagsとSSG raw16を0へ戻し、FMは既存FM-RESETでregister/周波数latch/phase/EG/operator key/SSG invert/channel feedback historyをresetするが、FM-EG-COUNTERだけを退避・復元する。未完captureのpending bookkeepingも0へ戻す。外部GPIO callbackは呼ばない。
+`OPN-WARM-RESET` は、address、prescale、NOW、hostのBUSY期限、callback設定、borrowed FM bindingを保持する。診断statusflagsとSSG raw16を0へ戻し、FMはFM-WARM-RESETでregister/周波数latch/phase/EG/operator key/SSG invert/channel feedback historyをresetし、FM-EG-COUNTERとprepare countを保持する。未完captureのpending bookkeepingも0へ戻す。外部GPIO callbackは呼ばない。
 
 固定ymfmのfm_engine.resetはEG counterを保持し、channel.resetは古い/新しいfeedbackとfeedback-inを0にする。operator.resetはphase0、attenuation1023、release、invert/key0に戻す。既存FM-RESETはcold resetなので単独ではEG counterも0になり、warmとしてはそのまま使えない。
 
@@ -82,3 +82,8 @@ python scripts/check-opn-bus.py --sigma <Sigma実行ファイル> --zig <Zig実�
 generated Forth、実行体、cacheは `.work/opn-bus/` に置く。原本manifest、compile/実行終了codeと完了行も検査する。referenceのC++は検証専用で、実行時音源へリンクしない。MAIN44/45は別のglue試験で確認し、この原本比較自体が音声波形、実timer/IRQの完成を意味するものではない。
 
 2598でwarm resetのFM初期化を `FM-WARM-RESET` へ接続し、EG counterに加えてprepare cadence counterも保持、dirty maskを7へ戻すようにした。raw SSG registerとstatusのreset、address/prescale/BUSY/外部callbackの保持は従来どおり。統合単体3726 checks、MAIN接続864 checks、既存native warm5445 rows exact/5負例を確認。prepareそのものの624000整数比較は [FM channel](FM_CHANNEL.md) を参照。
+
+
+2630で内部commit parts（OPN-DATA-DEADLINE/APPLY/FINISH、OPN-BUS-WARM-RESET）を分離した。公開API・104byte配置・従来callback時点は維持する。partsは外部用APIではない。新しい [front timedbus](OPN_TIMED_BUS.md) はOPT/OPHと接続し、timer modeの二重FM writeを避ける。timed binding中に原OPN/OPT/OPHのmutable APIや内部partsを直接呼ぶことは禁止し、OTB経由を使う。
+
+現在のOPN-WARM-RESETはFM-WARM-RESETへ委譲してEG counterとprepare countを保持する（初期のEG counterだけの手動退避は置換済み）。timed warmはOPT側がFM warmを所有し、OPN-BUS-WARM-RESETでSSG/statusのみclearする。後続MAIN/backend/PICの接続を今回のuntimed回帰へ含めない。

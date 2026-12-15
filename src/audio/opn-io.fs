@@ -58,10 +58,12 @@ OPN>SSG 16 + CONSTANT /OPN
  fm 0= opn 0= OR IF OPN-STATE-ERROR THROW THEN
  opn /OPN ERASE opn opn OPN>MARK + ! fm opn OPN>FM + !
  6 opn OPN>PRESCALE + ! ;
+: OPN-BUS-WARM-RESET ( opn -- )
+ OPN-CHECK DUP OPN>SSG + 16 ERASE 0 SWAP OPN>STATUS + ! ;
 : OPN-WARM-RESET { opn | fm -- }
  opn OPN-CHECK DROP opn OPN>FM + @ TO fm
  fm FM-WARM-RESET
- opn OPN>SSG + 16 ERASE 0 opn OPN>STATUS + ! ;
+ opn OPN-BUS-WARM-RESET ;
 : OPN-ADDRESS@ ( opn -- byte ) OPN-CHECK OPN>ADDRESS + @ ;
 : OPN-PRESCALE@ ( opn -- scale ) OPN-CHECK OPN>PRESCALE + @ ;
 : OPN-FM-DIVIDER ( opn -- clocks ) OPN-PRESCALE@ 12 * ;
@@ -100,19 +102,25 @@ OPN>SSG 16 + CONSTANT /OPN
 : OPN-STATUS@ { now opn -- byte }
  now opn OPN-TIME-CHECK now opn OPN>NOW + !
  opn OPN>STATUS + @ now opn OPN>BUSY-END + @ < IF 128 OR THEN ;
-: OPN-DATA! { value now opn | reg busy callback -- }
+: OPN-DATA-DEADLINE { now opn | busy -- deadline }
  now opn OPN-TIME-CHECK opn OPN-PRESCALE@ 32 * TO busy
- now OPN-TIME-MAX busy - > IF OPN-TIME-ERROR THROW THEN
- value 255 AND TO value opn OPN-ADDRESS@ TO reg 0 TO callback
+ now OPN-TIME-MAX busy - > IF OPN-TIME-ERROR THROW THEN now busy + ;
+\ Internal commit pieces: no callback is invoked before the whole bus state exists.
+: OPN-DATA-APPLY { value reg opn | callback -- output-xt }
+ 0 TO callback
  reg 16 < IF
   value opn OPN>SSG + reg + C!
   reg 14 >= IF reg 14 - opn OPN-PORT-OUTPUT? IF
    opn OPN>OUTPUT-A + reg 14 - CELLS + @ TO callback
   THEN THEN
- ELSE value reg opn OPN>FM + @ FM-WRITE THEN
- now busy + opn OPN>BUSY-END + ! now opn OPN>NOW + !
- \ External output is an observer of committed latch/BUSY/time. Its exception
- \ propagates without rolling back either chip state or external side effects.
+ ELSE value reg opn OPN>FM + @ FM-WRITE THEN callback ;
+: OPN-DATA-FINISH { now deadline opn -- }
+ deadline opn OPN>BUSY-END + ! now opn OPN>NOW + ! ;
+: OPN-DATA! { value now opn | deadline callback -- }
+ now opn OPN-DATA-DEADLINE TO deadline value 255 AND TO value
+ value opn OPN-ADDRESS@ opn OPN-DATA-APPLY TO callback
+ now deadline opn OPN-DATA-FINISH
+ \ External observer failure preserves latch/FM, BUSY and time.
  callback IF value now opn callback EXECUTE THEN ;
 PREVIOUS PREVIOUS DEFINITIONS
 BASE !
