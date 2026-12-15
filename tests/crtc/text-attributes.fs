@@ -36,7 +36,7 @@ VARIABLE T-DECOR VARIABLE T-COLOR VARIABLE T-CODE
  LOOP ;
 : PIXEL { x y -- byte } y 640 * x + FRAME + C@ ;
 \ Independent per-dot oracle: semigraphics are two columns of four blocks.
-: EXPECT { x lc | scale bits semi -- pixel }
+: EXPECT-DOT { x lc | scale bits semi -- flag }
  T-HEIGHT @ 200 / TO scale
  T-MODE @ 2 = IF T-COLOR @ $10 AND ELSE T-DECOR @ $80 AND THEN TO semi
  semi IF T-CODE @ ELSE
@@ -47,12 +47,16 @@ VARIABLE T-DECOR VARIABLE T-COLOR VARIABLE T-CODE
  lc T-HEIGHT @ T-ROWS @ / 1- = T-DECOR @ $20 AND 0<> AND OR IF 255 TO bits THEN
  T-DECOR @ 4 AND IF bits 255 XOR TO bits THEN
  semi IF x 4 / 4 * lc scale 2* / 4 MOD + 1 SWAP LSHIFT bits AND
- ELSE bits 7 x - RSHIFT 1 AND THEN
- IF T-MODE @ 2 = IF T-COLOR @ 5 RSHIFT 7 AND ELSE 7 THEN ELSE 0 THEN ;
+ ELSE bits 7 x - RSHIFT 1 AND THEN 0<> ;
+: EXPECT { x lc -- pixel }
+ x lc EXPECT-DOT IF T-MODE @ 2 = IF T-COLOR @ 5 RSHIFT 7 AND ELSE 7 THEN ELSE 0 THEN ;
+: MASK-PIXEL { x y -- flag }
+ SURFACE TEXT>MASK + y 80 * + x 8 / + C@ $80 x 7 AND RSHIFT AND 0<> ;
 : VERIFY-CHAR { slot | hs -- }
  T-COLS @ 40 = IF 2 ELSE 1 THEN TO hs
  T-HEIGHT @ T-ROWS @ / 0 DO 8 0 DO hs 0 DO
   slot 8 * J hs * + I + K PIXEL J K EXPECT S" exact attributed pixel" CHECK
+  slot 8 * J hs * + I + K MASK-PIXEL J K EXPECT-DOT S" exact opacity including black and decoration" CHECK
  LOOP LOOP LOOP ;
 : TEST-DECORATIONS ( -- )
  80 20 200 0 1 PREPARE

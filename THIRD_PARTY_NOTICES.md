@@ -82,9 +82,9 @@ TESTにはraw40bit一括carry・wrap、独立normal保持と元expiryへのcatch
 
 `src/characters.fs`は固定MAME `922fe7634458e210f17941c021cf597fa391323e`の`pc8801.cpp`（BSD-3-Clause、Angelo Salese）のmk2sr cgrom領域定義・8×8 layoutと、`pc8001.cpp`（BSD-3-Clause、Curt Coder / Angelo Salese）の行・bit順を参照した独自Forth実装です。原本コード・コメントの転載や逐語翻訳はせず、caller-owned借用source/APIと0/1 byte展開は新規MITコードです。ANK領域はkanji1 offset1000H/800Hを参照し、ROMデータを同梱・複製しません。16×16漢字I/Oとは分けて扱います。[ANK文字パターン](docs/CHARACTERS.md)に形式と検証を記録します。
 
-`src/text.fs`は同固定MAME `pc8001_base_state::draw_text`の表示位置・倍率・glyph後のblank scanlineという形式上の動作を参照し、caller-owned framebufferとraw DMA/ANK APIを接続する独自Forthコードです。40桁でraw偶数slotを選ぶこと、横2倍、24KHz相当の縦2倍と標準20/25行の配置を採用しました。原本コード・コメントの転載や逐語翻訳はなく、新規state/API/render処理はMIT。属性・cursor・FIFO/走査timingは後続です。[テキスト描画](docs/TEXT.md)にencoded geometryと部分frameの契約を記録します。
+`src/text.fs`のcaller-owned framebufferとraw DMA/ANK APIの接続、独自state/API/事前検査はMIT。40桁のraw偶数slot、横2倍、24KHz相当の縦2倍、標準20/25行の配置を採用しています。[テキスト描画](docs/TEXT.md)にencoded geometryと部分frameの契約を記録します。
 
-`src/text.fs`の属性導入後のdot生成・装飾優先順位・半図形maskと属性FIFO上限は、同固定MAME `pc8001.cpp::draw_text`と`upd3301.cpp`のcommand処理をForthへ移植したBSD-3-Clause派生部分です。copyright-holders: Curt Coder, Angelo Salese、条件・免責全文はソース先頭と`LICENSES/BSD-3-Clause-MAME.txt`に保持。caller-owned状態/API/事前検査はMIT。QUASI88は仕様照合のみです。palette0〜7単独では黒と透明を区別できないため、不透明maskの追加は後続タスクで扱います。
+`src/text.fs`のdot生成・装飾優先順位・半図形maskと属性FIFO上限は、同固定MAME `pc8001.cpp::draw_text`と`upd3301.cpp`のcommand処理をForthへ移植したBSD-3-Clause派生部分です。copyright-holders: Curt Coder, Angelo Salese、条件・免責全文はソース先頭と`LICENSES/BSD-3-Clause-MAME.txt`に保持。QUASI88は仕様照合のみです。palette0〜7とは別に埋込1bit不透明maskを追加し、黒のforegroundと透明backgroundを区別します。maskの状態/API/bitsetは独自MIT。MAME `palette.h`のalpha255と透明0は意味の確認に使い、そのコードは移植していません。cursor/blink・走査timingは後続です。
 
 ## MAME由来の第1水準漢字ROM I/O
 
