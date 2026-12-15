@@ -2,7 +2,7 @@
 
 `src/video-clock.fs`の`PC88-VIDEO-CLOCK`は、[走査時刻snapshot](VIDEO_TIME.md)と[仮想イベント](NOTIFICATIONS.md)を接続する独自Forth実装（MIT）。最大1件の次回eventでVRTC立上りとframe末尾を交互に処理し、[本体IRQ](IRQ_CPU.md)のsource1と[TEXTの明示phase](TEXT.md)へ反映する。pixel描画、DMA転送、WAITは実装しない。
 
-clock本体は設定snapshotを保持し、[再設定の基盤API](VIDEO_CONTROL.md)で保存VE/mask/Bの更新と走査原点の置換を行える。[VIDEO I/O](VIDEO_IO.md)のwrite observerへの自動接続とpending snapshot poolは後続2596/2597の範囲。CRTCを書き換えただけではclockの設定を変更しない。
+clock本体は設定snapshotを保持し、[再設定APIと通知pool](VIDEO_CONTROL.md)で保存VE/mask/Bの更新と走査原点の置換を行える。[VIDEO I/O](VIDEO_IO.md)のwrite observerとfuture MAIN queryはVCTL-MAIN-ATTACHで接続する。接続せずCRTCだけを書き換えた場合はclockの設定を変更しない。
 
 ## 採用した動作と根拠
 

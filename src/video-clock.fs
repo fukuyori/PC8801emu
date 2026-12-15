@@ -147,17 +147,21 @@ DEFER VC-FIRE \ ( occurrence-ns clock -- )
  ve mask rate clock VC-SHADOW!
  0 clock VC>INDEX + ! 0 clock VC>EDGE + ! FALSE clock VC>LEVEL + !
  next clock VC>NEXT + ! id clock VC>EVENT + ! ;
-: VC-VRTC? { now clock | timing delta remainder pixels -- flag }
- now TIME-NONNEGATIVE DROP clock VC-CHECK DROP clock VC>ACTIVE + @ 0= IF FALSE EXIT THEN
- clock VC>TIMING + VT-READY TO timing
+: VT-VRTC? { now timing | delta remainder pixels -- flag }
+ now TIME-NONNEGATIVE DROP timing VT-READY DROP
  now timing VT>ORIGIN + @ < IF FALSE EXIT THEN
  now timing VT>ORIGIN + @ - TO delta
  delta timing VT>HZ + @ NS-PER-SECOND TIME-SCALE/MOD TO pixels TO remainder
  remainder timing VT>HZ + @ + NS-PER-SECOND > IF pixels 1+ TO pixels THEN
  pixels timing VT>FRAME-PIXELS + @ MOD timing VT>HTOTAL + @ / timing VT>VVISIBLE + @ >= ;
+: VC-VRTC? { now clock -- flag }
+ now TIME-NONNEGATIVE DROP clock VC-CHECK DROP clock VC>ACTIVE + @ 0= IF FALSE EXIT THEN
+ now clock VC>TIMING + VT-VRTC? ;
+DEFER VC-QUERY \ ( now clock -- flag ); optional pending-geometry view.
+' VC-VRTC? IS VC-QUERY
 VARIABLE MAIN-VIDEO-CLOCK 0 MAIN-VIDEO-CLOCK !
 : VC-MAIN-VRTC? ( now -- flag )
- MAIN-VIDEO-CLOCK @ ?DUP IF VC-VRTC? ELSE DROP FALSE THEN ;
+ MAIN-VIDEO-CLOCK @ ?DUP IF VC-QUERY ELSE DROP FALSE THEN ;
 : VC-MAIN-ATTACH ( clock -- )
  SCHED-IDLE VC-CHECK MAIN-VIDEO-CLOCK ! ['] VC-MAIN-VRTC? IS MAIN-VRTC? ;
 PREVIOUS PREVIOUS PREVIOUS PREVIOUS PREVIOUS PREVIOUS

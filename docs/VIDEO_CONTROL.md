@@ -1,6 +1,6 @@
 # CRTC clock再設定の基盤
 
-`src/video-clock.fs`の`VC-SHADOW!`と`VC-REBASE`は、時刻付きCRTC設定を受けるための基盤API。`src/video-control.fs`の`PC88-VIDEO-CONTROL`は不変snapshotを16件まで保持し、MAIN通知eventとして適用する。独自Forth実装（MIT）であり、MAMEのC++を転載・逐語翻訳していない。2595はclock state、2596はpoolを扱う。MAIN OUT observerとfuture MAIN IN40のpending設定選択は2597で接続する。現在はOUTだけではclockは変わらない。
+`src/video-clock.fs`の`VC-SHADOW!`と`VC-REBASE`は、時刻付きCRTC設定を受けるための基盤API。`src/video-control.fs`の`PC88-VIDEO-CONTROL`は不変snapshotを16件まで保持し、MAIN通知eventとして適用する。独自Forth実装（MIT）であり、MAMEのC++を転載・逐語翻訳していない。2595はclock state、2596はpool、2597はMAIN OUT observerとfuture MAIN IN40のpending geometry選択を実装する。
 
 ## 点滅counterの採用根拠
 
@@ -50,7 +50,7 @@ callerは`/VIDEO-CONTROL` bytesをclockや入力VTと重ならない領域に確
 
 通知はclass1/device0。各atの順に適用し、同時刻はevent serial順。先に通知した将来設定が、後から通知した早いmarker設定より先に適用されることはない。旧clockのclass0期限はmarker以前まで保持され、同時刻のclass0 edgeもclass1設定通知より先に適用される。
 
-登録はCPU callback内から可能であり、clock自身のcallback中、停止中、scheduler未準備、controlの適用callback中は禁止する。登録はpool・queueの検査とevent予約のみでCPUを再帰実行しない。実OUT hookの結線とMAIN/SUB出所検査は後続2597。登録元は本体MAINのmarkerを渡す責任を持ち、この汎用APIだけでCPU出所を推定しない。
+登録はCPU callback内から可能であり、clock自身のcallback中、停止中、scheduler未準備、controlの適用callback中は禁止する。登録はpool・queueの検査とevent予約のみでCPUを再帰実行しない。汎用pool APIの登録元は本体MAINのmarkerを渡す責任を持つ。下記の実OUT hookとmonitor APIはCPU実行中ならMAIN出所を検査する。
 
 満杯では`VCTL-FULL-ERROR`（−9063）。無効引数は−9064、context/実行状態は−9062。queue・時刻・schedulerエラーは元の値を伝える。登録失敗ではpool、clock、TEXT、queueを変更しない。登録済みsnapshotを追い出して枠を空けない。
 
@@ -60,6 +60,37 @@ callerは`/VIDEO-CONTROL` bytesをclockや入力VTと重ならない領域に確
 
 machine resetのinitializerは`VCTL-STOP`→CPU/CRTC/TEXT/clock初期化の順に行う。`VCTL-INIT`は実行外専用なので、必要ならSCHED-RESET成功後に再INITし、その後VT/VCを明示STARTする。initializerが失敗してもSTOP済みのpoolは空であり、schedulerは未準備に残る。controlを消去する前に予約を取消すことをcallerの責任とする。
 
+## MAIN書込hookとmonitor rate
+
+MAIN VIDEOとRTCのport attach後、`VCTL-MAIN-ATTACH ( control -- )`をscheduler実行外で呼ぶ。準備済みclock VTと、VIDEO I/Oが借用するCRTCがclockのCRTCと同一であることを検査してから、単一のcontrolをMAIN write observerとVRTC queryへ接続する。DMA contextも既存VIDEO I/O APIで検査する。別CRTCへの失敗attachは以前のbindingを変えない。
+
+postwrite observerは既存VIDEO I/Oが取得したCYCLESのMAIN I/O開始markerをそのまま使い、以下を通知する。
+
+| 書込 | 通知 |
+|---|---|
+| OUT51 RESET/START/MASK | 書込後のVE/mask/BをSHADOW。周期を再開始しない |
+| OUT50 RESET parameter1完了（count2） | Bを含むSHADOW。未完成H/L/Rをgeometryへ採用しない |
+| OUT50 RESET parameter3完了（count4） | 現在のencoded geometryをVTへ確定し、marker原点のREBASE |
+| cursor/その他command、parameter0/2/4、OUT30、DMA | 今回はtiming通知なし。既存機器書込は継続 |
+
+`VCTL-RATE! ( at khz control -- id )`は15/24 kHz区分を明示変更するAPI。時刻at以前のbackend/pending確定geometryを選び、Hzとoriginだけを作業VTで置換してREBASEする。RESET途中のlive geometryから構成しない。VE/mask/Bは現在のCRTC設定を保存するため、P1で変わったBも保持する。atは呼出し元が用意した現在のMAIN markerまたは時刻順の機器設定時刻であり、後から過去のlive設定を復元するAPIではない。自動monitor検出やwallclock同期は行わない。
+
+作業VTはcontrol末尾の`WORK-TIMING`にあり、一時領域として次の設定生成で上書きされる。生成後の通知登録が失敗しても、使用中slot・clock・TEXTの設定は保持するが、作業VTは生成した値を残せる。postwrite observer失敗では、先に成功したlive CRTC/port書込は巻き戻さない。元エラーをCPU/schedulerへ伝えて実行を止め、通知を黙って捨てて続けない。
+
+## pending geometryの数学query
+
+`VCTL-TIMING-AT ( now control -- timing )`はbackend VTと、同世代・使用中・REBASE区分・at<=nowのslotから最新(time,id)を選ぶ。返すVTはborrowedで、次の適用・取消・設定生成・resetまでのみ有効。P1 SHADOWはgeometryを置換しない。取消したslotや旧世代は選ばず、将来のgeometryを早く選ばない。
+
+`VCTL-VRTC? ( now control -- flag )`は選んだVTを`VT-VRTC? ( now timing -- flag )`へ渡す。数学式は[既存clock query](VIDEO_CLOCK.md)と共通で、inactive/STOP中や選択した原点より前はFALSE。queryはpool、clock、queue、IRQ、CRTC status、phaseへ書き込まない。MAINの実IN40がglobal min NOWより先なら、pending geometryを数学viewだけに反映する。旧edgeと設定の適用はclass順のqueue配送まで保留する。
+
+過去geometryの履歴は保持しない。backendへ既に新geometryが適用された後に、それより古いnowを指定して旧設定の波形を復元する保証はない。実MAINのport markerが単調に進む通常経路を対象とする。既に実行済みstatus readを遡及修正する保証も加えていない。
+
+`VC-QUERY ( now clock -- flag )`は通常`VC-VRTC?`を呼ぶdeferred入口。MAIN attach時にpending対応を設定するが、接続controlと異なるclockは従来の`VC-VRTC?`へfallbackする。`VC-MAIN-ATTACH`の再実行は共通wrapperを使うためpending対応を失わない。VIDEO I/Oをunbindしたままのqueryは明示エラーとし、古い借用CRTCを黙って使わない。
+
+IO-RESET後はMAIN/SUB I/O、VIDEO、RTCを必要に応じ再attachし、最後に`VCTL-MAIN-ATTACH`を呼ぶ。RTC ports resetはMAIN-VRTC?を解除し、VIDEO ports resetはwrite observerを解除するため、この手順が必要。既存poolを取消さず再attachできる。
+
+`VCTL-MAIN-DETACH ( -- )`は実行外でMAINのcontrol/clock借用globalを0にし、queryを通常clock用、write observerをno-opへ戻す。clockやpoolは止めない。借用領域を破棄・再利用する前にDETACHし、別途STOP/CLEARでqueueの参照も除く。単一bindingを明示交換する設計であり、別の利用者が設定したobserverを自動chainする機能はない。DETACH後は通常のVC-MAIN-ATTACHも利用できる。MAIN-PORT40-HOOKには触れない。
+
 ## 検証
 
 固定Sigma 0.15.3（`.work/sigma-fixed/bin/sigma.exe`）で次を実行する。
@@ -67,9 +98,12 @@ machine resetのinitializerは`VCTL-STOP`→CPU/CRTC/TEXT/clock初期化の順�
 ```powershell
 .\.work\sigma-fixed\bin\sigma.exe tests/crtc/control.fs
 .\.work\sigma-fixed\bin\sigma.exe tests/crtc/control-pool.fs
+.\.work\sigma-fixed\bin\sigma.exe tests/crtc/control-io.fs
 .\.work\sigma-fixed\bin\sigma.exe tests/crtc/clock.fs
 ```
 
 control 90 checks、既存clock 4209 checks成功。B変更前後の独立counter/phase、短縮時の等号条件、VE凍結、15→24 rate再原点化、frame/sink/世代保持、遅配と同時刻class順、満杯/serial枯渇/次期限overflowでclock/TEXT/queue全体保持、無効引数、CPU/自己callback拒否、世代/独立counter上限停止を確認した。長期counter試験は人工CPU時刻のcatch-upであり、全frameを実CPUで実行した測定ではない。実ROM・実機波形・自動I/O再設定は未検証。
 
 pool 118 checks成功。snapshotコピーと入力VT変更、旧geometryのmarker前edge、timestamp/同key serial順、16件上限、取消/slot再利用/stale ID、queue満杯とserial枯渇時の全体保持、無効引数/backdate、世代変更/raw STOP/control STOP、適用失敗の診断と解放、reset成功/失敗、2poolの取消・slot非混在を確認した。人工MAIN実OUT命令は7TのI/O markerを保存し、命令中はB未変更、11Tで命令完了し、scheduler配送後にBが変わることを検査する。これは検証専用handlerであり、自動VIDEO I/O hookの実装完了を意味しない。
+
+control-io 6065 checks成功。実OUTのRESET/P1/P3と実IN40を接続し、旧geometryではlow・pending geometryではhighとなるmarkerで、IRQ未配送のまま正しいbit5を読む。旧edgeの維持、START/MASKの周期保持、partial RESET中のmonitor rate、同時刻serial選択、取消/世代除外、6000時刻の期待geometry選択とquery完全非破壊、再attach/DETACH/別clock fallback、MAIN/SUB guard、pool満杯時のpostwrite失敗を検査する。実ROM・実機波形・pixel描画・DMA転送はこの試験に含めない。
