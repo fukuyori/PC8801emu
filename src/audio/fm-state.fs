@@ -41,7 +41,11 @@ FM-EG-COUNTER CELL+ CONSTANT FM-CHANNELS
 FM-CHANNELS 3 /FM-CHANNEL * + CONSTANT FM-OPERATORS
 16 CELLS CONSTANT /FM-OPERATOR
 FM-OPERATORS 12 /FM-OPERATOR * + CONSTANT /FM
-\ Channel cells: key mask, algorithm, feedback, five reserved.
+\ Channel cells: key mask, algorithm, feedback, FB older/newer/in/pending, one reserved.
+3 CELLS CONSTANT FM-CH-FB-OLDER
+4 CELLS CONSTANT FM-CH-FB-NEWER
+5 CELLS CONSTANT FM-CH-FB-IN
+6 CELLS CONSTANT FM-CH-FB-PENDING
 \ Operator cells: normal key, phase, EG attenuation/stage/applied-key/invert, ten reserved.
 1 CELLS CONSTANT FM-OP-PHASE
 2 CELLS CONSTANT FM-OP-EG-ATTEN

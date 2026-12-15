@@ -50,9 +50,9 @@ release rate（RR*4+2へkeyscaleを加算し最大63）、releaseの線形増分
 
 `src/audio/fm-operator.fs`のquiet判定、EG+TLの1023 clamp、対数波形・減衰からの線形振幅と符号付与は、固定ymfm `fm_operator::compute_volume/envelope_attenuation`の非SSG-EG・非LFO OPN範囲をForthへ翻訳したBSD-3-Clause派生です。Copyright (c) 2021, Aaron Giles、条件・免責全文をForth先頭に保持。独自getter・PREPARE/EG/phase tick接続と検証wrapperはMIT。原本C++はオフライン照合専用です。raw operator値とDAC後値を区別し、孤立条件を確認した4ケースでnative72clock更新/4clock保持も整数exact照合しました。algorithm/feedback、CSM、SSG-EGとhost audioは後続です。[単一FMオペレータ](docs/audio/FM_OPERATOR.md)に範囲を記録します。
 
-`src/audio/fm-channel.fs`のalgorithm0〜3接続、modulator合計後のsigned half shift、位相変調とO4出力shiftは、同固定ymfm `fm_channel::output_4op`のFB0/OPN範囲をForthへ翻訳したBSD-3-Clause派生です。Copyright (c) 2021, Aaron Giles、条件・免責全文をForth先頭に保持。独自の純粋getter、caller-owned CLOCK接続・未対応事前検査と検証wrapperはMIT。原本C++はオフライン照合専用です。O4単独carrierにはclipmaxへの無条件clipを加えません。algorithm4〜7とFB履歴は後続です。[FMチャネル](docs/audio/FM_CHANNEL.md)に範囲を記録します。
+`src/audio/fm-channel.fs`のalgorithm0〜7接続、modulator合計後のsigned half shift、位相変調と出力shiftは、同固定ymfm `fm_channel::output_4op`からForthへ翻訳したBSD-3-Clause派生です。Copyright (c) 2021, Aaron Giles、条件・免責全文をForth先頭に保持。独自の純粋getter、caller-owned CLOCK接続・事前検査と検証wrapperはMIT。原本C++はオフライン照合専用です。[FMチャネル](docs/audio/FM_CHANNEL.md)に範囲を記録します。
 
-algorithm4〜7も同じ`output_4op`から追加し、routingとcarrier合成を分離しました。各carrierを個別にsigned shiftし、O4を初期値として必要なO1/O2/O3を順に加え、追加のたびに`[-clipmax-1, clipmax]`へclipする原本順を保持します。BSD-3-Clause、Copyright (c) 2021, Aaron Giles、条件・免責全文はForth先頭に保持。独自API・純粋getterと検証wrapperはMIT。全8algorithm/3chと既存8ケースのPCM比較へ拡張し、FB履歴・CSM・SSG-EGは後続です。
+routingとcarrier合成を分離し、各carrierを個別にsigned shiftします。O4を初期値として必要なO1/O2/O3を順に加え、追加のたびに`[-clipmax-1, clipmax]`へclipする原本順を保持します。O4単独carrierには無条件clipを加えません。同原本`fm_channel::clock/output_4op`由来の2段feedback履歴shiftとFB1〜7のO1変調も追加しました。独自配置はchannel予約cell3〜6をolder/newer/in/pendingへ割り当て、純粋getterを保つ明示CAPTUREと順序検査を加えたMIT部分です。FB0でも毎tick保存し、KEY/周波数変更で履歴をresetしません。原本の公開6byte状態と実ym2203 native波形へ照合し、CSM・SSG-EGは後続です。
 
 `src/audio/opn-io.fs`のaddress/data/status、BUSY、SSG port方向とprescalerは、同固定ymfm `ymfm_opn.cpp/ymfm_ssg.cpp/.h`からForthへ移したBSD-3-Clause派生物です。Copyright (c) 2021, Aaron Giles、条件・免責全文をForth先頭に保持。独自104byte配置、borrowed FM、整数chipclock検査、callbackのcommit契約はMIT。timer/IRQ・SSG波形とwarm reset/MAIN配線はこの段階では未接続です。[OPN I/O](docs/audio/OPN_IO.md)に採用範囲を記録します。
 

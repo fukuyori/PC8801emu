@@ -1,6 +1,6 @@
 # Forth FMレジスタ状態（2477）
 
-`src/audio/fm-state.fs` はYM2203の3チャネル・12オペレータのレジスタ状態を扱う。このファイル自体は波形・位相・EGの進行を行わない。位相の独立更新は [FM_PHASE.md](FM_PHASE.md)（2479）に追加した。attack/decay/sustain/releaseのEG進行は [FM_ENVELOPE.md](FM_ENVELOPE.md)（2480〜2482）に追加した。波形、CSMの自動キー、タイマー、BUSY、IRQ、SSGの動作は後続。C++を実行時にリンクしない。
+`src/audio/fm-state.fs` はYM2203の3チャネル・12オペレータのレジスタ状態を扱う。このファイル自体は波形・位相・EGの進行を行わない。位相の独立更新は [FM_PHASE.md](FM_PHASE.md)（2479）に追加した。attack/decay/sustain/releaseのEG進行は [FM_ENVELOPE.md](FM_ENVELOPE.md)（2480〜2482）に追加した。単一operatorと全8algorithm/feedbackは [FM_CHANNEL.md](FM_CHANNEL.md)（2483〜2486）で扱う。CSMの自動キー、タイマー、BUSY、IRQ、SSGの動作は後続。C++を実行時にリンクしない。
 
 ## APIと配置
 
@@ -21,7 +21,7 @@
 
 channel=0..2、slot=0..3、register/value=0..255。範囲外や不正なparameter baseは `FM-ARGUMENT-ERROR` (-8900)。書込み引数の検証は状態変更より先に行う。contextポインタの有効性・確保サイズは呼出側の責任。
 
-配置定数はバイト単位。先頭256バイトが有効レジスタ像、`FM-LATCHES` から2CELLが通常/特殊の共有上位ラッチ。続く `FM-EG-COUNTER` (=272byte) の1CELLが全operator共通のuint32 EG x.2カウンタ。`FM-CHANNELS` から3個の `/FM-CHANNEL` (=8CELL)：キーmask、algorithm、feedback、予約5CELL。`FM-OPERATORS` から論理channel-major・slot順の12個の `/FM-OPERATOR` (=16CELL)：通常key Boolean、`FM-OP-PHASE` (=1CELL) のuint32位相、cell2..5にEG attenuation/stage/applied normal-key/inverted（最後はSSG-EG後続用）、予約10CELL。`/FM` はSigmaの8バイトCELLで **2008バイト**（2480で2000から拡張）。予約領域はresetで0にし、今回のwriteでは更新しない。将来の拡張を可能にする余白であり、実機内部状態の配置を表さない。
+配置定数はバイト単位。先頭256バイトが有効レジスタ像、`FM-LATCHES` から2CELLが通常/特殊の共有上位ラッチ。続く `FM-EG-COUNTER` (=272byte) の1CELLが全operator共通のuint32 EG x.2カウンタ。`FM-CHANNELS` から3個の `/FM-CHANNEL` (=8CELL)：キーmask、algorithm、feedback、FB older/newer/in/capture-pending（cell3..6）、予約1CELL。`FM-OPERATORS` から論理channel-major・slot順の12個の `/FM-OPERATOR` (=16CELL)：通常key Boolean、`FM-OP-PHASE` (=1CELL) のuint32位相、cell2..5にEG attenuation/stage/applied normal-key/inverted（最後はSSG-EG後続用）、予約10CELL。`/FM` はSigmaの8バイトCELLで **2008バイト**（2480で2000から拡張）。予約領域はresetで0にし、今回のwriteでは更新しない。将来の拡張を可能にする余白であり、実機内部状態の配置を表さない。
 
 2480ではglobal counter1CELLを追加したため、FM-CHANNELS以降のoffsetは8byte移動した。callerは再ロードした `/FM` と配置定数で領域を再確保する。旧raw contextの保存互換は対象外。EGステージ定数と配置定数は循環includeを避けるためfm-state.fsに置く。
 
@@ -45,3 +45,6 @@ PowerShellで `& ./.work/sigma-fixed/bin/sigma.exe tests/audio/fm-state.fs`。
 初回実行版はSigma **0.15.2**だった。その後 [固定版検証記録](../VALIDATION.md) の新ビルドSigma **0.15.3** で **2380 checks, 0 failures** を再確認した。2479の位相領域割当て後も2380項目を再実行し成功。位相更新の新規試験79項目は [FM_PHASE.md](FM_PHASE.md) に別記する。`python scripts/snapshot-ymfm.py --verify` も原本10ファイルの一致を確認した。
 
 全領域reset、2contextの非混在、全12slot・全7parameter groupの対応、通常キーON/OFF・無効ch・OPNA bit、共有highラッチと通常/特殊の独立、特殊周波数4slot、64通りのALG/FB、引数拒否時の不変性を試験する。2480ではreset期待をEG初期値へ更新し、予約領域を含む全byteも検査して **2412 checks, 0 failures** を確認した。レジスタ状態試験とattack原本比較の結果は区別し、後者は [FM_ENVELOPE.md](FM_ENVELOPE.md) に記録する。合成音声・実機・EG全段階は未検証。
+
+
+2486ではchannel予約cell3..6を `FM-CH-FB-OLDER / FM-CH-FB-NEWER / FM-CH-FB-IN / FM-CH-FB-PENDING` と命名した。構造サイズ・offsetは移動せず `/FM`=2008のまま。reset値は全4field=0で、既存state試験 **2412 checks, 0 failures** を保持する。CLOCK→getter→CAPTUREの順序はFM_CHANNEL.mdに従う。
