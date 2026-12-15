@@ -54,11 +54,11 @@ MAMEの上記2ファイルはBSD-3-Clauseで、著作権者表示は順にAngelo
 
 `src/physical_key_map.zig` L22のWindows表ではmake code0x29がscan53へ対応する。[固定scan表](https://github.com/fukuyori/ForthSigma/blob/1ebef4af1f6ae4713af9ce15a7d7a2860543969a/src/physical_key_map.zig#L22) よって、この固定APIでUS graveキーを対応表へ追加するだけでは、nativeの押下・解放を利用できるという保証にならない。QUASIのgrave→Yen代用も、そのまま実用可能とは言えない。USのbackquote/tilde入力やYen代用を必要とする方式では、別のsupportedキーによる明示的代用か、Sigma側対応を別途決める必要がある。
 
-Sigmaの修正、terminal文字入力へのfallback、OS配列の自動判定は行わない。native poll/resyncは独立adapterで扱い、実device検証とは区別する。MAIN時刻付き入力は別のKI/KIP/KIO moduleで接続済み。2689のmomentary修飾キーは次節、物理かな/Caps toggleは2690で扱う。
+Sigmaの修正、terminal文字入力へのfallback、OS配列の自動判定は行わない。native poll/resyncは独立adapterで扱い、実device検証とは区別する。MAIN時刻付き入力は別のKI/KIP/KIO moduleで接続済み。2689のmomentary修飾キーは次節、物理かな/Caps toggleは2690でKH層へ接続した。
 
 ## 採用したUS物理profile
 
-`PC88-KEYBOARD-PROFILE`の`KP-USE-US-PHYSICAL ( host -- )`で明示選択する。`KP-US-PHYSICAL-MAP ( -- addr bytes )`は借用用の読取専用256byte表を返す。書き換えてはならない。load時にCOMMONを独立表へコピーし、次の記号・代用12入力とmomentary16入力を追加する。KH-INITはCOMMONへ戻る。profile切替はKH-MAP!へ委譲し、未対応scanを含めた全入力源・source count・matrixがall-upでなければ拒否する。
+`PC88-KEYBOARD-PROFILE`の`KP-USE-US-PHYSICAL ( host -- )`で明示選択する。`KP-US-PHYSICAL-MAP ( -- addr bytes )`は借用用の読取専用256byte表を返す。書き換えてはならない。load時にCOMMONを独立表へコピーし、次の記号・代用12入力、momentary16入力、toggle2入力を追加する。KH-INITはCOMMONへ戻る。profile切替はKH-MAP!へ委譲し、未対応scanを含めた全入力源・source count・matrixがall-upでなければ拒否する。
 
 | Sigma physical scan | PC88 target |
 |---|---|
@@ -74,9 +74,12 @@ Sigmaの修正、terminal文字入力へのfallback、OS配列の自動判定は
 | 68 / 69（F11 / F12） | STOP / COPY |
 | 77（End） | HELP |
 | 75 / 78（PageUp / PageDown） | ROLL-DOWN / ROLL-UP |
+| 63 / 64（F6 / F7） | KANA / CAPS（aggregate downでvirtual反転） |
 
 Insert→Yenは今回の資源制約を踏まえた独自の代用方針で、QUASI既定とは異なる。Delete→underscore位置はMAMEのDEL代用を参考にする。右Ctrlはunderscore代用に奪わず、左右CtrlをCTRLの2sourceへ割当てる。Backspace42→PC88 DEL-INSはCOMMONのまま。scan53（grave）、50、100、135、137は未割当て。US刻印のbackquote/tildeを文字として直接入力するprofileではない。
 
-COMMONは64scan/63基本IDのまま、明示US profileは92scan/88targetとなる。KB層の90targetのうちKANA/CAPSの2つは物理未接続で、F6/F7は2690まで未割当て。Return40/KPEnter88と左右修飾キーはsourceを集約する。利用者は特殊キー割当の案1（F1..F5の名称一致、STOP=F11、COPY=F12）を明示選択した。MAME上段位置優先表との違いは利用者選択による。文字比較表は行列定義の説明で、BASIC文字出力を実証した結果ではない。
+COMMONは64scan/63基本IDのまま、明示US profileは94scan/90targetとなる。KANA/CAPSの2つはF6/F7で接続し、KHだけで物理toggleを解釈する。OS Caps Lock57はこのprofileでは未割当て。Return40/KPEnter88と左右修飾キーはsourceを集約する。利用者は特殊キー割当の案1（F1..F5の名称一致、STOP=F11、COPY=F12）を明示選択した。MAME上段位置優先表との違いは利用者選択による。文字比較表は行列定義の説明で、BASIC文字出力を実証した結果ではない。
 
 2689の固定Sigma0.15.3で`tests/keyboard/us-profile.fs`は1389 checks成功。独立期待表による256scan全比較、88target到達（90supportと混同しない）、92scan押下解放、Enter集約、2context、押下中切替の全状態保持、snapshot、custom map、KH-INIT COMMON互換を確認した。special.fsは136 checksで、左右修飾キーの全press/release順、特殊キーの実IN、Shift+英字/矢印/f1、HEADLESSのかな/Caps直接virtual設定を人工検証した。2689 keyboard全9試験8847 checks成功。2667の基本US実操作確認と、今回の追加特殊キーの実操作未確認を区別する。
+
+2690の固定Sigma0.15.3試験はUS profile1399、special138、toggle100 checks成功。全256mapと独立90target maskを照合し、toggleだけはphysical release後もvirtual ONを保持、次downでOFFという期待を分離した。keyboard全10試験8959 checks成功。snapshotは既知virtual latchを維持し、未知press履歴を再現しない。今回の特殊キー物理操作は未確認で、2691へ分ける。

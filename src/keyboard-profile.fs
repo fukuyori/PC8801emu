@@ -13,13 +13,14 @@ KB-SEMICOLON 51 (KP-US!) KB-COLON 52 (KP-US!)
 KB-COMMA 54 (KP-US!) KB-PERIOD 55 (KP-US!) KB-SLASH 56 (KP-US!)
 \ Explicit substitutes: Insert -> Yen, Delete -> underscore-position.
 KB-YEN 73 (KP-US!) KB-UNDERSCORE 76 (KP-US!)
-\ Approved US function-name policy; KANA/CAPS physical toggles are separate.
+\ Approved US function-name policy; KH handles KANA/CAPS physical toggles.
 KB-SHIFT 225 (KP-US!) KB-SHIFT 229 (KP-US!)
 KB-CTRL 224 (KP-US!) KB-CTRL 228 (KP-US!)
 KB-GRAPH 226 (KP-US!) KB-GRAPH 230 (KP-US!)
 KB-F1 58 (KP-US!) KB-F2 59 (KP-US!) KB-F3 60 (KP-US!) KB-F4 61 (KP-US!) KB-F5 62 (KP-US!)
 KB-STOP 68 (KP-US!) KB-COPY 69 (KP-US!) KB-HELP 77 (KP-US!)
 KB-ROLL-DOWN 75 (KP-US!) KB-ROLL-UP 78 (KP-US!)
+KB-KANA 63 (KP-US!) KB-CAPS 64 (KP-US!)
 : KP-US-PHYSICAL-MAP ( -- addr bytes ) (KP-US-PHYSICAL) KH-SCANS ;
 : KP-USE-US-PHYSICAL ( host -- ) >R KP-US-PHYSICAL-MAP R> KH-MAP! ;
 PREVIOUS PREVIOUS PREVIOUS DEFINITIONS

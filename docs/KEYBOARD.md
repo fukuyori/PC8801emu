@@ -2,7 +2,7 @@
 
 `src/keyboard.fs`の`PC88-KEYBOARD`は、caller-owned contextへactive-lowの16行×8bitを保持する独立Forth実装（MIT）。固定MAMEの行列という仕様事実を参照し、C++コードやhost key割当処理を転載・逐語翻訳していない。
 
-host scanの集約・native入力・MAIN I/O・仮想時刻は別module。2689で90targetとUS momentary profileを追加したが、このKB moduleはvirtual状態setterだけであり、window/CPU/scheduler/HOST callbackを変更しない。物理かな/Caps toggleは2690、focus境界は2418へ分ける。
+host scanの集約・native入力・MAIN I/O・仮想時刻は別module。2689で90targetとUS momentary profileを追加したが、このKB moduleはvirtual状態setterだけであり、window/CPU/scheduler/HOST callbackを変更しない。物理かな/Caps toggleはKH側で2690により接続した。focus境界は2418へ分ける。
 
 ## 採用資料とactive-low
 
@@ -14,7 +14,7 @@ host scanの集約・native入力・MAIN I/O・仮想時刻は別module。2689�
 
 **key ID = row×8 + bit番号**、範囲0..127。これはASCII/UnicodeやSigma USB scanではない。例えばKB-Aは17、ASCIIの65を渡すとKB-UPの位置になる。呼出し側はnamed KB定数または明示対応表を使う。対応表とsupport maskは読取専用として扱い、書き換えない。
 
-次表は左からbit0..7。`未使用`はmkIISR行列へ割当てない位置である。かな/Capsもvirtual状態を直接設定できるが、物理toggleはKH側の後続2690で接続する。
+次表は左からbit0..7。`未使用`はmkIISR行列へ割当てない位置である。かな/Capsもvirtual状態を直接設定できる。物理toggleはKH側でだけ処理する。
 
 | row | bit0 | bit1 | bit2 | bit3 | bit4 | bit5 | bit6 | bit7 |
 |---|---|---|---|---|---|---|---|---|
@@ -63,4 +63,4 @@ contextと他のbufferを重ねず、使用中は有効なまま保持する。i
 .\.work\sigma-fixed\bin\sigma.exe tests/keyboard/basic.fs
 ```
 
-2689の固定Sigma 0.15.3で3728 checks成功。全128 IDのsupport対応とreserved拒否、90target各々の正確なrow/bitと他15行保持、press/release/queryと重複操作、全supported同時押し後の個別release、英字・数字・テンキーnamed ID、上下左右の別行、通常/テンキーの独立、未使用FF、全解放、二context非混在、guard、無効引数時の全state保持を検査する。KB単体試験ではhost key、I/O命令、仮想時刻queue、物理実操作を扱わない。別のspecial.fsはmomentaryの複数sourceと実MAIN INまで人工検証する。focus policyと物理toggleは後続。
+2689の固定Sigma 0.15.3で3728 checks成功。全128 IDのsupport対応とreserved拒否、90target各々の正確なrow/bitと他15行保持、press/release/queryと重複操作、全supported同時押し後の個別release、英字・数字・テンキーnamed ID、上下左右の別行、通常/テンキーの独立、未使用FF、全解放、二context非混在、guard、無効引数時の全state保持を検査する。KB単体試験ではhost key、I/O命令、仮想時刻queue、物理実操作を扱わない。別のspecial.fsはmomentaryの複数sourceと実MAIN INまで人工検証する。物理toggleの人工試験はtoggle.fs、実操作とfocus policyは後続。

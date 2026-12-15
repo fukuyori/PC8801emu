@@ -76,6 +76,7 @@ CREATE (KH-COMMON-MAP) KH-SCANS ALLOT
  KH-SCANS 0 DO map I + C@ DUP KH-UNMAPPED <> IF KB-SUPPORTED? 0= IF KH-ARGUMENT-ERROR THROW THEN ELSE DROP THEN LOOP
  host KH-ALL-UP? 0= IF KH-STATE-ERROR THROW THEN map host KH>MAP + ! ;
 : KH-SINK! ( xt host -- ) KH-READY KH>SINK + ! ;
+: KH-TOGGLE? ( id -- flag ) DUP KB-KANA = SWAP KB-CAPS = OR ;
 : (KH-APPLY) { scan kind host | pressed old id mapped count address mask edge sink -- }
  kind KH-PRESS = TO pressed scan host KH-HELD? TO old
  old pressed = IF EXIT THEN scan host KH-MAP TO mapped TO id
@@ -90,6 +91,9 @@ CREATE (KH-COMMON-MAP) KH-SCANS ALLOT
  host KH>HELD + scan 3 RSHIFT + TO address 1 scan 7 AND LSHIFT TO mask
  address C@ pressed IF mask OR ELSE mask INVERT AND THEN address C!
  scan host KH>LAST-SCAN + ! kind host KH>LAST-KIND + !
+ edge id KH-TOGGLE? AND IF
+  pressed IF id host KH-KEYBOARD@ KB-HELD? 0= TO pressed ELSE FALSE TO edge THEN
+ THEN
  edge IF id pressed host KH-KEYBOARD@ KB-KEY!
   host KH>SINK + @ TO sink sink IF id pressed host sink EXECUTE THEN
  THEN ;
@@ -107,9 +111,11 @@ CREATE (KH-COMMON-MAP) KH-SCANS ALLOT
  KH-SCANS 0 DO
   I host KH-HELD? IF I host KH-MAP IF
    TO id 1 host KH>COUNTS + id CELLS + +!
-   id TRUE host KH-KEYBOARD@ KB-KEY!
+   id KH-TOGGLE? 0= IF id TRUE host KH-KEYBOARD@ KB-KEY! THEN
   ELSE DROP THEN THEN
  LOOP
+ KB-KANA old 8 + C@ $20 AND 0= host KH-KEYBOARD@ KB-KEY!
+ KB-CAPS old 10 + C@ $80 AND 0= host KH-KEYBOARD@ KB-KEY!
  -1 host KH>LAST-SCAN + ! 3 host KH>LAST-KIND + !
  host KH>SINK + @ TO sink
  sink IF KB-ID-LIMIT 0 DO I KB-SUPPORTED? IF

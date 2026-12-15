@@ -46,8 +46,8 @@ CREATE MOMENTARY-MASKS 2 C, 4 C, 8 C, 16 C, 32 C, 1 C, 16 C, 8 C, 2 C, 1 C,
  KB-KANA KEYS KB-RELEASE KB-KANA KEYS KB-HELD? FALSE S" virtual KANA release directly clears" CHECK
  KB-CAPS KEYS KB-PRESS KB-CAPS KEYS KB-PRESS KB-CAPS KEYS KB-HELD? TRUE S" virtual CAPS press does not toggle" CHECK
  KEYS KB-RELEASE-ALL KB-CAPS KEYS KB-HELD? FALSE S" explicit virtual all-release clears CAPS" CHECK
- 63 HOST KH-MAP FALSE S" F6 physical toggle waits for2690" CHECK DROP
- 64 HOST KH-MAP FALSE S" F7 physical toggle waits for2690" CHECK DROP ;
+ 63 HOST KH-MAP TRUE S" F6 maps KANA physical toggle" CHECK KB-KANA S" F6 target ID" CHECK
+ 64 HOST KH-MAP TRUE S" F7 maps CAPS physical toggle" CHECK KB-CAPS S" F7 target ID" CHECK ;
 : PAIR-CASE { left right id press-order release-order | first second up-first up-second expected -- }
  FRESH KIP-NATIVE PUMP KIP-SOURCE!
  press-order IF right TO first left TO second ELSE left TO first right TO second THEN
