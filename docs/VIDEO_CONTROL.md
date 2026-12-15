@@ -1,6 +1,6 @@
 # CRTC clock再設定の基盤
 
-`src/video-clock.fs`の`VC-SHADOW!`と`VC-REBASE`は、時刻付きCRTC設定を受けるための基盤API。独自Forth実装（MIT）であり、MAMEのC++を転載・逐語翻訳していない。今回2595はclock stateまでを扱う。pending snapshot pool、MAIN OUT observer、future MAIN IN40のpending設定選択は2596/2597で接続する。現在はOUTだけではclockは変わらない。
+`src/video-clock.fs`の`VC-SHADOW!`と`VC-REBASE`は、時刻付きCRTC設定を受けるための基盤API。`src/video-control.fs`の`PC88-VIDEO-CONTROL`は不変snapshotを16件まで保持し、MAIN通知eventとして適用する。独自Forth実装（MIT）であり、MAMEのC++を転載・逐語翻訳していない。2595はclock state、2596はpoolを扱う。MAIN OUT observerとfuture MAIN IN40のpending設定選択は2597で接続する。現在はOUTだけではclockは変わらない。
 
 ## 点滅counterの採用根拠
 
@@ -31,9 +31,34 @@ REBASEはframe/Vblank合計、点滅counter/phase、frame sink、発生/適用�
 
 REBASEは引数・関連context・次期限を検査し、新eventの登録成功後に旧eventを取消して新snapshotを公開する。queue満杯、serial枯渇、期限overflow、順序違反等で登録に失敗すれば、旧clock、TEXT、旧eventをそのまま保持する。満杯時は旧slotを先に空けて処理を続けない。登録後のclock更新にはcallback実行や追加event登録はない。
 
-GENERATIONは初回INITで0、認識済みclockの再INITとSTART成功ごとに1増える。REBASE/SHADOW/STOPは世代を変えない。後続pending通知は世代とSTOP-REQUESTを使って失効を判断する予定であり、今回pool処理は未実装。世代上限ではINIT/STARTを変更前に拒否するが、STOPによる予約取消しは引き続き可能。
+GENERATIONは初回INITで0、認識済みclockの再INITとSTART成功ごとに1増える。REBASE/SHADOW/STOPは世代を変えない。pending通知は世代とSTOP-REQUESTを使って失効を判断する。世代上限ではINIT/STARTを変更前に拒否するが、STOPによる予約取消しは引き続き可能。
 
 この原子性は設定APIの失敗に対するもの。配送callbackでcounter overflowやsink例外が発生した場合は、既存[clock失敗契約](VIDEO_CLOCK.md)に従いinactive/event0/BUSY解除で元エラーを伝え、完了済み副作用は巻き戻さない。
+
+## 不変snapshot pool
+
+callerは`/VIDEO-CONTROL` bytesをclockや入力VTと重ならない領域に確保する。controlはclockを借用するため、登録eventを全て取消すか配送し終えるまで両方の領域を保持する。各slotはevent ID、clock世代、発生marker、rebase区分、VE/mask/B、rebase用VTコピーを保存する。登録後に元VTやlive CRTCを書き換えても、通知の内容は変わらない。公開offsetは検証・将来query用であり、使用中slotをcallerから書き換えない。
+
+| API | 契約 |
+|---|---|
+| `VCTL-INIT ( clock control -- )` | scheduler実行外で借用先を設定。使用中slotや実行中callbackが残る再INITを拒否。clock自体は開始しない |
+| `VCTL-SHADOW ( at ve mask B control -- id )` | 保存設定だけを更新する通知。atは非負ns、mask=0..3、B=16/32/48/64 |
+| `VCTL-REBASE ( at timing ve mask B control -- id )` | geometry通知。準備済みVTをコピーし、VT originとatの一致を要求 |
+| `VCTL-CANCEL ( id control -- flag )` | このpoolの使用中IDが一致した通知だけを取消し、slotを解放。古いIDや他poolのIDはFALSE |
+| `VCTL-CLEAR ( control -- )` | scheduler実行外でpool内の全通知を取消す。clock自身の期限は保持 |
+| `VCTL-STOP ( control -- )` | `VC-STOP`後に全通知を取消す。CPU実行中は禁止。frame sinkからは使用可能 |
+
+通知はclass1/device0。各atの順に適用し、同時刻はevent serial順。先に通知した将来設定が、後から通知した早いmarker設定より先に適用されることはない。旧clockのclass0期限はmarker以前まで保持され、同時刻のclass0 edgeもclass1設定通知より先に適用される。
+
+登録はCPU callback内から可能であり、clock自身のcallback中、停止中、scheduler未準備、controlの適用callback中は禁止する。登録はpool・queueの検査とevent予約のみでCPUを再帰実行しない。実OUT hookの結線とMAIN/SUB出所検査は後続2597。登録元は本体MAINのmarkerを渡す責任を持ち、この汎用APIだけでCPU出所を推定しない。
+
+満杯では`VCTL-FULL-ERROR`（−9063）。無効引数は−9064、context/実行状態は−9062。queue・時刻・schedulerエラーは元の値を伝える。登録失敗ではpool、clock、TEXT、queueを変更しない。登録済みsnapshotを追い出して枠を空けない。
+
+配送時は保存世代と現在clock世代を比較し、異なれば適用せず解放する。STOP-REQUESTあり・inactiveの場合も同じ。raw `VC-STOP`だけを呼んだ場合、poolの予約は即取消されず、配送時に棄却される。即取消とslot回収には`VCTL-STOP`を使う。STOP後のINIT/STARTでslotが再利用されても、単調増加するevent IDにより古いIDは新通知へ作用しない。
+
+適用失敗は元エラーをschedulerへ伝え、消費済み通知のslotを解放しBUSYを戻す。自動再試行しない。`LAST-ID`/`LAST-AT`/`LAST-ERROR`を保存し、世代・停止で棄却した件数は`SKIPPED`へ記録する。後続通知はqueueへ残り、通常のscheduler失敗契約に従い停止する。rebase登録に失敗したclockは旧期限を保持する。
+
+machine resetのinitializerは`VCTL-STOP`→CPU/CRTC/TEXT/clock初期化の順に行う。`VCTL-INIT`は実行外専用なので、必要ならSCHED-RESET成功後に再INITし、その後VT/VCを明示STARTする。initializerが失敗してもSTOP済みのpoolは空であり、schedulerは未準備に残る。controlを消去する前に予約を取消すことをcallerの責任とする。
 
 ## 検証
 
@@ -41,7 +66,10 @@ GENERATIONは初回INITで0、認識済みclockの再INITとSTART成功ごとに
 
 ```powershell
 .\.work\sigma-fixed\bin\sigma.exe tests/crtc/control.fs
+.\.work\sigma-fixed\bin\sigma.exe tests/crtc/control-pool.fs
 .\.work\sigma-fixed\bin\sigma.exe tests/crtc/clock.fs
 ```
 
 control 90 checks、既存clock 4209 checks成功。B変更前後の独立counter/phase、短縮時の等号条件、VE凍結、15→24 rate再原点化、frame/sink/世代保持、遅配と同時刻class順、満杯/serial枯渇/次期限overflowでclock/TEXT/queue全体保持、無効引数、CPU/自己callback拒否、世代/独立counter上限停止を確認した。長期counter試験は人工CPU時刻のcatch-upであり、全frameを実CPUで実行した測定ではない。実ROM・実機波形・自動I/O再設定は未検証。
+
+pool 118 checks成功。snapshotコピーと入力VT変更、旧geometryのmarker前edge、timestamp/同key serial順、16件上限、取消/slot再利用/stale ID、queue満杯とserial枯渇時の全体保持、無効引数/backdate、世代変更/raw STOP/control STOP、適用失敗の診断と解放、reset成功/失敗、2poolの取消・slot非混在を確認した。人工MAIN実OUT命令は7TのI/O markerを保存し、命令中はB未変更、11Tで命令完了し、scheduler配送後にBが変わることを検査する。これは検証専用handlerであり、自動VIDEO I/O hookの実装完了を意味しない。
