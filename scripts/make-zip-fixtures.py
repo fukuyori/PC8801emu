@@ -2,6 +2,7 @@
 """Generate synthetic ZIP fixtures in .work and run Sigma ZIP tests."""
 
 import argparse
+import hashlib
 import re
 import shutil
 import struct
@@ -48,6 +49,32 @@ def make_fixtures(directory):
         archive.writestr("larger.d88", disk(b"ZIP disk A") + b"x")
     with zipfile.ZipFile(directory / "zero-entry.zip", "w") as archive:
         archive.writestr("empty.d88", b"")
+    sector = disk(b"ZIP disk C") + bytearray(20)
+    struct.pack_into("<I", sector, 28, len(sector))
+    struct.pack_into("<I", sector, 32, 688)
+    sector[690] = 1
+    struct.pack_into("<H", sector, 692, 1)
+    struct.pack_into("<H", sector, 702, 4)
+    sector[704:] = b"DATA"
+    corrupt_sector = bytearray(sector)
+    struct.pack_into("<H", corrupt_sector, 702, 5)
+    bad_size = disk(b"bad size")
+    struct.pack_into("<I", bad_size, 28, 689)
+    bad_offset = disk(b"bad offset")
+    struct.pack_into("<I", bad_offset, 32, 688)
+    with zipfile.ZipFile(directory / "structures.zip", "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, data in {
+            "concat.d88": disk(b"ZIP disk A") + sector,
+            "unselected-sector.d88": disk(b"ZIP disk A") + corrupt_sector,
+            "bad-sector.d88": corrupt_sector,
+            "garbage.d88": b"not D88" * 100,
+            "truncated.d88": disk(b"truncated")[:-1],
+            "bad-size.d88": bad_size,
+            "bad-offset.d88": bad_offset,
+            "bad-next.d88": disk(b"ZIP disk A") + bad_size,
+            "tail.d88": disk(b"ZIP disk A") + b"x",
+        }.items():
+            archive.writestr(name, data)
     original = bytearray((directory / "raw.zip").read_bytes())
     central = original.index(b"PK\x01\x02")
     variants = {
@@ -79,10 +106,17 @@ def main():
     with tempfile.TemporaryDirectory(prefix="zip 日本語 ", dir=work) as directory:
         fixtures = Path(directory)
         make_fixtures(fixtures)
+        before = {p.name: hashlib.sha256(p.read_bytes()).digest()
+                  for p in fixtures.glob("*.zip")}
         result = subprocess.run([sigma, str(ROOT / "tests/disk/zip.fs"), str(fixtures)], cwd=ROOT,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 text=True, encoding="utf-8", errors="replace")
         print(result.stdout, end="")
+        after = {p.name: hashlib.sha256(p.read_bytes()).digest()
+                 for p in fixtures.glob("*.zip")}
+        if before != after:
+            print("ZIP source bytes changed during tests.")
+            return 1
     if result.returncode:
         return result.returncode
     # Sigma may print a Forth load error and still return native exit code zero.

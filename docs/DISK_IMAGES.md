@@ -39,7 +39,25 @@ entryの上限は、申告サイズを使う `ALLOCATE` と `ZIP-READ` より前
 
 新しい読込を試みると、前回のデータを先に破棄します。選択失敗・容量超過・CRC不一致・読み込み失敗でも古いデータを有効とは扱いません。新規バッファも失敗時に解放し、`DISK-ZIP-DATA` は成功状態がなければエラーにします。一方、archiveと候補一覧は開いたままなので、別entryを再試行できます。CLOSEはすべてのデータも解放します。
 
-`DISK-ZIP-LOADED?` は、ZIPとして読めたbytesの有効性です。D88構造の妥当性ではありません。0バイトentryもZIP読込としては成功し得ます。D88 bundleへの接続と検証は後続タスクで追加します。借用データは次の読込試行・破棄・CLOSEまで有効で、SAVESYSへ保持しません。
+`DISK-ZIP-LOADED?` は、ZIPとして読めたbytesの有効性です。D88構造の妥当性ではありません。0バイトentryもZIP読込としては成功し得ます。借用データは次の読込試行・破棄・CLOSEまで有効で、SAVESYSへ保持しません。
+
+## D88との接続
+
+ZIP contextはD88 bundleと選択imageのcontextを内蔵します。callerは更新後の `DISK-ZIP-CONTEXT-BYTES` で確保し、これらの内蔵contextを個別に初期化・解放しません。
+
+| API | 意味 |
+| --- | --- |
+| `DISK-ZIP-PARSE-BUNDLE ( context -- )` | 読込済bytesを連結D88として検査。全imageのheaderを検査 |
+| `DISK-ZIP-BUNDLE ( context -- bundle )` | 検査済bundleの借用context |
+| `DISK-ZIP-SELECT-IMAGE ( image-index context -- )` | 0-based image番号を選びheader contextを公開 |
+| `DISK-ZIP-IMAGE ( context -- image-context )` | 選択済imageの借用context |
+| `DISK-ZIP-VALIDATE-SECTORS ( context -- )` | 選択imageのsector列だけを明示検査 |
+| `DISK-ZIP-LOAD ( name u image-index context -- )` | 名前指定で読込・bundle検査・image選択 |
+| `DISK-ZIP-LOAD-INDEX ( candidate image-index context -- )` | ZIP候補番号指定で同じ処理 |
+
+ZIP候補番号と、そのentry内のD88 image番号は別の0-based番号です。bundleの名前・サイズ・offsetは `PC88-D88` の既存APIで参照できます。track offsetの基準は選択されたimage自身です。LOADはheaderまでを保証し、選ばれていないimageのsector構造は保証しません。sector参照の前には明示検査が必要です。媒体・密度の対応可否は別のmount層で判断します。
+
+新しいREAD、PARSE-BUNDLE、CLOSEでは前のD88 viewを無効化します。imageの再選択では前のimage/sector viewを無効化します。D88解析・選択・sector検査の失敗時も、bundleとimageの有効状態を消し、bytesを解放します。archiveと候補一覧は残るため、READ/LOADから再試行できます。解放済bytesを指す有効contextは残しません。外部へコピーしたcontextやpointerを保持しても寿命は延びません。すべての内蔵contextと借用viewは元のcontext/dataと同じ寿命で、実行中pointerをSAVESYSへ保存しません。
 
 ## 人工試験
 
@@ -47,4 +65,4 @@ entryの上限は、申告サイズを使う `ALLOCATE` と `ZIP-READ` より前
 python scripts/make-zip-fixtures.py --sigma <Sigma実行ファイル>
 ```
 
-`.work/` 内に自己作成D88ヘッダを含むZIPを生成し、Sigmaで列挙・解放・エラー・資源上限を確認して削除します。実ROM・ゲーム・市販D88は使用しません。
+`.work/` 内に自己作成D88ヘッダ・sectorを含むZIPを生成し、Sigmaで列挙・解放・エラー・資源上限・連結D88選択を確認して削除します。空entry、破損header/offset/sector、CRC・長さ不一致、失敗後再試行、32回の再読込も確認します。全ZIPのSHA-256を試験前後で比較し、原本bytesの不変を確認します。実ROM・ゲーム・市販D88は使用しません。
