@@ -1,6 +1,6 @@
 # キー通知時刻とCPU行列の接続契約
 
-2668の設計文書。2669で不変通知/backend、2670でMAIN I/OとHOST-INPUT接続を実装する。本書のKI系の名前は後続実装用API案で、まだ存在するForth wordではない。既存wordの動作と採用済み接続方針（未実装）を区別する。ROMや実入力内容をfixtureへ取り込まない。
+2668の設計文書。2669で[不変通知/backend](KEYBOARD_CONTROL.md)を実装した。実在APIと2669範囲は同文書を参照。本書のnative/HOST pump名は2670用API案で、まだ存在しない。採用方針と実装済み範囲を区別する。ROMや実入力内容をfixtureへ取り込まない。
 
 ## 既存APIから分かる範囲
 
@@ -38,7 +38,7 @@ HEADLESS経路も`(time, KB-ID, pressed)`という同じ論理edgeへ正規化�
 
 ## 不変slotとAPI案
 
-caller所有の通知contextに固定16slotを埋め込む。1slotはowner、used、generation、sequence、event ID、time、KB-ID、pressedを持つ。登録後は配送または明示取消しまでpayloadを変更しない。eventはclass1（CPU通知）、device0（MAIN入力先）へSCHED-EVENTで登録する。ここでdevice0はhostがMAIN CPU上で発生したという意味ではなく、通知先を表す接続方針である。
+caller所有の通知contextに固定16slotを埋め込む。1slotはowner、used、generation、sequence、event ID、time、KB-ID、pressedを持つ。登録後は配送または明示取消しまでpayloadを変更しない。同contextのKI-ADD時刻は直前登録時刻以上（equal可）とする追加決定により、issued sequenceと配送順を一致させる。未来時刻の逆順ADDもpreflight clean rejectとなる。eventはclass1（CPU通知）、device0（MAIN入力先）へSCHED-EVENTで登録する。ここでdevice0はhostがMAIN CPU上で発生したという意味ではなく、通知先を表す接続方針である。
 
 | API案 | 契約 |
 |---|---|
@@ -62,7 +62,7 @@ HOST-INPUTは返した時点でproviderからrecordが消費されている。�
 
 callback適用失敗は当該eventがpop済み。元errorと失敗IDを保存し、slotを二重適用しない状態へ解放してFAILED/STOP、後続を適用しない。一般schedulerにfault latchを追加するのでなく、入力chain自身が失敗を保持する。SCHED-CONTINUEだけで再開してはならない。
 
-復旧はscheduler停止→入力hook解除→自分の保留eventを取消し→KH/KN/front/backend/通知contextを明示再初期化→profile/observer/MAIN handlerを再接続する。新snapshot採用だけで未配送edgeが再送されると主張しない。マシン全体のSCHED-RESET initializerでも同じ順序を整理する。SCHED-INIT単独はqueueを消さないため入力resetの代用ではない。
+復旧はscheduler停止→入力hook解除→自分の保留eventを取消し→KH/KN/front/backend/通知contextを明示再初期化→profile/observer/MAIN handlerを再接続する。新snapshot採用だけで未配送edgeが再送されると主張しない。KI-RESETはSCHED-IDLE必須なので、RUNNING=trueのSCHED-RESET initializer内から呼ばない。global reset前にdetach/cancelし、完了後にKI-INIT/再attachする。SCHED-INIT単独はqueueを消さないため入力resetの代用ではない。
 
 KH-SINK!/MAIN IN00..0Fの接続は旧xtを保存し、解除時はまだ自分のwrapperの場合だけ復元する。別ownerによる置換を上書きしない。単一bindingの再接続は旧contextを検査・解除してから行い、古い借用先を参照し続けない。HOST-INPUTを呼ぶためにそのDEFERを置換する必要はない。HOST-CLOCK/RTC-SEED/FRAME/PCM、SUB handler、MAIN他portは変更しない。IO-RESET後は明示reattachする。
 
