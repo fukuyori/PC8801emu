@@ -82,6 +82,8 @@ TESTにはraw40bit一括carry・wrap、独立normal保持と元expiryへのcatch
 
 `src/rtc-io.fs`は固定MAME `pc8001.cpp::port10_w`と`pc8801.cpp::port40_r/w`のbit割当て・STB先CLK後という接続の事実を参照し、既存Forth APIへ結線した独自MITコードです。原本コード・コメントの転載や逐語翻訳はありません。MAINのport-cycle時刻・借用clock・設定可能な静的入力とhookを接続し、本体600Hz sourceとの独立性を人工試験しました。[RTCポート接続](docs/RTC_IO.md)に未接続peripheralとcallback例外の契約を記録します。
 
+`src/system.fs`は固定MAME `pc8801.cpp`のmk2sr DSW/CTRL bit定義・非mode既定値と、固定QUASI88 `pc88main.c/.h`のboot mode tupleを仕様上の事実として照合した独自MITコードです。外部コード・コメントの転載や逐語翻訳はせず、raw DIPのmode bit除外、boot/reset専用API、MAIN専用I/O登録、引数・状態検査を構成しました。[本体設定](docs/SYSTEM.md)にMAME既定とQUASI正規化方針を分けて記録します。入力値の提供をもってserial/printer/CMT/wait/画面周期の実装済みとはしません。
+
 ## ANK文字パターンの形式参照
 
 `src/characters.fs`は固定MAME `922fe7634458e210f17941c021cf597fa391323e`の`pc8801.cpp`（BSD-3-Clause、Angelo Salese）のmk2sr cgrom領域定義・8×8 layoutと、`pc8001.cpp`（BSD-3-Clause、Curt Coder / Angelo Salese）の行・bit順を参照した独自Forth実装です。原本コード・コメントの転載や逐語翻訳はせず、caller-owned借用source/APIと0/1 byte展開は新規MITコードです。ANK領域はkanji1 offset1000H/800Hを参照し、ROMデータを同梱・複製しません。16×16漢字I/Oとは分けて扱います。[ANK文字パターン](docs/CHARACTERS.md)に形式と検証を記録します。
