@@ -57,3 +57,17 @@ HOST-INPUTからpresent=trueを得た後のinvalid time/ID/order/fullはrecord�
 ```
 
 固定Sigma0.15.3で113 checks、0 failures。人工native queue/resync/Return集約/短打、batch固定stamp、class2同時刻後/初期-1/MAX境界、limit0、sink差替検出、all-up source切替と無効切替非破壊、HOST exact timestamp/空値無視/不正time/ID/逆順/full/provider例外/再入、HALT進行・STOP凍結、世代/CPU guardを検証した。実host physical入力や実ROM bootの確認ではない。
+
+## 2679の結合検証
+
+```powershell
+.\.work\sigma-fixed\bin\sigma.exe tests/keyboard/integration.fs
+```
+
+固定Sigma0.15.3で106 checks、0 failures。人工raw/HEADLESS入力を実際のKH→KI→scheduler→KIOへ通し、MAIN/SUBの実IN命令で確認した。native側はUSのA/@位置/caret/Insert-Yen/Delete-underscore/全矢印/Enter aliasを同batchに入れ、独立した16byte期待row表と全rowの実読出しを比較する。KPEnterを最後に離すまでReturnが保持され、resync全解放も時刻付き通知を経由する。実INでKI contextとKB全体が変化しないことも比較した。
+
+HOST側は1752ns pressと5000ns releaseを明示時刻で渡す。未来frontを既済INへ漏らさず、後配送で過去のR.Aを修正せず、次の実INだけが更新後backendを読む。2contextの別KB-ID、port owner交換・他owner保持、KI再初期化後の世代拒否と明示reattachも同じ経路で検証した。
+
+17件目でlocal16slotが満杯になる入力列では、消費済み失敗recordをFIFOへ戻さず、成功prefix16件はpendingのまま停止し、frontをCPUへfallbackしないことを確認した。明示detach/reset/全chain再初期化後の再入力を実INまで通した。observer差替の受信前拒否、provider再入のFAILED/guard解除、CLOCK/RTC/FRAME/PCM callback不変も確認する。
+
+同一実行版でkeyboard全8試験8050 checks、time runner全7試験21169 checks、core runner（Z80/CPU context/I/O dispatch）2802 checks、計32021 checksが成功した。各processのexit0だけでなく完了行を照合した。2679では既存runtimeを変更していない。実GUI/実host時刻、実ROM、命令内の全bus順序を検証したものではない。
