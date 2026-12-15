@@ -52,7 +52,7 @@ MAMEの確認対象本体・ALU・PC80S31・8255・8257・μPD1990A・μPD765に
 
 | 項目 | 確認済みの差異 | 採用する扱い |
 | --- | --- | --- |
-| サブCPUのIM0 | MAMEの標準PC80S31はIRQ応答値が0x00。Sigmaの既存TAKE-INTはRST以外をエラーにする | 未改変ROMのIM設定と受理をログで確認し、IM0 NOP/既存RSTの回帰試験を作る。任意命令対応済みとはしない |
+| サブCPUのIM0 | MAMEの標準PC80S31はIRQ応答値が0x00。Sigmaの既存TAKE-INTはRST以外をエラーにする | IM0 NOPを追加する。Zilog UM008011-0816 Mode0の通常命令時間+2TからNOPは6T、RSTは13T。PC/SP/WZ保持・R増加・IFFクリア・HALT解除を試験する。任意命令対応済みとはしない |
 | ディスクROMパッチ | MAMEはdisk.romの0x7df/0x7e0をROM_FILLで変更している | 初版は未改変ROMを使用。失敗時に命令/I/O/状態を取得し、ハックを実機仕様と見なさない |
 | クロック | MAMEは本体31,948,800/8=3,993,600Hz、サブ8,000,000/2=4,000,000Hz。ただし後期機種由来の定数名・確認TODOがある | 参照実装由来の初期値として記録する。CPU別レートと端数を扱える時刻表現にし、全部4MHzと固定しない |
 | 画面周期 | MAMEの注記は15kHz系約61〜62Hz、24kHz系約55〜56Hz。CRTC変更で変わる | 固定60HzにせずCRTC設定から算出し、イベント試験を行う |
@@ -76,6 +76,8 @@ Sigmaの指定リビジョンでは以下が連続することを実行時に確
 OPS、HL-VAR、INDEXEDは命令生成用の作業変数なので退避対象外。CPU別RAMは別途確保し、切り替え時に64KiB全体をコピーしない。共有命令表とフラグ表は変更しない。
 
 初版のCPU APIは `CPU-SAVE`、`CPU-RESTORE`、`CPU-SELECT`、`CPU-INIT`、`CPU-RUN`、`CPU-FLUSH` を基準とする。RUNの期限はCPU自身のT-stateで、終了時に命令の超過分がある。I/Oハンドラから別CPUを再帰実行せず、イベントを通知して命令境界で切り替える。
+
+IM0の時間根拠はZilog UM008011-0816のMode0説明（[HTML鏡像](https://zany80.github.io/documentation/Z80/UserManual.html)）。NOPのWZ保持は [redcode/Z80の固定版](https://github.com/redcode/Z80/blob/efaa9e0cbcfaced2af508c95b70965607b097457/sources/Z80.c) とも照合した実装方針で、実機測定の結果ではない。参照コードを転載せず、既存Sigmaの受理処理へNOPの分岐を追加した。
 
 ## 確認済みと未実施
 

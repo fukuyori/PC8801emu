@@ -161,7 +161,11 @@ VARIABLE BUS-BYTE \ what the CPU reads from the data bus when it takes an interr
  0 HALTED ! R.PC @ PUSH16 DUP R.PC ! R.WZ ! ;
 : TAKE-INT ( -- )
  P-AT @ R.R @ = IF R.F @ 251 AND R.F ! THEN \ just after LD A,I or LD A,R, P/V reads as 0
- 1 R.R +! 0 IFF1 ! 0 IFF2 ! 7 +T
+ 1 R.R +! 0 IFF1 ! 0 IFF2 !
+ \ Local extension: IM0 NOP is normal NOP (4T) + two interrupt wait states.
+ \ It clears HALT but does not push a return address or change PC/SP/WZ.
+ R.IM @ 0= BUS-BYTE @ 0= AND IF 6 +T 0 HALTED ! EXIT THEN
+ 7 +T
  R.IM @ 2 = IF 0 HALTED ! R.PC @ PUSH16 R.I @ 8 LSHIFT BUS-BYTE @ OR RD16 DUP R.PC ! R.WZ ! EXIT THEN
  R.IM @ IF 56 ELSE BUS-BYTE @ DUP 199 AND 199 <> IF -4590 THROW THEN 56 AND THEN TAKEN ; \ IM 0: only an RST
 \ The NMI: an opcode fetch at PC whose byte is not used, one more T-state, then the pushes

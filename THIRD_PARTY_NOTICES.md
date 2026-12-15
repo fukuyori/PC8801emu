@@ -11,8 +11,8 @@
 - ライセンス: MIT、Copyright (c) 2026 fukuyori
 - 原本: `vendor/sigma/emu/z80/{z80,cpu}.fs`、`vendor/sigma/emu/6502/bus.fs`、`vendor/sigma/LICENSE`、`vendor/sigma/VERSION`。Gitの固定blobから取得し、ローカル作業ツリーの変更は取り込まない。
 - 検査情報: `vendor/sigma/manifest.json` に各ファイルのGit blob IDとSHA-256を記録。
-- 実行用: `src/z80/bus.fs` と `src/z80/cpu.fs` は原本とバイト一致。`src/z80/z80.fs` はローダーの配置とINCLUDEをソースファイル相対に変更したもの。
-- 回帰試験: `vendor/sigma/emu/z80/tests/run.fs` に原本を保持。`tests/z80/run.fs` は先頭の出典・実行例とINCLUDE先だけを変更したもの。
+- 実行用: `src/z80/bus.fs` は原本とバイト一致。`src/z80/cpu.fs` は割り込みIM0のNOP受理を追加（6T、pushなし、HALT解除）。原本は変更しない。`src/z80/z80.fs` はローダーの配置とINCLUDEをソースファイル相対に変更したもの。
+- 回帰試験: `vendor/sigma/emu/z80/tests/run.fs` に原本を保持。`tests/z80/run.fs` は先頭の出典・実行例とINCLUDE先を変更。IM0 NOPの追加後、未対応命令の拒否試験を0x00から0x01へ変更した。
 - 単命令/ベンチ: `vendor/sigma/emu/z80/tests/{steps.fs,public.py}` と `vendor/sigma/emu/z80/bench/mix.fs` に原本を保持。`tests/z80/` へ実行用を配置し、ForthのINCLUDEと出典・実行例を変更。Pythonはパス、引数案内、空入力/プロセス失敗の検出、リポジトリ内一時ファイルを改善した。
 - `tests/z80/synthetic/nop.json` は本プロジェクトで作成した最小データ。外部のSingleStepTests本体は含めない。
 - 再取得: `python scripts/snapshot-sigma.py --source <SigmaのローカルGitチェックアウト>`。この補助は固定版の原本だけを更新し、実行用のローカル変更を上書きしない。

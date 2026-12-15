@@ -40,8 +40,8 @@ VARIABLE CHECKS VARIABLE FAILURES
  R.WZ @ $1234 S" IM2 WZ" CHECK
  \ IM 0 runs the byte on the bus; RST 28 is EF
  FRESH 0 R.IM ! $EF BUS-BYTE ! 0 32 INT-SET 1 RUN R.PC @ $28 S" IM0 PC" CHECK CYCLES @ 13 S" IM0 cycles" CHECK
- \ Other bytes are not run: the run stops with -4590
- FRESH 0 R.IM ! 0 BUS-BYTE ! 0 32 INT-SET 1 ['] RUN CATCH NIP -4590 S" IM0 not RST" CHECK ;
+ \ Local extension accepts NOP too; other bytes still stop with -4590.
+ FRESH 0 R.IM ! 1 BUS-BYTE ! 0 32 INT-SET 1 ['] RUN CATCH NIP -4590 S" IM0 not NOP/RST" CHECK ;
 : TEST-HALT ( -- )
  \ HALT to 4, then 24 empty fetches to 100, where the line comes: 113. NOPs from 38 to 201.
  \ R: HALT 1, 24, the interrupt 1, 22 NOPs = 48. The return address is the byte after HALT.
