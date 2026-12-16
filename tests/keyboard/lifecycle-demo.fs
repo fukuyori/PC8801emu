@@ -1,0 +1,41 @@
+\ Headless test of the real interactive probe loop; native calls are mocks. MIT.
+INCLUDE ./../../examples/keyboard-lifecycle-demo.fs
+INCLUDE ./../support/assert.fs
+ONLY FORTH ALSO PC88-KEYBOARD ALSO PC88-KEYBOARD-NATIVE ALSO PC88-KEYBOARD-CONTROL
+ALSO PC88-KEYBOARD-PUMP ALSO PC88-KEYBOARD-IO ALSO PC88-HOST-WINDOW
+ALSO PC88-KEYBOARD-LIFECYCLE ALSO PC88-KEYBOARD-DEMO
+ALSO PC88-KEYBOARD-LIFECYCLE-DEMO ALSO PC88-TEST DEFINITIONS DECIMAL
+VARIABLE PROBE-POS VARIABLE PROBE-CLOSES VARIABLE PROBE-CLEARED VARIABLE PROBE-HELD
+: PROBE-YES ( -- flag ) TRUE ; : PROBE-OPEN ( width height -- ) 2DROP ;
+: PROBE-CLOSE ( -- ) 1 PROBE-CLOSES +! ; : PROBE-CLOSE-COUNT ( -- n ) PROBE-CLOSES @ ;
+: PROBE-NEXT ( -- scan kind true | false )
+ PROBE-POS @ 1 PROBE-POS +! CASE
+ 0 OF 63 1 TRUE ENDOF 1 OF 63 2 TRUE ENDOF
+ 2 OF 64 1 TRUE ENDOF 3 OF 64 2 TRUE ENDOF
+ 4 OF 66 1 TRUE ENDOF 5 OF 66 2 TRUE ENDOF
+ 6 OF 41 1 TRUE ENDOF FALSE SWAP ENDCASE ;
+: PROBE-SNAPSHOT ( destination -- ) DUP 32 ERASE DUP 1 SWAP C!
+ \ A=usage4 and left Shift=225. Reserved low bit is not a mapped key.
+ DUP $10 SWAP C! 28 + 2 SWAP C! ;
+: PROBE-SHOW ( -- ) KLT-RESETS @ IF
+ KB-KANA KD-KEYS KB-HELD? KB-CAPS KD-KEYS KB-HELD? OR 0= PROBE-CLEARED !
+ KB-A KD-KEYS KB-HELD? KB-SHIFT KD-KEYS KB-HELD? AND PROBE-HELD ! THEN ;
+' PROBE-YES IS HW-NATIVE-AVAILABLE? ' PROBE-OPEN IS HW-NATIVE-OPEN
+' PROBE-CLOSE IS HW-NATIVE-CLOSE ' PROBE-CLOSE-COUNT IS HW-NATIVE-CLOSES
+' PROBE-SHOW IS HW-NATIVE-SHOW ' PROBE-YES IS KN-AVAILABLE?
+' PROBE-NEXT IS KN-NEXT ' PROBE-SNAPSHOT IS KN-RESYNC
+3 KEYBOARD-LIFECYCLE-DEMO
+KLT-RESETS @ 1 S" probe F9 executes one reset" CHECK
+KLT-SNAPSHOTS @ 1 S" probe performs one native snapshot" CHECK
+PROBE-CLEARED @ TRUE S" probe draws cleared toggle state" CHECK PROBE-HELD @ TRUE S" probe draws current held A and Shift" CHECK
+PROBE-CLOSES @ 1 S" probe closes exactly once after Esc" CHECK
+HW-OWNER @ 0 S" probe releases window owner" CHECK HW-BINDING @ 0 S" probe leaves no window binding" CHECK
+KI-BINDING @ 0 S" probe releases KI" CHECK KIO-BINDING @ 0 S" probe releases KIO" CHECK
+KLT-INPUT KI-PENDING 0 S" probe leaves no pending input" CHECK KLT-PUMP KIP>MODE + @ 0 S" probe stops receipt" CHECK
+KLT-LIFE KL-STAGE@ 4 S" probe completes cold close" CHECK
+: PROBE-CHECK-ROWS ( -- ) 16 0 DO I KD-KEYS KB-ROW@ $FF S" probe front all-up after cleanup" CHECK
+ I KLT-BACKEND KB-ROW@ $FF S" probe backend all-up after cleanup" CHECK LOOP ;
+PROBE-CHECK-ROWS
+' KN-NEXT DEFER@ ' PROBE-NEXT S" probe restores native event provider" CHECK
+' KN-RESYNC DEFER@ ' PROBE-SNAPSHOT S" probe restores snapshot provider" CHECK
+DEPTH 0 S" probe test balanced stack" CHECK TEST-END BYE

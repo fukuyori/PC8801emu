@@ -1,0 +1,139 @@
+\ Synthetic native snapshot/reset boundary; no real window or private data. MIT.
+INCLUDE ./../../src/keyboard-pump.fs
+INCLUDE ./../../src/keyboard-io.fs
+INCLUDE ./../../src/host-window.fs
+INCLUDE ./../../src/keyboard-reset.fs
+INCLUDE ./../../src/keyboard-profile.fs
+INCLUDE ./../support/assert.fs
+ONLY FORTH DEFINITIONS
+: USE-US ( host -- ) [ ALSO PC88-KEYBOARD-PROFILE ] KP-USE-US-PHYSICAL [ PREVIOUS ] ;
+: US-MAP ( -- address ) [ ALSO PC88-KEYBOARD-PROFILE ] KP-US-PHYSICAL-MAP DROP [ PREVIOUS ] ;
+ALSO PC88-EVENTS
+: CLEAR-TEST-QUEUE ( -- ) E-RESET ;
+/EVENT CONSTANT /TEST-EVENT
+: TEST-COUNT ( -- n ) E-COUNT @ ;
+: TEST-ENTRY ( index -- record ) E-ENTRY ;
+: TEST-SERIAL ( record -- serial ) E-SERIAL + @ ;
+: TEST-CANCEL ( id -- flag ) E-CANCEL ;
+ALSO PC88-SCHED
+: TEST-ADD { at xt payload -- id } at E-SAMPLE 9 xt payload SCHED-EVENT ;
+ONLY FORTH ALSO Z80 ALSO PC88-CPU ALSO PC88-IO ALSO PC88-SCHED
+ALSO PC88-KEYBOARD ALSO PC88-KEYBOARD-HOST ALSO PC88-KEYBOARD-NATIVE ALSO PC88-KEYBOARD-CONTROL
+ALSO PC88-KEYBOARD-PUMP ALSO PC88-KEYBOARD-IO ALSO PC88-HOST-WINDOW
+ALSO PC88-KEYBOARD-LIFECYCLE ALSO PC88-KEYBOARD-RESET ALSO PC88-TEST DEFINITIONS DECIMAL
+CREATE RT-F /KEYBOARD ALLOT CREATE RT-B /KEYBOARD ALLOT CREATE RT-H /KEYBOARD-HOST ALLOT
+CREATE RT-N /KEYBOARD-NATIVE ALLOT CREATE RT-K /KEYBOARD-CONTROL ALLOT CREATE RT-P /KEYBOARD-PUMP ALLOT
+CREATE RT-IOB /KEYBOARD-IO ALLOT CREATE RT-W /HOST-WINDOW ALLOT CREATE RT-STAGING 4 ALLOT
+CREATE RT-L /KL ALLOT CREATE RT-R /KR ALLOT CREATE RT-MAP 256 ALLOT CREATE RT-BITS 32 ALLOT
+CREATE RT-RAW 64 CELLS ALLOT VARIABLE RT-RAW-COUNT VARIABLE RT-RAW-POS VARIABLE RT-ACKS VARIABLE RT-ACK-ERROR
+VARIABLE RT-OLD-GEN VARIABLE RT-NATIVE-CALLS VARIABLE RT-SINK-CALLS
+: RT-YES ( -- flag ) TRUE ; : RT-NO-OPEN ( width height -- ) 2DROP ; : RT-NO-CLOSE ( -- ) ; : RT-CLOSES ( -- n ) 0 ;
+: RT-OLD-SINK ( id pressed host -- ) 2DROP DROP 1 RT-SINK-CALLS +! ;
+: RT-FOREIGN-IN ( port -- byte ) DROP $42 ;
+: RT-NEXT ( -- scan kind true | false )
+ 1 RT-NATIVE-CALLS +! RT-RAW-POS @ RT-RAW-COUNT @ >= IF FALSE EXIT THEN
+ RT-RAW RT-RAW-POS @ 2* CELLS + DUP @ SWAP CELL+ @ 1 RT-RAW-POS +! TRUE ;
+: RT-ADD-RAW ( scan kind -- ) RT-RAW RT-RAW-COUNT @ 2* CELLS + DUP >R CELL+ ! R> ! 1 RT-RAW-COUNT +! ;
+: RT-RESYNC ( bitmap -- ) RT-BITS SWAP 32 MOVE RT-RAW-COUNT @ RT-RAW-POS ! 1 RT-ACKS +!
+ RT-ACK-ERROR @ IF -7780 THROW THEN ;
+: BIT+ ( scan -- ) DUP 3 RSHIFT RT-BITS + SWAP 7 AND 1 SWAP LSHIFT OVER C@ OR SWAP C! ;
+: RT-INIT-CPUS ( -- ) MAIN-RAM MAIN-CPU CPU-INIT SUB-RAM SUB-CPU CPU-INIT MAIN-IO-ATTACH SUB-IO-ATTACH ;
+: RT-FRESH ( -- )
+ \ All global owners/events here belong to this artificial fixture. Do not use
+ \ this disposal shortcut as an application reset or lost-ID recovery API.
+ CLEAR-TEST-QUEUE 0 KI-BINDING ! 0 KIO-BINDING ! 0 HW-OWNER ! 0 HW-BINDING !
+ MAIN-RAM 65536 ERASE SUB-RAM 65536 ERASE RT-INIT-CPUS IO-RESET MAIN-IO-ATTACH SCHED-INIT
+ RT-F KB-INIT RT-B KB-INIT RT-F RT-H KH-INIT KH-COMMON-MAP@ DROP RT-MAP 256 MOVE
+ RT-H USE-US RT-H RT-N KN-INIT
+ RT-K /KEYBOARD-CONTROL ERASE RT-P /KEYBOARD-PUMP ERASE RT-F RT-B RT-K KI-INIT
+ RT-K RT-N RT-P KIP-INIT KIP-NATIVE RT-P KIP-SOURCE! RT-K RT-IOB KIO-INIT RT-IOB KIO-ATTACH
+ RT-W /HOST-WINDOW ERASE 1 1 RT-STAGING 4 RT-W HW-INIT
+ ['] RT-YES IS HW-NATIVE-AVAILABLE? ['] RT-NO-OPEN IS HW-NATIVE-OPEN
+ ['] RT-NO-CLOSE IS HW-NATIVE-CLOSE ['] RT-CLOSES IS HW-NATIVE-CLOSES RT-W HW-OPEN
+ ['] RT-YES IS KN-AVAILABLE? ['] RT-NEXT IS KN-NEXT ['] RT-RESYNC IS KN-RESYNC
+ RT-L /KL ERASE RT-P RT-IOB RT-W RT-L KL-INIT RT-R /KR ERASE RT-L RT-R KR-INIT
+ RT-BITS 32 ERASE 0 RT-RAW-COUNT ! 0 RT-RAW-POS ! 0 RT-ACKS ! 0 RT-ACK-ERROR ! 0 RT-NATIVE-CALLS ! 0 RT-SINK-CALLS !
+ RT-K KI>GENERATION + @ RT-OLD-GEN ! ;
+: RT-PREPARE ( -- ) RT-R KR-PREPARE ; : RT-REARM ( -- ) RT-R KR-REARM ;
+: RT-GLOBAL-RESET ( -- ) ['] RT-INIT-CPUS SCHED-RESET ;
+: RT-HELD-SNAPSHOT ( -- ) 4 BIT+ 224 BIT+ 228 BIT+ 225 BIT+ 63 BIT+ 64 BIT+ ;
+: RT-SEED-TOGGLES ( -- ) 0 RT-K KI-MARK! 63 1 RT-H KH-EVENT 63 2 RT-H KH-EVENT 64 1 RT-H KH-EVENT 64 2 RT-H KH-EVENT ;
+: RT-MAIN-READ { row -- byte }
+ $DB MAIN-RAM C! row MAIN-RAM 1+ C! MAIN-CPU CPU-SELECT 0 R.PC ! CPU-FLUSH
+ CYCLES @ 1+ MAIN-CPU CPU-RUN MAIN-CPU CPU-SELECT R.A @ ;
+VARIABLE FOREIGN-ID VARIABLE FOREIGN-CALLS VARIABLE CLOSE-FAIL VARIABLE CLOSE-CALLS
+CREATE FOREIGN-OLD /TEST-EVENT ALLOT
+: OTHER-DEVICE { at payload -- } at 0 S" new foreign occurrence preserved" CHECK payload 222 S" new foreign payload preserved" CHECK 1 FOREIGN-CALLS +! ;
+: OTHER-BEFORE ( at payload -- ) 2DROP ;
+: FOREIGN-RECORD ( -- record ) TEST-COUNT 0 ?DO I TEST-ENTRY DUP TEST-SERIAL FOREIGN-ID @ = IF UNLOOP EXIT THEN DROP LOOP -7791 THROW ;
+: NATIVE-CLOSE ( -- ) 1 CLOSE-CALLS +! CLOSE-FAIL @ IF -7792 THROW THEN ;
+: CLOSE ( -- ) RT-L KL-CLOSE ;
+: POLL ( -- ) 256 RT-P KIP-NATIVE-POLL DROP ;
+: DRAIN ( -- ) RT-K KI-PENDING IF 0 RT-K KI-SLOT KS>AT + @ SCHED-RUN THEN ;
+: GUARDS-CLEAR ( -- )
+ CPU-RUNNING @ FALSE S" CPU guard clear" CHECK SCHED-RUNNING @ FALSE S" scheduler guard clear" CHECK
+ RT-K KI>BUSY + @ FALSE S" KI guard clear" CHECK RT-H KH>BUSY + @ FALSE S" KH guard clear" CHECK
+ RT-N KN>BUSY + @ FALSE S" KN guard clear" CHECK RT-P KIP>BUSY + @ FALSE S" pump guard clear" CHECK
+ RT-L KL>BUSY + @ FALSE S" lifecycle guard clear" CHECK RT-R KR>BUSY + @ FALSE S" reset guard clear" CHECK ;
+: CHECK-CLOSED ( -- )
+ KI-BINDING @ 0 S" no input binding after close" CHECK KIO-BINDING @ 0 S" no IO binding after close" CHECK
+ HW-OWNER @ 0 S" no HW owner after close" CHECK HW-BINDING @ 0 S" no HW binding after close" CHECK
+ RT-W HW>OPEN + @ FALSE S" native open cleared" CHECK RT-P KIP>MODE + @ 0 S" receipt disabled" CHECK
+ RT-K KI-PENDING 0 S" no own pending after close" CHECK
+ 16 0 DO I RT-F KB-ROW@ 255 S" cold front all-up" CHECK I RT-B KB-ROW@ 255 S" cold backend all-up" CHECK LOOP GUARDS-CLEAR ;
+: PREPARE-CYCLE ( -- )
+ RT-FRESH 0 FOREIGN-CALLS ! 0 CLOSE-CALLS ! FALSE CLOSE-FAIL ! ['] NATIVE-CLOSE IS HW-NATIVE-CLOSE
+ RT-SEED-TOGGLES 4 1 RT-ADD-RAW 224 1 RT-ADD-RAW 228 1 RT-ADD-RAW POLL DRAIN
+ 4 2 RT-ADD-RAW 224 2 RT-ADD-RAW 228 2 RT-ADD-RAW POLL DRAIN
+ KB-KANA RT-B KB-HELD? TRUE S" pre-reset focus retains KANA" CHECK KB-CAPS RT-B KB-HELD? TRUE S" pre-reset focus retains CAPS" CHECK
+ KB-A RT-B KB-HELD? FALSE S" pre-reset focus releases A" CHECK
+ 5 1 RT-ADD-RAW 5 2 RT-ADD-RAW RT-HELD-SNAPSHOT
+ 1000000000 ['] OTHER-BEFORE 111 TEST-ADD FOREIGN-ID ! FOREIGN-RECORD FOREIGN-OLD /TEST-EVENT MOVE
+ RT-PREPARE FOREIGN-RECORD /TEST-EVENT FOREIGN-OLD /TEST-EVENT COMPARE 0 S" prepare preserves all six foreign event fields" CHECK
+ RT-ACKS @ 0 S" prepare does not read physical state" CHECK RT-RAW-POS @ RT-RAW-COUNT @ < TRUE S" old unread history retained before adoption" CHECK
+ 4 RT-H KH-HELD? FALSE S" previous focus source remains all-up before reset snapshot" CHECK
+ FOREIGN-ID @ TEST-CANCEL TRUE S" foreign owner cancels before global reset" CHECK
+ RT-GLOBAL-RESET 0 ['] OTHER-DEVICE 222 TEST-ADD FOREIGN-ID ! FOREIGN-RECORD FOREIGN-OLD /TEST-EVENT MOVE
+ RT-REARM FOREIGN-RECORD /TEST-EVENT FOREIGN-OLD /TEST-EVENT COMPARE 0 S" rearm preserves new foreign reservation" CHECK
+ TEST-COUNT 1 S" rearm invents no input events" CHECK RT-ACKS @ 1 S" single physical snapshot adoption" CHECK
+ RT-RAW-POS @ RT-RAW-COUNT @ S" old unread tap acknowledged" CHECK
+ RT-H KH>MAP + @ US-MAP = TRUE S" exact US profile preserved" CHECK
+ RT-K KI>GENERATION + @ RT-OLD-GEN @ 1+ S" generation changes once" CHECK
+ RT-P KIP>GENERATION + @ RT-K KI>GENERATION + @ S" pump generation synchronized" CHECK
+ RT-IOB KIO>GENERATION + @ RT-K KI>GENERATION + @ S" IO generation synchronized" CHECK
+ RT-L KL>GENERATION + @ RT-K KI>GENERATION + @ S" lifecycle generation synchronized" CHECK
+ KI-BINDING @ RT-K S" new input binding installed" CHECK KIO-BINDING @ RT-IOB S" new IO binding installed" CHECK
+ HW-OWNER @ RT-W S" window remains owned through reset" CHECK
+ 2 RT-MAIN-READ $FD S" real MAIN IN adopts physical A held" CHECK
+ 8 RT-MAIN-READ $3F S" real MAIN IN adopts Shift Ctrl and clears KANA" CHECK
+ 10 RT-MAIN-READ 255 S" real MAIN IN clears CAPS despite physical toggle held" CHECK
+ KB-CTRL RT-H KH-COUNT@ 2 S" both Ctrl sources reconstructed" CHECK
+ 63 RT-H KH-HELD? TRUE S" physical KANA scan held but toggle off" CHECK
+ 256 0 DO I RT-H KH-HELD? RT-BITS I 3 RSHIFT + C@ 1 I 7 AND LSHIFT AND 0<>
+  S" all current physical held bits adopted exactly" CHECK LOOP
+ RT-N KN>SNAPSHOT + 32 RT-BITS 32 COMPARE 0 S" atomic native snapshot buffer preserved" CHECK
+ RT-F /KEYBOARD RT-B /KEYBOARD COMPARE 0 S" reset cloned full front to backend" CHECK
+ GUARDS-CLEAR SCHED-CONTINUE 0 SCHED-RUN FOREIGN-CALLS @ 1 S" new foreign event dispatched once" CHECK ;
+: TEST-COMPLETE-CYCLE ( -- )
+ PREPARE-CYCLE
+ 4 2 RT-ADD-RAW 224 2 RT-ADD-RAW 228 2 RT-ADD-RAW 225 2 RT-ADD-RAW
+ 63 2 RT-ADD-RAW 64 2 RT-ADD-RAW 5 1 RT-ADD-RAW POLL DRAIN
+ 2 RT-MAIN-READ $FB S" normal B press after rearm reaches MAIN" CHECK
+ 5 2 RT-ADD-RAW 63 1 RT-ADD-RAW 63 2 RT-ADD-RAW POLL DRAIN
+ 8 RT-MAIN-READ $DF S" new F6 tap toggles KANA normally" CHECK
+ 4 1 RT-ADD-RAW 65 1 RT-ADD-RAW POLL DRAIN
+ 4 2 RT-ADD-RAW 65 2 RT-ADD-RAW POLL DRAIN
+ 2 RT-MAIN-READ 255 S" second focus releases normal key" CHECK
+ 8 RT-MAIN-READ $DF S" second focus retains newly toggled KANA" CHECK
+ FOREIGN-CALLS @ 1 S" no duplicate foreign callback during normal input" CHECK
+ CLOSE CLOSE-CALLS @ 1 S" successful close once" CHECK CHECK-CLOSED ;
+: TEST-CLOSE-RETRY ( -- )
+ PREPARE-CYCLE TRUE CLOSE-FAIL ! ['] CLOSE CATCH -7792 S" native close original error preserved" CHECK
+ RT-L KL-ERROR@ -7792 S" lifecycle diagnostic retains original close error" CHECK
+ RT-L KL-STAGE@ 3 S" cold input cleanup completed before native close failure" CHECK
+ HW-OWNER @ RT-W S" failed native close retains HW ownership" CHECK
+ RT-W HW>OPEN + @ TRUE S" failed native close remains explicitly open" CHECK
+ KI-BINDING @ 0 S" close failure does not restore input binding" CHECK KIO-BINDING @ 0 S" close failure does not restore IO binding" CHECK
+ GUARDS-CLEAR FALSE CLOSE-FAIL ! CLOSE CLOSE-CALLS @ 2 S" explicit close retry calls native once more" CHECK
+ RT-L KL-ERROR@ -7792 S" successful retry keeps original diagnostic" CHECK CHECK-CLOSED ;
+TEST-COMPLETE-CYCLE TEST-CLOSE-RETRY DEPTH 0 S" balanced stack" CHECK TEST-END BYE

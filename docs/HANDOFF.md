@@ -1,5 +1,13 @@
 # PC8801emu 引き継ぎ
 
+## 2026-12-16 11:55 JST：入力reset実装と自動結合確認、実画面操作の承認待ち
+
+採用方針は「resetでかな/Caps OFF、通常キーは現在のphysical snapshotを反映」。2723 focusは `5d4b0ba`、2727 dearmは `44cbe40`、2728 cold close/abandonは `f301233`、2725 reset再構築は `7dcc208` として検証・push・remote照合・tque完了済み。親2724も完了。旧節の「未統合」「方針未選択」は解消した。
+
+2726は自動結合試験707 checksと実際の操作確認demoのmock試験48 checksをメインが両cwdで成功確認。キーボード全15本は10,731 checks、0 failures。詳細は [KEYBOARD_RESET_INTEGRATION.md](KEYBOARD_RESET_INTEGRATION.md)。demoはROM不要でF6かな、F7Caps、F9reset、Esc終了。実ウィンドウとLIFE READYまでは確認したが、Computer UseによるFORTH/Sigma操作が自動承認レビューで拒否されたため、実キー/focus/通常closeは未実施。2726と親2418は完了にせず、このアプリ操作許可をレモンに確認する。既存Ctrl受け入れは取り消さない。Linux/macOS実操作も未実施。
+
+2719音源2bank予約交換、2721 DMA frame-end trace、2722音源registry公開解放は未着手。タグ・リリースは作成しない。
+
 ## 2026-12-16 11:21 JST：入力reset方針の確定と作業再開
 
 レモンが「reset時かな/Caps OFF、通常キーはクリア後の現在状態を反映」を採用し、「すすめて」と指示した。以前の保持/全解除の二択と確認待ちは解消した。[KEYBOARD_RESET_DECISION.md](KEYBOARD_RESET_DECISION.md) とDECISIONS.mdへ反映。native RESYNCのatomic bitmap copy/旧queue ACKをreset境界とし旧eventを新epochへ再生しない。保持中toggle sourceもheld/countに記録し、release後の新pressまでOFFを維持する。
