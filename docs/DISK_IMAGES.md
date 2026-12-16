@@ -43,6 +43,10 @@ entryの上限は、申告サイズを使う `ALLOCATE` と `ZIP-READ` より前
 
 ## D88との接続
 
+起動CLIのD88単体ファイル読込は8MiBを上限とし、header・全track sectorを検査してからFDCへ渡す。これはD88形式の上限ではなく、ZIPと同じSigma heap資源方針である。連結D88が複数imageを含む場合、現在のCLIにはimage番号指定がないため、自動で先頭を選ばずエラーにする。CLI-D88-CLOSEはFDCからunmountした後に呼び、借用中のbufferを解放する。
+
+このreaderはcaller所有contextを使う。CLI-D88-CONTEXT-BYTESの領域を確保し、CLI-D88-INIT、CLI-D88-LOAD (path length context)の順で呼ぶ。FDCへ渡す借用contextはCLI-D88-IMAGE (context -- image-context)から取得し、unmount後にCLI-D88-CLOSEで解放する。load失敗時はimage bufferとheader/sector contextを無効化する。
+
 ZIP contextはD88 bundleと選択imageのcontextを内蔵します。callerは更新後の `DISK-ZIP-CONTEXT-BYTES` で確保し、これらの内蔵contextを個別に初期化・解放しません。
 
 | API | 意味 |

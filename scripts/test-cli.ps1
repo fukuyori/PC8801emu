@@ -60,6 +60,43 @@ try {
         throw "CLI ROM startup integration failed or did not complete (exit $romExit)."
     }
 
+    $validD88 = [byte[]]::new(832)
+    $validD88[28] = [byte](832 -band 0xff)
+    $validD88[29] = [byte](832 -shr 8)
+    $validD88[32] = [byte](688 -band 0xff)
+    $validD88[33] = [byte](688 -shr 8)
+    $validD88[690] = 1
+    $validD88[692] = 1
+    $validD88[702] = 128
+    for ($index = 704; $index -lt $validD88.Length; $index++) { $validD88[$index] = 0x5A }
+    $validD88Path = Join-Path $fixtureRoot 'single.d88'
+    [System.IO.File]::WriteAllBytes($validD88Path, $validD88)
+
+    $badD88 = [byte[]]$validD88.Clone()
+    $badD88[32] = [byte](687 -band 0xff)
+    $badD88[33] = [byte](687 -shr 8)
+    $badD88Path = Join-Path $fixtureRoot 'bad-offset.d88'
+    [System.IO.File]::WriteAllBytes($badD88Path, $badD88)
+
+    $multiD88 = [byte[]]::new($validD88.Length * 2)
+    [System.Array]::Copy($validD88, 0, $multiD88, 0, $validD88.Length)
+    [System.Array]::Copy($validD88, 0, $multiD88, $validD88.Length, $validD88.Length)
+    $multiD88Path = Join-Path $fixtureRoot 'multi.d88'
+    [System.IO.File]::WriteAllBytes($multiD88Path, $multiD88)
+    $oversizedD88Path = Join-Path $fixtureRoot 'oversized.d88'
+    $oversizedStream = [System.IO.File]::Open($oversizedD88Path, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write)
+    try { $oversizedStream.SetLength(8MB + 1) } finally { $oversizedStream.Dispose() }
+    $validHashBefore = (Get-FileHash -LiteralPath $validD88Path -Algorithm SHA256).Hash
+    $missingD88Path = Join-Path $fixtureRoot 'absent.d88'
+    $diskOutput = & $sigmaExecutable 'tests/cli/disk-d88.fs' $validD88Path $badD88Path $multiD88Path $missingD88Path $oversizedD88Path 2>&1
+    $diskExit = $LASTEXITCODE
+    $diskOutput | ForEach-Object { Write-Host $_ }
+    if ($diskExit -ne 0 -or -not ($diskOutput -match '^\d+ CLI D88 checks, 0 failures\s*$')) {
+        throw "CLI D88 loading tests failed or did not complete (exit $diskExit)."
+    }
+    $validHashAfter = (Get-FileHash -LiteralPath $validD88Path -Algorithm SHA256).Hash
+    if ($validHashBefore -ne $validHashAfter) { throw 'D88 source file changed during loading.' }
+
     foreach ($arguments in @(
         @('--mode', 'invalid'),
         @('--disk1'),
