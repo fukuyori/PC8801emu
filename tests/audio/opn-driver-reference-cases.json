@@ -33,6 +33,31 @@
         "constant_windows": [{"output": "fm", "from": 0, "until": 72, "value": 0}],
         "nonzero_windows": [{"output": "fm", "from": 4096, "until": 131072}]
       }
+    },
+    {
+      "id": "opn_driver_single_operator_b",
+      "duration_clocks": 262144,
+      "sources": ["opn_registers", "operator_mapping", "fm_engine", "driver_raw_journal"],
+      "events": [
+        {"t": 4, "op": "write_register", "register": 48, "value": 1},
+        {"t": 8, "op": "write_register", "register": 64, "value": 0},
+        {"t": 12, "op": "write_register", "register": 80, "value": 31},
+        {"t": 16, "op": "write_register", "register": 96, "value": 0},
+        {"t": 20, "op": "write_register", "register": 112, "value": 0},
+        {"t": 24, "op": "write_register", "register": 128, "value": 15},
+        {"t": 28, "op": "write_register", "register": 144, "value": 0},
+        {"t": 32, "op": "write_register", "register": 164, "value": 34},
+        {"t": 36, "op": "write_register", "register": 160, "value": 125},
+        {"t": 40, "op": "write_register", "register": 176, "value": 7},
+        {"t": 44, "op": "write_register", "register": 40, "value": 240},
+        {"t": 131072, "op": "write_register", "register": 40, "value": 0}
+      ],
+      "expect": {
+        "silent_outputs": ["ssg_a", "ssg_b", "ssg_c"],
+        "comparison_goals": ["Compare each context's held driver FM DAC with its own fixed YM2203 output while both share one scheduler."],
+        "constant_windows": [{"output": "fm", "from": 0, "until": 72, "value": 0}],
+        "nonzero_windows": [{"output": "fm", "from": 4096, "until": 131072}]
+      }
     }
   ]
 }

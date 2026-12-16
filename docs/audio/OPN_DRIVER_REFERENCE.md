@@ -44,4 +44,6 @@ checkerはreference suite/case hash、原本revision、oracle/Forth executable h
 
 順序・過去時刻拒否の回帰は`opn-driver-raw-replay.fs` 81 checks、統合配送/境界は`opn-driver-delivery.fs` 8615と`opn-driver-boundaries.fs` 1992で0 failures。独立部品比較器も再実行し、OPN phase 9,734 rows/116,808整数、timer 5,248,656整数と30,947 IRQ edges、timed bus 26,881 rows/860,192整数、FM channel 2,583,549 exact rowsと実ym2203 native波形比較が成功した。これらはdriver結合3,641行へ加算していない。
 
-同一scheduler上の**2 contextを各々別ymfm列へ照合する試験**と、**CPU I/O前後の実cyclesをdriverのCLK/stampへ結び付ける原本比較**は未実施で、2784へ分離した。既存2context/CPU独立試験があることだけでは、原本とのこの比較要件を満たしたとみなさない。
+同一scheduler上の2context比較は `opn-driver-two-context-reference.fs` と `check-opn-driver-reference.py --two-context` で行う。異なるFNUMの2 driverを同時にSTARTし、同じraw時刻列を交互に各frontへ入れ、別々に生成したymfm列へ照合する。**7,282行（各3,641）、0 mismatch**。両backendのraw sequence22とForth stack cleanも確認した。これはdriver owner間のnative FM state/DAC分離を示す。
+
+**CPU I/O前後の実cyclesをdriverのCLK/stampへ結び付ける原本比較**は未実施で2786へ分離した。単純record timestamp試験だけで実CPU経過を確認済みとはしない。
