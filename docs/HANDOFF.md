@@ -1,5 +1,11 @@
 # PC8801emu 引き継ぎ
 
+## 2026-12-16：2764 VRAM wait根拠の調査
+
+2764は [VRAM_WAIT_FINDINGS.md](VRAM_WAIT_FINDINGS.md) に固定MAME/QUASI88と補助記事の事実・未確定・機種差・接続点・追加測定案を記録。メインも原本とローカルsourceを再確認した。指定2参照からSRの正確なVRAM wait値/位相は確定できず、QUASIのfetch近似をVRAM全accessへ拡張する根拠もない。親2465のruntimeは変更せず未完了。近似を採用するなら忠実性方針としてレモンの判断が必要。資料が揃うまで実wait導入を保留することを推奨する。
+
+独立した音源2707は2765 native/POP後継、2766 timer/scalar、2767配送順/故障結合へ編集前に分割。2765を担当が実装中で、後続2766/2767は未着手。
+
 ## 2026-12-16：2722 OPN所有放棄と親2706受け入れ
 
 OD-ABANDONはidle/self/registry/guard、STOP又はNOTREADY、global E-COUNT0を変更前に検査し、旧OC/OBや壊れたactive/candidate pointerを辿らず自分の固定bank/scratch/planを清掃してregistry解除する。初発ERROR/CLK/IDを保持し、未記録なら−9325/−1/0。メイン2280 checks両cwd、予約905/OB5436/OC244/境界1010成功、独立レビューで重大不整合なし。他owner/controllerは修復しない。壊れたsourceで使える診断はERROR系/POISONEDに限り、DAC/NEXT getterは呼ばない。
