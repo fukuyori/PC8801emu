@@ -344,12 +344,52 @@ DEFER OD-STOP
  IF OD-PROOF-ERROR THROW THEN
  od (OD-COMMIT) ;
 GET-CURRENT GET-ORDER
-ONLY FORTH ALSO PC88-FM ALSO PC88-TIME ALSO PC88-OPN-TIMER-TIME ALSO PC88-OPN-TIMER ALSO PC88-OPN-BACKEND ALSO PC88-OPN-PHASE ALSO PC88-OPN-DRIVER DEFINITIONS
+ONLY FORTH ALSO PC88-FM ALSO PC88-TIME ALSO PC88-OPN ALSO PC88-OPN-TIMER-TIME ALSO PC88-OPN-TIMER ALSO PC88-OPN-BACKEND ALSO PC88-OPN-PHASE ALSO PC88-OPN-DRIVER DEFINITIONS
 \ Scalar prediction only: never copy/execute an OPT sharing the live FM pointer.
 : OD-TIMER-PERIOD { which timer | fm scale -- period }
  timer OPT>FM + @ TO fm timer OPT-SCALE@ TO scale
  which IF 38 fm FM-REG@ scale timer OPT-LAST-FM-TICKS@ FALSE OT-B-CLOCKS
  ELSE 36 fm FM-REG@ 37 fm FM-REG@ OT-A-VALUE scale OT-A-CLOCKS THEN ;
+: OD-RAW-SCALE { value scale -- next-scale }
+ value 45 = IF 6 EXIT THEN
+ value 46 = IF scale 6 = IF 3 ELSE scale THEN EXIT THEN
+ value 47 = IF 2 EXIT THEN scale ;
+: (OD-RAW-PREDICT) { operation value address at od | ob opn timer phase scratch scale a b ticks native index -- timer-at native-at index }
+ ob od OD-BACKEND@ TO ob ob OB-OPN@ TO opn ob OB-TIMER@ TO timer ob OB-PHASE@ TO phase
+ operation OB-ADDRESS OB-WARM 1+ WITHIN 0= value 0 256 WITHIN 0= OR
+ address 0 256 WITHIN 0= OR IF OD-ARGUMENT-ERROR THROW THEN
+ operation CASE
+  OB-ADDRESS OF address 0<> IF OD-ARGUMENT-ERROR THROW ELSE DROP THEN ENDOF
+  OB-DATA OF address opn OPN-ADDRESS@ <> IF OD-PROOF-ERROR THROW ELSE DROP THEN ENDOF
+  OB-WARM OF value 0<> IF OD-ARGUMENT-ERROR THROW ELSE DROP THEN ENDOF
+ ENDCASE
+ at TIME-NONNEGATIVE DROP
+ at ob OB-NOW@ < at timer OPT-NOW@ < OR at phase OPH-NOW@ < OR
+ at phase OPH-NEXT-SAMPLE@ 4 - <= OR IF OD-PROOF-ERROR THROW THEN
+ phase OPH-NEXT-NATIVE@ at < IF OD-PROOF-ERROR THROW THEN
+ at MAIN-HZ T>NS DROP
+ 0 timer OPT-DEADLINE@ TO a
+ a 0>= a at <= AND IF OD-PROOF-ERROR THROW THEN
+ 1 timer OPT-DEADLINE@ TO b b 0>= b at <= AND IF OD-PROOF-ERROR THROW THEN
+ od OD>SCRATCH + TO scratch phase scratch /OPH MOVE scratch scratch OPH>MARK + ! at scratch OPH-BEFORE
+ timer OPT-SCALE@ TO scale
+ operation OB-ADDRESS = IF value scale OD-RAW-SCALE TO scale scale at scratch OPH-SCALE! THEN
+ operation OB-WARM = IF -1 TO a -1 TO b THEN
+ operation OB-DATA = address 39 = AND IF
+  scratch OPH-TICKS@ TO ticks
+  value 1 AND 0= IF -1 TO a ELSE a 0< IF
+   at 36 ob OB-FM@ FM-REG@ 37 ob OB-FM@ FM-REG@ OT-A-VALUE scale OT-A-CLOCKS OT-DEADLINE TO a THEN THEN
+  value 2 AND 0= IF -1 TO b ELSE b 0< IF
+   at 38 ob OB-FM@ FM-REG@ scale ticks TRUE OT-B-CLOCKS OT-DEADLINE TO b THEN THEN
+ THEN
+ a 0< IF b ELSE b 0< IF a ELSE a b MIN THEN THEN TO a
+ scratch OPH-NEXT-NATIVE@ TO native
+ scratch OPH-INDEX@ native scratch OPH-NEXT-SAMPLE@ - 4 / + OPH-INDEX-MASK AND TO index
+ scratch /OPH ERASE a native index ;
+: OD-RAW-PREDICT { operation value address at od | error -- timer-at native-at index }
+ od OD-CHECK DROP
+ operation value address at od ['] (OD-RAW-PREDICT) CATCH TO error
+ error IF od OD>SCRATCH + /OPH ERASE error THROW THEN ;
 : (OD-TIMER-DELIVER) { bank od | at ob timer scratch a b next-timer next-native index native -- }
  od OD-OLD-PREFLIGHT bank ODP>CLOCK + @ TO at od OD-BACKEND@ TO ob ob OB-TIMER@ TO timer
  timer OPT-NEXT-DUE at <> IF OD-PROOF-ERROR THROW THEN at ob OB-TIME-CHECK

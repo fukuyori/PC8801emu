@@ -1,5 +1,11 @@
 # PC8801emu 引き継ぎ
 
+## 2026-12-16：2771 raw後のtimer/native pure予測
+
+2771で`OD-RAW-PREDICT`を追加した。live timer objectを複製・実行せず、raw後のA/B timer期限と次native CLK/indexをscalarとOPH scratchから予測する。ADDRESSのprescale選択、DATA 39のtimer start/stop・Timer B初回phase、WARM停止、現在期限保持と非timer DATA no-opを扱う。未処理class0期限、無効operation引数、元時刻以前のnative予約は拒否する。条件分岐の偽経路で条件値を明示破棄し、data stackに残さない。失敗時はscratchを清掃し、元errorを再送出する。
+
+新規112 checksを追加し、既存control245、control-boundaries1010、driver-reservations899、lifecycle2379、delivery8615、boundaries1992と合わせて計15252 checksをtests/audioとrepository rootの両cwdで成功。各テスト0 failures、未知語・再定義warningなし。成功・拒否時ともdriver/backend/queue bytes、serial/count、data stack不変を確認した。raw予測は次段2772でOC-FIREと接続する。
+
 ## 2026-12-16：2708 binding/health段階を検証
 
 2769でOD-INITからOCへtrusted owner/PLAN/COMMIT/ABORT tupleを登録し、同一tupleのみ再設定可能とした。/OCは2848byte（header20CELL=160byte、slot168byte）。private health checkerはregistry確認後にcached identityとACTIVE/poisonをpureに判定し、owner0 manual経路を維持する。OD-CANCEL成功・callback faultからOCへsticky STOPを通知し、初発error/CLK/IDを保持。STOP後のADDRESS/DATA/WARMはdriver/backend/slot/event/serialを変えず拒否される。

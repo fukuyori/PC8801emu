@@ -26,6 +26,8 @@ live driverは内部連結registryへ登録する。driver同士の領域重複�
 
 2708の2769でtuple binding/health/STOP連絡まで実装した。OC-FIRE内のPLAN→OB-REPLAY→COMMIT/ABORTと実raw連動は未接続で、後続2770で結合する。host PCMは対象外。timer/native自動配送は接続済み。
 
+2770の2771で`OD-RAW-PREDICT ( operation value address at driver -- timer-at native-at index )`を追加した。live OPTはコピー・実行せず、A/B期限、FM timer register、scale、OPH scratchからraw反映後の最早timerと次native/indexをpureに予測する。class0時刻で処理済みでない期限が残る場合は拒否する。ADDRESSのprescale選択、DATA 39のtimer start/stopとTimer B初回位相、WARMの停止を扱い、現在期限の保持と非timer DATAのno-opも検査する。driver scratchは成功時に消去し、例外時は公開wrapperが清掃して元errorを再送出する。
+
 2769で`/OC`を2848byteへ拡張し、header20CELL/slot先頭160byteとした。OD-INITがtrusted tupleを固定登録し、同tupleだけの再設定を許可する。owner registryとcached OC/OB identity、ACTIVE/poisonを読むprivate pure health checkerはdriver未開始・故障・取消済みをfalseとし、owner0のmanual modeはtrueを保つ。新raw予約前とFIRE時に検査する。OD-CANCEL成功・driver callback faultはOCへsticky STOP/errorを通知し、初発診断を保持する。停止後はOD-STARTを許さず、OCの次raw予約も拒否する。
 
 ## 検証
@@ -37,6 +39,8 @@ live driverは内部連結registryへ登録する。driver同士の領域重複�
 ```
 
 2769のbinding/health/停止境界は、`opn-control.fs` 245、`opn-control-boundaries.fs` 1010、`opn-driver-reservations.fs` 899、`opn-driver-lifecycle.fs` 2379、`opn-driver-delivery.fs` 8615、`opn-driver-boundaries.fs` 1992 checksで各0 failures。計15140 checksをtests/audioとrepository rootの両方から実行し、未知語・再定義warningなし。active/idle/unregistered ownerのpure health、tuple不変・部分tuple拒否、STOP後ADDRESS/DATA/WARM拒否、event/serial/backend/sequence不変を含む。OC-FIREの自動交換・replayの確認は2770に残る。
+
+2771の`opn-driver-raw-plan.fs`は112 checks、0 failures。ADDRESS 45/46/47のscale遷移、Timer A/B開始停止、Timer B初回phase、現期限維持、WARM、別DATA no-op、無効引数と未処理class0期限を確認する。成功予測と拒否時にdriver/backend/queueの全byteおよびevent serial/countが不変で、data stackも空になる。既存OPN回帰6本と合わせた両cwd実行結果はHANDOFFを参照。raw予測のOC-FIRE接続は次段2772で行う。
 
 197 checks、0 failures。624byte、cold、初期native0、全6queue identity、取消、foreign event保持、capacity/serial/order事前失敗、再入、context/backend alias・dirty状態、実POPの未接続停止・source identity故障を確認した。旧実装の早期owner/activepointer検査では実POP後にSTOPも診断も残らないことを旧検査の再現fixtureで確認し、修正後はowner欄0・activepointer−1でも既知bankのIDと元errorを保持して停止することを確認した。activepointerが0へ壊れた場合も固定bankの残存stateから孤立予約を検出し、取消・registry解除を拒否する。範囲外の取消pointerはdereference前に拒否し、診断にも固定bank内の値だけを使う。foreign eventからの偽FIREは全保持で拒否する。実ROM・host音声・独立ymfm比較は未実施。
 
