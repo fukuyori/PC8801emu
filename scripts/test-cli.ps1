@@ -97,6 +97,49 @@ try {
     $validHashAfter = (Get-FileHash -LiteralPath $validD88Path -Algorithm SHA256).Hash
     if ($validHashBefore -ne $validHashAfter) { throw 'D88 source file changed during loading.' }
 
+    Add-Type -AssemblyName System.IO.Compression
+    function Write-ZipFixture([string] $Path, [hashtable] $Entries) {
+        $stream = [System.IO.File]::Open($Path, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::ReadWrite)
+        try {
+            $archive = [System.IO.Compression.ZipArchive]::new($stream, [System.IO.Compression.ZipArchiveMode]::Create, $false)
+            try {
+                foreach ($entryName in $Entries.Keys) {
+                    $entry = $archive.CreateEntry($entryName, [System.IO.Compression.CompressionLevel]::NoCompression)
+                    $entryStream = $entry.Open()
+                    try { $entryStream.Write($Entries[$entryName], 0, $Entries[$entryName].Length) }
+                    finally { $entryStream.Dispose() }
+                }
+            }
+            finally { $archive.Dispose() }
+        }
+        finally { $stream.Dispose() }
+    }
+    $markedD88 = [byte[]]$validD88.Clone()
+    $markedD88[704] = 0x5B
+    $zipPaths = @(
+        (Join-Path $fixtureRoot 'single.zip'),
+        (Join-Path $fixtureRoot 'multiple.zip'),
+        (Join-Path $fixtureRoot 'none.zip'),
+        (Join-Path $fixtureRoot 'bundle.zip'),
+        (Join-Path $fixtureRoot 'bad.zip')
+    )
+    Write-ZipFixture $zipPaths[0] @{ 'solo.d88' = $validD88 }
+    Write-ZipFixture $zipPaths[1] @{ 'a.d88' = $validD88; 'dir/B.D88' = $markedD88; 'readme.txt' = [byte[]]@(65) }
+    Write-ZipFixture $zipPaths[2] @{ 'readme.txt' = [byte[]]@(65) }
+    Write-ZipFixture $zipPaths[3] @{ 'bundle.d88' = $multiD88 }
+    Write-ZipFixture $zipPaths[4] @{ 'bad.d88' = $badD88 }
+    $zipHashesBefore = @($zipPaths | ForEach-Object { (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash })
+    $zipOutput = & $sigmaExecutable 'tests/cli/disk-zip.fs' @zipPaths 2>&1
+    $zipExit = $LASTEXITCODE
+    $zipOutput | ForEach-Object { Write-Host $_ }
+    if ($zipExit -ne 0 -or -not ($zipOutput -match '^\d+ CLI ZIP checks, 0 failures\s*$')) {
+        throw "CLI ZIP loading tests failed or did not complete (exit $zipExit)."
+    }
+    $zipHashesAfter = @($zipPaths | ForEach-Object { (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash })
+    if (Compare-Object -ReferenceObject $zipHashesBefore -DifferenceObject $zipHashesAfter) {
+        throw 'A ZIP source file changed during loading.'
+    }
+
     foreach ($arguments in @(
         @('--mode', 'invalid'),
         @('--disk1'),
