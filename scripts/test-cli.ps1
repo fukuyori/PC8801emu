@@ -18,6 +18,13 @@ try {
         throw "CLI argument tests failed or did not complete (exit $unitExit)."
     }
 
+    $headlessOutput = & $sigmaExecutable 'tests/cli/headless-run.fs' 2>&1
+    $headlessExit = $LASTEXITCODE
+    $headlessOutput | ForEach-Object { Write-Host $_ }
+    if ($headlessExit -ne 0 -or -not ($headlessOutput -match '^\d+ checks, 0 failures\s*$')) {
+        throw "Headless runner tests failed or did not complete (exit $headlessExit)."
+    }
+
     $helpOutput = & $sigmaExecutable 'tests/cli/argv-probe.fs' '--help' 2>&1
     $helpExit = $LASTEXITCODE
     $helpOutput | ForEach-Object { Write-Host $_ }
