@@ -1,0 +1,120 @@
+\ Synthetic focus-release and snapshot acceptance, not a GUI focus measurement. MIT.
+INCLUDE ./../../src/keyboard-pump.fs
+INCLUDE ./../../src/keyboard-profile.fs
+INCLUDE ./../../src/keyboard-io.fs
+INCLUDE ./../support/assert.fs
+ONLY FORTH ALSO Z80 ALSO PC88-CPU ALSO PC88-IO ALSO PC88-EVENTS ALSO PC88-SCHED ALSO PC88-HOST
+ALSO PC88-KEYBOARD ALSO PC88-KEYBOARD-HOST ALSO PC88-KEYBOARD-NATIVE ALSO PC88-KEYBOARD-CONTROL
+ALSO PC88-KEYBOARD-PROFILE ALSO PC88-KEYBOARD-PUMP ALSO PC88-KEYBOARD-IO ALSO PC88-TEST DEFINITIONS DECIMAL
+CREATE KA /KEYBOARD ALLOT CREATE BA /KEYBOARD ALLOT CREATE CA /KEYBOARD-CONTROL ALLOT CA /KEYBOARD-CONTROL ERASE
+CREATE KB2 /KEYBOARD ALLOT CREATE BB /KEYBOARD ALLOT CREATE CB /KEYBOARD-CONTROL ALLOT CB /KEYBOARD-CONTROL ERASE
+CREATE HA /KEYBOARD-HOST ALLOT CREATE NA /KEYBOARD-NATIVE ALLOT
+CREATE PA /KEYBOARD-PUMP ALLOT PA /KEYBOARD-PUMP ERASE
+CREATE PB /KEYBOARD-PUMP ALLOT PB /KEYBOARD-PUMP ERASE
+CREATE IA /KEYBOARD-IO ALLOT CREATE IB /KEYBOARD-IO ALLOT
+CREATE RAW 128 CELLS ALLOT VARIABLE RAW-COUNT VARIABLE RAW-POS VARIABLE RAW-CALLS
+CREATE SNAP 32 ALLOT VARIABLE SNAP-COUNT VARIABLE RECEIPT-AT VARIABLE ERROR-SEEN
+CREATE EXPECTED $FF C, $7F C, $FC C, $FF C, $FF C, $AF C, $FF C, $7F C,
+ $F9 C, $FF C, $F9 C, $FF C, $FF C, $FF C, $FF C, $FF C,
+CREATE OLD-CA /KEYBOARD-CONTROL ALLOT CREATE OLD-BA /KEYBOARD ALLOT
+VARIABLE OLD-CLOCK VARIABLE OLD-RTC VARIABLE OLD-FRAME VARIABLE OLD-PCM
+: SUB-IN ( port -- byte ) DROP $66 ; : FOREIGN-IN ( port -- byte ) DROP $39 ;
+: FOREIGN-SINK ( id pressed host -- ) 2DROP DROP ;
+: RAW+ ( scan kind -- ) RAW RAW-COUNT @ 2* CELLS + DUP >R CELL+ ! R> ! 1 RAW-COUNT +! ;
+: RAW-NEXT ( -- scan kind true | false )
+ 1 RAW-CALLS +! RAW-POS @ RAW-COUNT @ >= IF FALSE EXIT THEN
+ RAW RAW-POS @ 2* CELLS + DUP @ SWAP CELL+ @ 1 RAW-POS +! TRUE ;
+: RAW-SNAPSHOT ( dest -- ) SNAP SWAP 32 MOVE 1 SNAP-COUNT +! ;
+: YES ( -- flag ) TRUE ;
+: FRESH ( -- )
+ KIO-BINDING @ ?DUP IF KIO-DETACH THEN
+ PA KIP>MAGIC + @ KIP-MAGIC = IF PA KIP-DETACH THEN
+ PB KIP>MAGIC + @ KIP-MAGIC = IF PB KIP-DETACH THEN
+ CA KI>MAGIC + @ KI-MAGIC = IF CA KI-RESET THEN
+ CB KI>MAGIC + @ KI-MAGIC = IF CB KI-RESET THEN
+ E-RESET MAIN-RAM 65536 ERASE SUB-RAM 65536 ERASE
+ MAIN-RAM MAIN-CPU CPU-INIT SUB-RAM SUB-CPU CPU-INIT IO-RESET MAIN-IO-ATTACH SUB-IO-ATTACH SCHED-INIT
+ ['] SUB-IN 2 SUB-IN!
+ KA KB-INIT BA KB-INIT KB2 KB-INIT BB KB-INIT
+ HA /KEYBOARD-HOST ERASE NA /KEYBOARD-NATIVE ERASE KA HA KH-INIT HA KP-USE-US-PHYSICAL HA NA KN-INIT
+ KA BA CA KI-INIT KB2 BB CB KI-INIT CA NA PA KIP-INIT CB 0 PB KIP-INIT
+ CA IA KIO-INIT CB IB KIO-INIT IA KIO-ATTACH
+ ['] RAW-NEXT IS KN-NEXT ['] RAW-SNAPSHOT IS KN-RESYNC ['] YES IS KN-AVAILABLE?
+ HEADLESS-RESET ['] HEADLESS-INPUT IS HOST-INPUT
+ 0 RAW-COUNT ! 0 RAW-POS ! 0 RAW-CALLS ! 0 SNAP-COUNT ! SNAP 32 ERASE ;
+: STEP ( context -- ) DUP CPU-SELECT CYCLES @ 1+ SWAP CPU-RUN ;
+: CPU-IN { row context ram -- byte }
+ $DB ram $8000 + C! row ram $8001 + C!
+ context CPU-SELECT $8000 R.PC ! $AB R.A ! CPU-FLUSH context STEP
+ context CPU-SELECT R.A @ ;
+: MAIN-READ ( row -- byte ) MAIN-CPU MAIN-RAM CPU-IN ;
+: SUB-READ ( row -- byte ) SUB-CPU SUB-RAM CPU-IN ;
+: NATIVE ( -- consumed ) 256 PA KIP-NATIVE-POLL ;
+: NATIVE-DROP ( -- ) NATIVE DROP ;
+: PUMP-A ( -- consumed ) 100 256 PA KIP-HOST-POLL ;
+: PUMP-A-DROP ( -- ) PUMP-A DROP ;
+: READ-A ( -- ) 2 MAIN-PORT-IN DROP ;
+VARIABLE FOREIGN-ID CREATE FOREIGN-SAVED /EVENT ALLOT
+: FOREIGN ( at payload -- ) 2DROP ;
+: FOREIGN-RECORD ( -- record )
+ E-COUNT @ 0 ?DO I E-ENTRY DUP E-SERIAL + @ FOREIGN-ID @ = IF UNLOOP EXIT THEN DROP LOOP -7790 THROW ;
+: SEED-FOREIGN ( -- ) 2000000000 E-SAMPLE 9 ['] FOREIGN 12345 SCHED-EVENT FOREIGN-ID ! FOREIGN-RECORD FOREIGN-SAVED /EVENT MOVE ;
+: FOREIGN-SAME ( -- ) FOREIGN-RECORD /EVENT FOREIGN-SAVED /EVENT COMPARE 0 S" unrelated event all fields preserved" CHECK ;
+: DRAIN ( -- ) CA KI-PENDING IF 0 CA KI-SLOT KS>AT + @ SCHED-RUN THEN ;
+: SETUP-HELD ( -- )
+ FRESH KIP-NATIVE PA KIP-SOURCE!
+ 4 1 RAW+ 63 1 RAW+ 63 2 RAW+ 64 1 RAW+ 64 2 RAW+
+ 65 1 RAW+ 224 1 RAW+ 225 1 RAW+ 228 1 RAW+ 229 1 RAW+
+ NATIVE 10 S" held keys and toggle events consumed" CHECK DRAIN ;
+: CHECK-FRONT-FOCUS ( -- )
+ 2 KA KB-ROW@ $FF S" A front released" CHECK 8 KA KB-ROW@ $DF S" front only KANA remains after momentary release" CHECK
+ 10 KA KB-ROW@ $7F S" front CAPS survives focus loss" CHECK
+ KB-CTRL HA KH-COUNT@ 0 S" both Ctrl sources cleared" CHECK KB-SHIFT HA KH-COUNT@ 0 S" both Shift sources cleared" CHECK ;
+CREATE RELEASE-KEYS 18 , 18 , 17 , 68 , 71 , 70 ,
+: TEST-QUEUED-FOCUS ( -- )
+ SETUP-HELD SEED-FOREIGN
+ \ Unread B tap precedes releaseAll's ascending held-scan releases.
+ 5 1 RAW+ 5 2 RAW+ 4 2 RAW+ 65 2 RAW+ 224 2 RAW+ 225 2 RAW+ 228 2 RAW+ 229 2 RAW+
+ NATIVE 8 S" focus release queue preserves unread short tap" CHECK
+ SNAP-COUNT @ 0 S" ordinary focus releases do not acknowledge a snapshot" CHECK
+ CA KI-PENDING 6 S" two tap edges and four aggregate releases queued" CHECK
+ 6 0 DO I CA KI-SLOT KS>KEY + @ RELEASE-KEYS I CELLS + @ S" exact logical release prefix independent expectation" CHECK
+  I CA KI-SLOT KS>PRESSED + @ I 0= S" only first short-tap edge presses" CHECK LOOP
+ CHECK-FRONT-FOCUS 2 BA KB-ROW@ $FD S" backend still holds A until delivery" CHECK
+ 8 BA KB-ROW@ $0F S" backend momentary bits not changed by receipt" CHECK FOREIGN-SAME
+ DRAIN 2 MAIN-READ $FF S" actual MAIN IN sees released A and B" CHECK
+ 8 MAIN-READ $DF S" actual MAIN IN keeps only KANA in modifier row" CHECK
+ 10 MAIN-READ $7F S" actual MAIN IN keeps CAPS" CHECK FOREIGN-SAME
+ 2 SUB-READ $66 S" SUB input unaffected" CHECK ;
+: TEST-SNAPSHOT-FOCUS ( -- )
+ SETUP-HELD SEED-FOREIGN SNAP 32 ERASE 0 3 RAW+
+ NATIVE 1 S" lost-history focus represented by one snapshot marker" CHECK SNAP-COUNT @ 1 S" snapshot acknowledged once" CHECK
+ CHECK-FRONT-FOCUS CA KI-PENDING 4 S" snapshot has only four logical release differences" CHECK
+ 256 0 DO I HA KH-HELD? FALSE S" whole physical snapshot all-up committed" CHECK LOOP
+ 8 BA KB-ROW@ $0F S" snapshot front cannot leak into backend" CHECK FOREIGN-SAME DRAIN
+ 8 MAIN-READ $DF S" snapshot release reaches real MAIN IN" CHECK
+ 10 MAIN-READ $7F S" snapshot keeps CAPS" CHECK FOREIGN-SAME ;
+: SEED-ALPHABET ( -- )
+ FRESH KIP-NATIVE PA KIP-SOURCE!
+ 17 4 DO I 1 RAW+ LOOP NATIVE 13 S" first half seed" CHECK DRAIN
+ 30 17 DO I 1 RAW+ LOOP NATIVE 13 S" second half seed" CHECK DRAIN ;
+: TEST-SNAPSHOT-OVERFLOW ( -- )
+ SEED-ALPHABET SEED-FOREIGN SNAP 32 ERASE 0 3 RAW+
+ ['] NATIVE-DROP CATCH KI-FULL-ERROR S" snapshot release fanout over16 reports original queue-full" CHECK
+ SNAP-COUNT @ 1 S" overflowing snapshot acknowledged once" CHECK
+ 256 0 DO I HA KH-HELD? FALSE S" full physical front committed despite notification failure" CHECK LOOP
+ 26 0 DO I 17 + KA KB-HELD? FALSE S" every alphabet front bit released before notifications" CHECK
+  I 17 + BA KB-HELD? TRUE S" backend retains all old keys pending failed prefix" CHECK LOOP
+ CA KI-PENDING 16 S" exactly16 successful notifications retained" CHECK
+ 16 0 DO I CA KI-SLOT KS>KEY + @ I 17 + S" sorted logical success prefix" CHECK
+  I CA KI-SLOT KS>PRESSED + @ FALSE S" prefix consists only of releases" CHECK LOOP
+ CA KI-FAILED? TRUE S" input chain failed sticky" CHECK HA KH-FAILED? TRUE S" host chain failed sticky" CHECK
+ SCHED-STOPPED @ TRUE S" snapshot failure stops machine" CHECK PA KIP>BUSY + @ FALSE S" pump guard cleared" CHECK
+ NA KN>BUSY + @ FALSE S" native guard cleared" CHECK HA KH>BUSY + @ FALSE S" host guard cleared" CHECK
+ FOREIGN-SAME 0 SCHED-RUN CA KI-PENDING 16 S" stopped machine never silently delivers partial release set" CHECK
+ ['] READ-A CATCH KI-STATE-ERROR S" failed chain rejects MAIN input instead of exposing front" CHECK FOREIGN-SAME ;
+TEST-QUEUED-FOCUS TEST-SNAPSHOT-FOCUS TEST-SNAPSHOT-OVERFLOW
+IA KIO-DETACH PA KIP-DETACH CA KI-RESET
+FOREIGN-SAME FOREIGN-ID @ E-CANCEL TRUE S" foreign owner can still cancel its own event" CHECK
+DEPTH 0 S" balanced stack" CHECK TEST-END BYE
+
