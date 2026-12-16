@@ -29,6 +29,10 @@ ALSO PC88-OPN-TIMED-BUS ALSO PC88-OPN-BACKEND ALSO PC88-OPN-CONTROL ALSO PC88-OP
 14 CELLS CONSTANT OD>NATIVE
 15 CELLS CONSTANT OD>TGEN
 16 CELLS CONSTANT OD>NGEN
+17 CELLS CONSTANT OD>PLAN-TIMER
+18 CELLS CONSTANT OD>PLAN-NATIVE
+19 CELLS CONSTANT OD>PLAN-FLAGS
+20 CELLS CONSTANT OD>PLAN-ADDS
 23 CELLS CONSTANT OD>LINK
 VARIABLE OD-REGISTRY 0 OD-REGISTRY !
 24 CELLS CONSTANT OD>SCRATCH
@@ -105,15 +109,20 @@ OD>BANKS 4 /OD-PAYLOAD * + CONSTANT /OD
  generation od OD>GENERATION + ! control OC-GENERATION@ od OD>OCGEN + !
  backend OB-EPOCH@ od OD>EPOCH + ! backend OB-GENERATION@ od OD>BKGEN + ! 1 od OD>READY + ! OD-REGISTRY @ od OD>LINK + ! od OD-REGISTRY ! ;
 DEFER OD-FIRE
-: OD-PAYLOAD-CHECK { payload od -- }
+: OD-PAYLOAD-CHECK { payload od | kind -- }
  payload od OD>BANKS + U< payload od /OD + /OD-PAYLOAD - U> OR IF OD-PROOF-ERROR THROW THEN
  payload od OD>BANKS + - /OD-PAYLOAD MOD IF OD-PROOF-ERROR THROW THEN
  payload ODP>OWNER + @ od <> payload ODP>GENERATION + @ od OD>GENERATION + @ <> OR
  payload ODP>OCGEN + @ od OD>OCGEN + @ <> OR payload ODP>EPOCH + @ od OD>EPOCH + @ <> OR
  payload ODP>BKGEN + @ od OD>BKGEN + @ <> OR
- payload ODP>KIND + @ 1 <> OR payload ODP>PENDING-GEN + @ od OD>NGEN + @ <> OR
+ payload ODP>KIND + @ 0 2 WITHIN 0= OR IF OD-PROOF-ERROR THROW THEN
+ payload ODP>KIND + @ TO kind
+ payload od OD>BANKS + - /OD-PAYLOAD / 2 / kind <> IF OD-PROOF-ERROR THROW THEN
+ payload ODP>PENDING-GEN + @ od OD>TGEN + kind CELLS + @ <>
+ payload ODP>PENDING-GEN + @ 0< OR
  payload ODP>CLOCK + @ MAIN-HZ T>NS payload ODP>STAMP + @ <> OR
- payload ODP>INDEX + @ 0<> OR IF OD-PROOF-ERROR THROW THEN ;
+ payload ODP>INDEX + @ 0 OPH-INDEX-MODULUS WITHIN 0= OR
+ kind 0= payload ODP>INDEX + @ 0<> AND OR IF OD-PROOF-ERROR THROW THEN ;
 : OD-RECORD-CHECK { record payload -- }
  record E-TIME + @ payload ODP>STAMP + @ <>
  record E-SERIAL + @ payload ODP>ID + @ <> OR record E-XT + @ ['] OD-FIRE <> OR
@@ -139,6 +148,122 @@ DEFER OD-FIRE
  1 payload ODP>KIND + ! od OD>NGEN + @ 1+ DUP payload ODP>PENDING-GEN + ! od OD>NGEN + !
  0 E-SAMPLE 0 ['] OD-FIRE payload SCHED-EVENT payload ODP>ID + !
  1 payload ODP>STATE + ! payload od OD>NATIVE + ! 2 od OD>READY + ! ;
+\ Trusted reservation core: candidates are caller-computed clocks, not FM predictions.
+: OD-ACTIVE-ADDR ( kind od -- address ) OD>TIMER + SWAP CELLS + ;
+: OD-PLAN-ADDR ( kind od -- address ) OD>PLAN-TIMER + SWAP CELLS + ;
+: OD-GEN-ADDR ( kind od -- address ) OD>TGEN + SWAP CELLS + ;
+: OD-KIND-OLD-CHECK { kind od | old -- }
+ kind od OD-ACTIVE-ADDR @ TO old old IF
+  old od OD-QUEUED-CHECK old ODP>KIND + @ kind <> IF OD-PROOF-ERROR THROW THEN THEN ;
+: OD-ALL-OLD-CHECK { od | bank record -- }
+ 2 0 DO I od OD-KIND-OLD-CHECK LOOP
+ 4 0 DO od OD>BANKS + I /OD-PAYLOAD * + TO bank bank ODP>STATE + @ IF
+  bank od OD>TIMER + @ <> bank od OD>NATIVE + @ <> AND
+  od OD>PLAN-FLAGS + @ 4 AND IF
+   bank od OD>PLAN-TIMER + @ <> bank od OD>PLAN-NATIVE + @ <> AND AND
+  THEN IF OD-PROOF-ERROR THROW THEN THEN LOOP
+ E-COUNT @ 0 ?DO I E-ENTRY TO record record E-XT + @ ['] OD-FIRE = IF
+  record E-PAYLOAD + @ TO bank bank OD-FIND-OWNER od = IF
+   bank od OD>TIMER + @ <> bank od OD>NATIVE + @ <> AND IF OD-PROOF-ERROR THROW THEN
+   record bank OD-RECORD-CHECK THEN THEN LOOP ;
+: OD-PLAN-ENTRY { kind at index od | old bank -- candidate changed }
+ kind od OD-GEN-ADDR @ 0< IF TIME-RANGE-ERROR THROW THEN
+ kind od OD-ACTIVE-ADDR @ TO old
+ old IF old ODP>CLOCK + @ at = old ODP>INDEX + @ index = AND IF old FALSE EXIT THEN
+ ELSE at -1 = IF 0 FALSE EXIT THEN THEN
+ at -1 = IF 0 TRUE EXIT THEN
+ kind od OD-GEN-ADDR @ DUP 0< SWAP TIME-MAX = OR IF TIME-RANGE-ERROR THROW THEN
+ od OD>BANKS + kind 2* /OD-PAYLOAD * + TO bank
+ bank old = IF bank /OD-PAYLOAD + TO bank THEN
+ bank ODP>STATE + @ IF OD-STATE-ERROR THROW THEN bank TRUE ;
+: OD-PLAN-LIMITS { adds cancels od -- }
+ E-COUNT @ cancels - adds + E-CAPACITY > IF E-FULL-ERROR THROW THEN
+ E-LAST-SERIAL @ 0< E-LAST-SERIAL @ TIME-MAX adds - > OR IF E-SERIAL-ERROR THROW THEN ;
+: OD-NEW-CHECK { kind at index -- stamp }
+ at -1 < kind 0 2 WITHIN 0= OR kind 1 = at 0< AND OR IF OD-ARGUMENT-ERROR THROW THEN
+ index 0 OPH-INDEX-MODULUS WITHIN 0= kind 0= index 0<> AND OR IF OD-ARGUMENT-ERROR THROW THEN
+ at -1 = IF -1 EXIT THEN at MAIN-HZ T>NS
+ DUP kind IF E-SAMPLE 0 ELSE E-DEVICE-DUE 4 THEN SCHED-ORDER-CHECK ;
+: OD-CANDIDATE! { kind at stamp index bank od -- }
+ bank /OD-PAYLOAD ERASE od bank ODP>OWNER + ! od OD>GENERATION + @ bank ODP>GENERATION + !
+ od OD>OCGEN + @ bank ODP>OCGEN + ! od OD>EPOCH + @ bank ODP>EPOCH + ! od OD>BKGEN + @ bank ODP>BKGEN + !
+ kind bank ODP>KIND + ! kind od OD-GEN-ADDR @ 1+ bank ODP>PENDING-GEN + !
+ at bank ODP>CLOCK + ! stamp bank ODP>STAMP + ! index bank ODP>INDEX + ! 3 bank ODP>STATE + ! ;
+: OD-DIAGNOSTIC-BANK { od | bank -- bank }
+ 2 0 DO 4 0 DO od OD>BANKS + I /OD-PAYLOAD * + TO bank
+  bank ODP>STATE + @ J 1+ = IF bank UNLOOP UNLOOP EXIT THEN LOOP LOOP
+ od OD>BANKS + 2 /OD-PAYLOAD * + ;
+: OD-OLD-PREFLIGHT ( od -- ) SCHED-READY @ 0= IF SCHED-STATE-ERROR THROW THEN DUP OD-SOURCE OD-ALL-OLD-CHECK ;
+: OD-CORE-ENTRY { od -- }
+ CPU-RUNNING @ IF SCHED-STATE-ERROR THROW THEN od OD-CHECK DROP
+ od OD>GUARD + @ IF OD-REENTRY-ERROR THROW THEN ;
+: (OD-PLAN) { timer-at native-at index od | timer-stamp native-stamp timer native change-t change-n adds cancels flags -- }
+  0 timer-at 0 OD-NEW-CHECK TO timer-stamp 1 native-at index OD-NEW-CHECK TO native-stamp
+ 0 timer-at 0 od OD-PLAN-ENTRY TO change-t TO timer
+ 1 native-at index od OD-PLAN-ENTRY TO change-n TO native
+ change-t timer 0<> AND 1 AND change-n native 0<> AND 1 AND + TO adds
+ change-t od OD>TIMER + @ 0<> AND 1 AND change-n od OD>NATIVE + @ 0<> AND 1 AND + TO cancels
+ adds cancels od OD-PLAN-LIMITS
+ 4 TO flags change-t IF flags 1 OR TO flags timer IF 0 timer-at timer-stamp 0 timer od OD-CANDIDATE! THEN THEN
+ change-n IF flags 2 OR TO flags native IF 1 native-at native-stamp index native od OD-CANDIDATE! THEN THEN
+ timer od OD>PLAN-TIMER + ! native od OD>PLAN-NATIVE + ! adds od OD>PLAN-ADDS + ! flags od OD>PLAN-FLAGS + ! ;
+: OD-PLAN { timer-at native-at index od | error -- }
+ od OD-CORE-ENTRY od OD>READY + @ 2 <> od OD>POISON + @ OR od OD>PLAN-FLAGS + @ OR IF OD-STATE-ERROR THROW THEN
+ od ['] OD-OLD-PREFLIGHT CATCH DUP IF NIP THEN TO error
+ error IF error od OD-DIAGNOSTIC-BANK od OD-FAULT error THROW THEN
+ timer-at native-at index od (OD-PLAN) ;
+: OD-PLAN-CLEAR { od -- }
+ 0 od OD>PLAN-TIMER + ! 0 od OD>PLAN-NATIVE + ! 0 od OD>PLAN-FLAGS + ! 0 od OD>PLAN-ADDS + ! ;
+: OD-ABORT { od | bank -- }
+ od OD-CORE-ENTRY od OD>PLAN-FLAGS + @ 4 AND 0= IF OD-STATE-ERROR THROW THEN
+ 2 0 DO od OD>PLAN-FLAGS + @ 1 I LSHIFT AND IF I od OD-PLAN-ADDR @ TO bank
+  bank IF bank od OD-BANK-CHECK
+   bank od OD>BANKS + - /OD-PAYLOAD / 2 / I <>
+   bank ODP>STATE + @ 3 <> OR bank ODP>ID + @ OR
+   bank od OD>TIMER + @ = OR bank od OD>NATIVE + @ = OR IF OD-PROOF-ERROR THROW THEN THEN THEN LOOP
+ 2 0 DO od OD>PLAN-FLAGS + @ 1 I LSHIFT AND IF I od OD-PLAN-ADDR @ ?DUP IF /OD-PAYLOAD ERASE THEN THEN LOOP
+ od OD-PLAN-CLEAR ;
+: OD-CANDIDATE-CHECK { kind od | bank stamp -- }
+ kind od OD-PLAN-ADDR @ TO bank bank 0= IF kind IF OD-PROOF-ERROR THROW THEN EXIT THEN
+ bank od OD-BANK-CHECK
+ bank ODP>STATE + @ 3 <> bank ODP>OWNER + @ od <> OR bank ODP>KIND + @ kind <> OR
+ bank od OD>BANKS + - /OD-PAYLOAD / 2 / kind <> OR
+ bank ODP>GENERATION + @ od OD>GENERATION + @ <> OR bank ODP>OCGEN + @ od OD>OCGEN + @ <> OR
+ bank ODP>EPOCH + @ od OD>EPOCH + @ <> OR bank ODP>BKGEN + @ od OD>BKGEN + @ <> OR
+ bank ODP>ID + @ OR IF OD-PROOF-ERROR THROW THEN
+ kind od OD-GEN-ADDR @ DUP 0< SWAP TIME-MAX = OR IF TIME-RANGE-ERROR THROW THEN
+ bank ODP>PENDING-GEN + @ kind od OD-GEN-ADDR @ 1+ <> IF OD-PROOF-ERROR THROW THEN
+ kind bank ODP>CLOCK + @ bank ODP>INDEX + @ OD-NEW-CHECK TO stamp
+ stamp bank ODP>STAMP + @ <> IF OD-PROOF-ERROR THROW THEN ;
+: OD-COMMIT-CHECK { od | flags adds cancels bank -- }
+ SCHED-READY @ 0= IF SCHED-STATE-ERROR THROW THEN
+ od OD-SOURCE od OD>READY + @ 2 <> od OD>POISON + @ OR IF OD-STATE-ERROR THROW THEN
+ od OD>PLAN-FLAGS + @ TO flags flags 4 8 WITHIN 0= IF OD-STATE-ERROR THROW THEN
+ od OD-ALL-OLD-CHECK 0 TO adds 0 TO cancels
+ 2 0 DO flags 1 I LSHIFT AND IF
+  I od OD-CANDIDATE-CHECK I od OD-PLAN-ADDR @ TO bank bank IF adds 1+ TO adds THEN
+  I od OD-ACTIVE-ADDR @ IF cancels 1+ TO cancels THEN
+ ELSE I od OD-PLAN-ADDR @ I od OD-ACTIVE-ADDR @ <> IF OD-PROOF-ERROR THROW THEN
+  I od OD-ACTIVE-ADDR @ TO bank bank IF bank ODP>STAMP + @
+   I IF E-SAMPLE 0 ELSE E-DEVICE-DUE 4 THEN SCHED-ORDER-CHECK THEN THEN LOOP
+ adds od OD>PLAN-ADDS + @ <> IF OD-PROOF-ERROR THROW THEN adds cancels od OD-PLAN-LIMITS ;
+: (OD-COMMIT) { od | old bank kind -- }
+ od OD-COMMIT-CHECK
+ \ No bank reuse or active-pointer publication until every cancellation succeeds.
+ 2 0 DO od OD>PLAN-FLAGS + @ 1 I LSHIFT AND IF I od OD-ACTIVE-ADDR @ TO old
+  old IF old ODP>ID + @ E-CANCEL 0= IF OD-PROOF-ERROR THROW THEN 2 old ODP>STATE + ! THEN THEN LOOP
+ 2 0 DO od OD>PLAN-FLAGS + @ 1 I LSHIFT AND IF I od OD-PLAN-ADDR @ TO bank
+  bank IF bank ODP>STAMP + @ I IF E-SAMPLE 0 ELSE E-DEVICE-DUE 4 THEN ['] OD-FIRE bank SCHED-EVENT bank ODP>ID + !
+   1 bank ODP>STATE + ! THEN THEN LOOP
+ 2 0 DO od OD>PLAN-FLAGS + @ 1 I LSHIFT AND IF
+  I od OD-ACTIVE-ADDR @ TO old I od OD-PLAN-ADDR @ TO bank
+  old IF old /OD-PAYLOAD ERASE THEN bank I od OD-ACTIVE-ADDR !
+  bank IF bank ODP>PENDING-GEN + @ I od OD-GEN-ADDR ! THEN THEN LOOP od OD-PLAN-CLEAR ;
+: OD-COMMIT { od | error bank -- }
+ od OD-CORE-ENTRY od OD>PLAN-FLAGS + @ 4 AND 0= IF OD-STATE-ERROR THROW THEN
+ TRUE od OD>GUARD + ! od ['] (OD-COMMIT) CATCH DUP IF NIP THEN TO error FALSE od OD>GUARD + !
+ error IF od OD-DIAGNOSTIC-BANK TO bank
+  error bank od OD-FAULT error THROW THEN ;
 : (OD-CANCEL) { od | payload -- }
  od OD-SOURCE
  4 0 DO od OD>BANKS + I /OD-PAYLOAD * + TO payload payload ODP>STATE + @ IF
@@ -154,7 +279,7 @@ DEFER OD-FIRE
   payload /OD-PAYLOAD ERASE 0 od OD>TIMER + I CELLS + ! THEN LOOP
  0 od OD>READY + ! od OD-UNREGISTER SCHED-STOP ;
 : OD-CANCEL { od | error payload -- }
- od OD-IDLE TRUE od OD>GUARD + ! od ['] (OD-CANCEL) CATCH DUP IF NIP THEN TO error
+ od OD-IDLE od OD>PLAN-FLAGS + @ IF OD-STATE-ERROR THROW THEN TRUE od OD>GUARD + ! od ['] (OD-CANCEL) CATCH DUP IF NIP THEN TO error
  FALSE od OD>GUARD + ! error IF
   od OD>BANKS + 2 /OD-PAYLOAD * + TO payload
   error payload od OD-FAULT error THROW THEN ;
@@ -163,16 +288,18 @@ DEFER OD-FIRE
 : OD-NEXT-NATIVE@ { od | payload -- clock }
  od OD-SOURCE od OD>NATIVE + @ TO payload payload 0= IF OD-STATE-ERROR THROW THEN
  payload od OD-QUEUED-CHECK payload ODP>CLOCK + @ ;
-: (OD-DELIVER-CHECK) { at payload od -- }
+: (OD-DELIVER-CHECK) { at payload od | kind -- }
+ payload od OD-PAYLOAD-CHECK payload ODP>KIND + @ TO kind
  od OD>READY + @ 2 <> od OD>GUARD + @ OR od OD>POISON + @ OR
- payload ODP>STATE + @ 1 <> OR payload od OD>NATIVE + @ <> OR IF OD-PROOF-ERROR THROW THEN
+ payload ODP>STATE + @ 1 <> OR payload kind od OD-ACTIVE-ADDR @ <> OR IF OD-PROOF-ERROR THROW THEN
  SCHED-LAST-ID @ payload ODP>ID + @ <> SCHED-LAST-AT @ at <> OR at payload ODP>STAMP + @ <> OR
- SCHED-LAST-CLASS @ E-SAMPLE <> OR SCHED-LAST-DEVICE @ 0<> OR IF OD-PROOF-ERROR THROW THEN
+ SCHED-LAST-CLASS @ kind IF E-SAMPLE ELSE E-DEVICE-DUE THEN <> OR
+ SCHED-LAST-DEVICE @ kind IF 0 ELSE 4 THEN <> OR IF OD-PROOF-ERROR THROW THEN
  payload od OD-PAYLOAD-CHECK E-POPPED payload OD-RECORD-CHECK
  E-COUNT @ 0 ?DO I E-ENTRY E-SERIAL + @ payload ODP>ID + @ = IF OD-PROOF-ERROR THROW THEN LOOP
  od OD-SOURCE
- payload ODP>INDEX + @ od OD-BACKEND@ OB-PHASE@ OPH-INDEX@ <>
- payload ODP>CLOCK + @ od OD-BACKEND@ OB-PHASE@ OPH-NEXT-NATIVE@ <> OR IF OD-PROOF-ERROR THROW THEN ;
+ kind IF payload ODP>INDEX + @ od OD-BACKEND@ OB-PHASE@ OPH-INDEX@ <>
+ payload ODP>CLOCK + @ od OD-BACKEND@ OB-PHASE@ OPH-NEXT-NATIVE@ <> OR IF OD-PROOF-ERROR THROW THEN THEN ;
 : OD-FIND-ID { id | cursor bank -- od bank-or0 }
  OD-REGISTRY @ TO cursor BEGIN cursor WHILE
  4 0 DO cursor OD>BANKS + I /OD-PAYLOAD * + TO bank

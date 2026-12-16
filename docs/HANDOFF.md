@@ -1,5 +1,11 @@
 # PC8801emu 引き継ぎ
 
+## 2026-12-16：2719 OPN予約交換coreの統合
+
+/OD624を維持し、trusted内部OD-PLAN/COMMIT/ABORTでQUEUED予約の2bank交換を実装した。元payload不変、net容量/exact serial/generation/範囲/class-device順序の事前検査、COMMIT再検査、旧取消確認→新追加→active切替、初発errorと診断保持を確認。メイン905 checks両cwd、OB5436/OC244/境界1010成功。独立レビューで保持kindの順序再検査漏れを発見し旧実装の成功を再現後に修正、再レビューも解消確認。lateはSCHED-NOWではなくLAST occurrence/orderで判断する。
+
+callback本処理・POPPED後継予約は2707、OC自動接続は2708の未実装。global reset後のregistry公開解放は2722で対応するため、親2706はまだ未完了。詳細 [OPN_DRIVER.md](audio/OPN_DRIVER.md)。
+
 ## 2026-12-16：2762 CPU/DMA共有ringの統合
 
 2721と親2714をc39fa42/2fe9d7aのpush・remote照合後に完了。2715は編集前見積り45〜50分のため、2762共有ringと2763実frame結合へ分割した。2762は既存BT/DT/CPU/VF無変更で両debug hookを同時所有する独立adapter。tag+元payload80byte、実callback受信順でCPUとDMAを区別し、ns sortやline内時刻を創作しない。メインレビューと76 checks両cwd、BT110/DT57成功。詳細 [BUS_DMA_TRACE.md](BUS_DMA_TRACE.md)。2763の実frame/late結合は後続。
