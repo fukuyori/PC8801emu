@@ -168,9 +168,9 @@ ROM-UNCHANGED? TRUE S" local ROM buffer remains byte-exact and unpatched" CHECK
 4 $FA IO-IN $90 FDC-TRACE-MATCH? TRUE S" second SPECIFY parameter handshake is accepted" CHECK
 5 $FB IO-OUT $19 FDC-TRACE-MATCH? TRUE S" ROM sends second SPECIFY parameter 19" CHECK
 6 $FA IO-IN $80 FDC-TRACE-MATCH? TRUE S" command interface returns to ready after SPECIFY" CHECK
-7 $FB IO-OUT 7 FDC-TRACE-MATCH? TRUE S" ROM issues SENSE INTERRUPT STATUS" CHECK
-8 $FA IO-IN $90 FDC-TRACE-MATCH? TRUE S" SENSE INTERRUPT STATUS receives a real MSR response" CHECK
-9 $FB IO-OUT 0 FDC-TRACE-MATCH? TRUE S" ROM sends the SENSE INTERRUPT drive parameter" CHECK
+7 $FB IO-OUT 7 FDC-TRACE-MATCH? TRUE S" ROM issues RECALIBRATE" CHECK
+8 $FA IO-IN $90 FDC-TRACE-MATCH? TRUE S" controller requests the RECALIBRATE unit parameter" CHECK
+9 $FB IO-OUT 0 FDC-TRACE-MATCH? TRUE S" ROM selects drive 0 for RECALIBRATE" CHECK
 FDC-TRACE-COUNT 10 S" exactly ten FDC status/data port accesses occur in the bounded run" CHECK
 BOARD-MOTOR@ 3 S" ROM motor writes latch both drive motors before FDC status" CHECK
 CORE FDC-TC-HIGH? FALSE S" FDC TC remains low during initialization commands" CHECK
@@ -188,7 +188,9 @@ STEPS @ 3000000 S" bounded run reaches its reproducible three-million-step limit
 SUB-CPU CPU-SELECT R.PC @ 462 S" SUB reaches the observed initialization HALT loop" CHECK
 CORE FDC-PHASE@ FDC-PHASE-COMMAND S" FDC is back in command phase after the ROM setup sequence" CHECK
 CORE FDC-COMMAND-ID@ FDC-CMD-INVALID S" no FDC command remains active after setup" CHECK
-CORE FDC-MSR@ $81 S" FDC MSR remains ready with controller busy bit set" CHECK
+CORE FDC>DRIVE-BUSY + @ 1 S" drive 0 remains busy until asynchronous RECALIBRATE completion" CHECK
+IRQ FDC-IRQ-PENDING@ 0 S" no completion IRQ is pending before seek completion" CHECK
+CORE FDC-MSR@ $81 S" FDC MSR reports command ready and drive 0 busy" CHECK
 PPI-READS @ 7 S" bounded probe retains the observed SUB PPI read count" CHECK
 PPI-WRITES @ 5 S" bounded probe retains the observed SUB PPI write count" CHECK
 SUB-PPI PPI-CONTROL@ $91 S" SUB retains standard PPI mode 91 after initialization" CHECK

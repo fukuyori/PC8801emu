@@ -88,10 +88,10 @@ testは全stageをassertし、SUBがPAから0をちょうど1回読み、SUBの�
 ./scripts/test-sub-rom-boundary.ps1 -CommandProbe
 ```
 
-command0診断harnessでF8をtrapせず、`src/fdc-board.fs`のF8 motor/TC adapter、`src/fdc-sub.fs`のFA/FB adapter、seek・sense初期化済みFDCへ接続した。3000000 scheduler境界を上限に実SUBを実行し、10,000 stepごとのPC/register/cycle/PPI状態とFA/FBアクセスをprivate logへ記録した。固定Sigma 0.15.3でcommand probeは60 checks、初期待ちrunnerは68 checks、ともに失敗0。ROM SHA256とharness内ROM buffer全byteの不変を確認した。詳細ログは `.work/sub-rom-boundary/command-boundary.log` にのみ置き、Gitには含めない。
+command0診断harnessでF8をtrapせず、`src/fdc-board.fs`のF8 motor/TC adapter、`src/fdc-sub.fs`のFA/FB adapter、seek・sense初期化済みFDCへ接続した。3000000 scheduler境界を上限に実SUBを実行し、10,000 stepごとのPC/register/cycle/PPI状態とFA/FBアクセスをprivate logへ記録した。固定Sigma 0.15.3でcommand probeは62 checks、初期待ちrunnerは68 checks、ともに失敗0。ROM SHA256とharness内ROM buffer全byteの不変を確認した。詳細ログは `.work/sub-rom-boundary/command-boundary.log` にのみ置き、Gitには含めない。
 
 人工MAINがcommand0を1byte送り、SUBがPAから1byte読むhandshakeは完了してMAINがHALTした。10,000 stepごとのsampleではSUB PCが699–702を反復し、HLはstep 10,000の64606からstep 2,750,000の8へ減少した。snapshotのPPI pinsはFF/FF/FF、mailbox Cはmask 15/value 0で、追加PPI read/writeは発生しない。これは観測上のregister・I/O変化であり、ROM内処理の目的までは特定していない。
 
-step 2,750,151の初FDCアクセスはSUBのIN、full port 03FAH（FA status alias）、handler PC 02AAH、6,817,175Tだった。2836ではここで止めず、実FDC adapterの応答を記録した。最初のMSR readは80H。その後、ROMはSPECIFY (`03 DA 19`) を送り、status応答を受けてからcommand phaseへ戻り、SENSE INTERRUPT STATUS (`07 00`) を発行した。最後のstatus readは90H。FA/FBの10アクセスはすべてadapterに処理され、3,000,000 stepまで例外なく進行した。終端ではFDC phase=command、active command=0、MSR=81H、TC low・TC eventなし、motor latch=3、SUB PC=462、HALTED=1、IFF1/2=1だった。ROM bufferとROMファイルのSHA256は不変。
+step 2,750,151の初FDCアクセスはSUBのIN、full port 03FAH（FA status alias）、handler PC 02AAH、6,817,175Tだった。2836ではここで止めず、実FDC adapterの応答を記録した。最初のMSR readは80H。その後、ROMはSPECIFY (`03 DA 19`) を送り、command phaseへ戻った。続いてRECALIBRATE (`07 00`) を発行し、unit parameter待ちのMSR 90Hを読んだ。FA/FBの10アクセスはすべてadapterに処理され、3,000,000 stepまで例外なく進行した。終端ではFDC phase=command、active command=0、drive busy mask=1、pending IRQ=0、MSR=81H、TC low・TC eventなし、motor latch=3、SUB PC=462、HALTED=1、IFF1/2=1だった。これはRECALIBRATE完了後のIRQではなく、完了前の待機状態である。ROM bufferとROMファイルのSHA256は不変。
 
-これでFDC初期化時のstatus応答、SPECIFY、SENSE INTERRUPT STATUSのcommand/data転送を確認した。一方、後続の実ディスク動作、FDC IRQ発生後のCPU応答、実ROM boot完了は未確認であり、親2431/#2633は未完了。PC 462のHALTが何を待つかはまだ特定していない。ROM本体、逆アセンブル、private logはGitへ含めない。
+これでFDC初期化時のstatus応答、SPECIFY、RECALIBRATE開始までを確認した。#2841ではPC 462がdrive 0の非同期RECALIBRATE完了を待つことをFDC busy/IRQ状態と照合する。完了後のSENSE INTERRUPT STATUS、FDC IRQ発生後のCPU応答、実ディスク動作、実ROM boot完了はまだ未確認であり、親2431/#2633は未完了。ROM本体、逆アセンブル、private logはGitへ含めない。
