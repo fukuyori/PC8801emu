@@ -61,7 +61,9 @@ DATA0x24..27はOPT-WRITEがadvance→FM-WRITE→timer-modeを所有する。先�
 
 `opn-io.fs` は公開APIと `/OPN`=104byteを維持し、内部にOPN-DATA-DEADLINE/APPLY/FINISH、OPN-BUS-WARM-RESETを分離した。内部partsは検証済み引数を前提とし、単独で外部から呼ばない。bind中の直接呼出しは禁止。従来のuntimed OPN-DATA!は同じpartsを元の順で使い、latch/BUSY/NOW後のGPIO callback契約も保つ。
 
-既存bus3726項目、MAIN864項目とpublic save_restoreのwarm5445行を回帰する。timed APIをMAIN44/45へ登録したという意味ではなく、旧MAIN wiringは今回変更していない。
+`MAIN-OPN-TIMED-ATTACH ( bus -- )` は、OC journal ownerが設定済みのfront busをMAIN44/45へ登録する。以降の実CPU I/O markerはMAIN CPU cyclesから取得し、OUT44/45はOTB journalへ予約・公開、IN44/45はOTB経由で時刻を進めて読む。直接接続の`MAIN-OPN-ATTACH ( opn -- )`も残る。両接続は同時に使わない。
+
+実CPU OUT試験では、OUT44がCLK7でfront addressを選び、scheduler配送後にbackendへreplayされること、OUT45がCLK18でdataをbackend FMへ反映することを確認した。driverはhealthyのまま、5 checks成功。既存bus1701、MAIN864、memory bank37 checksも成功。
 
 ## 実行結果
 
