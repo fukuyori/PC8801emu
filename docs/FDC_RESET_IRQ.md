@@ -20,12 +20,14 @@ NEC一次資料はRESETでINT/DRQがlowになり、SRT/HUT/HLTは保持され、
 | 操作・状態 | 採用する動作 |
 | --- | --- |
 | cold IRQ context構築 | borrowed FDC、物理READY入力mask0、lastReady0、PCN全unit0、理由空、service/line0、callbackなし |
-| RESET assertのedge | frontend command/resultを清掃、transfer request/active・drive busy・全pending/serviceを0、lastReady0。Specify・PCN・software handler/callback binding・物理READY入力を保持 |
+| RESET assertのedge | frontend command/result/READ-WRITE transfer scratchを清掃、transfer request/active・drive busy・全pending/serviceを0、lastReady0。受領済みWRITE byteは媒体に残り、未受領部は触らない。Specify・PCN・software handler/callback binding・物理READY入力を保持。TC command-local doneは解除するが、外部TC input levelは保持 |
 | RESET held | IRQ line0。coreにproject表現`FDC-PHASE-RESET=3`を追加し、MSR0、data readFF、data write無視。実行中commandを成功完了にしない |
 | RESET releaseのedge | 空COMMANDへ、最初のpollをrelease時刻+100000nsへ |
 | 同値RESETの反復 | 再clear・poll位相再設定を行わない |
 
 coreの既存phase0/1/2はCOMMAND/EXECUTION/RESULTのまま保持する。phase3はproject内の表現で、MAME enumの数値をそのまま移すものではない。診断用`FDC-FRONTEND-RESET`はdrive理由やIRQをresetしないため、chip resetの代用にしない。
+
+WRITE byteの媒体反映は各byte受領時に確定するため、RESETは既に受け取ったprefixを巻き戻さない。未受領tailはそのまま残る。reset境界ではFDC+D88 21試験の中でactive READ、active WRITE、TC後pending result、TC held-levelとrequest/remaining/result cleanupを人工fixtureで確認する。bitcell/CRC/GAP処理中のresetタイミングはbyte-level media modelの範囲外。
 
 resetで後続seek/mediaの仕事を取り消す接続は、そのbackend/coordinator側でも必要になる。現時点は実media jobがない。reset-heldへ到着したbackend完了POSTは古い仕事として診断拒否する契約とし、IRQをraiseして成功扱いしない。
 

@@ -74,7 +74,7 @@ callerが`/FDC` bytesを確保し、`FDC-INIT`する。固定Sigmaの8byte cell�
 | API | スタック・現段階の契約 |
 | --- | --- |
 | `FDC-INIT` | `( fdc -- )`、全592bytesをcold構築。Specifyも0。IRQ/drive resetを実施したとの意味ではない |
-| `FDC-FRONTEND-RESET` | `( fdc -- )`、collector/result/byte requestを診断用に清掃。Specify・予約backend binding・drive metadataを保持 |
+| `FDC-FRONTEND-RESET` | `( fdc -- )`、collector/result/READ-WRITE transfer scratchを診断用に清掃。Specify・予約backend binding・drive metadataと外部TC input levelを保持 |
 | `FDC-PHASE@` | `( fdc -- phase )`、COMMAND=0、EXECUTION=1、RESULT=2 |
 | `FDC-COMMAND-ID@` | `( fdc -- id )`、現在のcollector/EXEC/resultに対応するID |
 | `FDC-COMMAND@` | `( fdc -- addr length )`、受理済みraw opcode/parameterの診断view。flagsも保持し、callerが書き換えない |
@@ -179,7 +179,7 @@ CPU port/glue、ns時刻でのseek完了timer、TC/motorのboard接続、READ/WR
 
 TC仕様はNEC資料のREAD/WRITE DATA説明とTable 2、および固定[MAME `upd765.cpp`](https://github.com/mamedev/mame/blob/922fe7634458e210f17941c021cf597fa391323e/src/devices/machine/upd765.cpp)の`tc_w`/`read_sector_continue`/`write_data_continue`を参照する。D88 backendにはmedia時間やCRCがないため、sector終端処理は`FDC-TC!`内で即時に畳み込む限定modelである。
 
-固定Sigma 0.15.3の`tests/disk/fdc-read.fs`は793 checks、0 failures。FDC 17本+D88 4本の合計666684 checks、全件0 failures。人工fixtureはCHRN検索、転送順、7byte result、未装着、sector不在、unit独立、MFM flagを受けたbyte-level read、未検証D88のmount拒否、範囲外command、TC high held/no-edge/low rearm、TC前/途中/sector末尾とR7/EOT境界を確認する。
+固定Sigma 0.15.3の`tests/disk/fdc-read.fs`は793 checks、0 failures。FDC 17本+D88 4本の合計667113 checks、全件0 failures。人工fixtureはCHRN検索、転送順、7byte result、未装着、sector不在、unit独立、MFM flagを受けたbyte-level read、未検証D88のmount拒否、範囲外command、TC high held/no-edge/low rearm、TC前/途中/sector末尾とR7/EOT境界を確認する。
 
 ## Single-sector WRITE DATA（2441）
 
@@ -189,4 +189,4 @@ D88ヘッダbyte 0x1Aのbit 4（0x10）をwrite-protectとして扱う。参照�
 
 対応範囲は単一sector。MT/SK、deleted markおよびstatus異常sector、EOTが要求Rを越える場合は明示的にunsupported throwとする。`FDC-TC!`の立上り時は既受領prefixを保持し、現在sectorの未受領tailだけを0で埋めてresultへ移る。EOT=R、MTなしの単一sector条件でR7はC+1、R=1。これは固定MAMEのCHRN規則に合わせたbyte-level modelで、data field/CRC/GAPの時間処理を表現しない。MFM flagは受け付けるが、D88 byte viewではbitcellやdensity適合を検査しない。F8 TC/motorとのboard接続、複数sector、format、timerによるbyte request、実ROM/diskでの書込みは未検証。
 
-固定Sigma 0.15.3の`tests/disk/fdc-write.fs`は641 checks、0 failures。FDC 17本+D88 4本の合計666684 checksをrepository rootと`tests/disk`の両cwdで実行し、全件0 failures。人工fixtureは通常書込み後のimage byte順・保持、protect応答と未変更データ、unmounted/CHRN不一致、unit独立、途中reset後の受信済みbyte保持、異常status sector、unsupported入力、TC前/途中/末尾でのtail zero-fillとR7を確認する。
+固定Sigma 0.15.3の`tests/disk/fdc-write.fs`は1070 checks、0 failures。FDC 17本+D88 4本の合計667113 checksをrepository rootと`tests/disk`の両cwdで実行し、全件0 failures。人工fixtureは通常書込み後のimage byte順・保持、protect応答と未変更データ、unmounted/CHRN不一致、unit独立、途中reset後の受信済みbyte保持、異常status sector、unsupported入力、TC境界、実chip reset中のREAD/WRITE中断、reset後のTC held-levelを確認する。
