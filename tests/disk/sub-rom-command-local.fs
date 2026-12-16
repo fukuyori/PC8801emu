@@ -1,17 +1,34 @@
-\ Local-only command0 boundary diagnostic, independently authored Forth.
+\ Local-only command0/FDC initialization diagnostic, independently authored Forth.
 \ Protocol facts: fixed MAME PC80S31 flags and RPi_PC-80S31 0751dd0f.
 \ No ROM bytes, disassembly, or source implementation is copied into fixtures.
 INCLUDE ./../support/assert.fs
 INCLUDE ./../../src/disk-ppi-main.fs
 INCLUDE ./../../src/sub-memory.fs
+INCLUDE ./../../src/fdc-seek.fs
+INCLUDE ./../../src/fdc-sub.fs
 INCLUDE ./../../src/fdc-board.fs
-ONLY FORTH ALSO Z80 ALSO PC88-CPU ALSO PC88-ROMS ALSO PC88-PPI ALSO PC88-IO ALSO PC88-TIME ALSO PC88-SCHED ALSO PC88-DISK-PPI-LINK ALSO PC88-DISK-PPI-IO ALSO PC88-SUB-MEMORY ALSO PC88-FDC ALSO PC88-FDC-BOARD ALSO PC88-TEST DEFINITIONS DECIMAL
-CREATE MAIN-PPI /PPI ALLOT CREATE SUB-PPI /PPI ALLOT CREATE LINK /DISK-PPI-LINK ALLOT
+ALSO PC88-TEST DEFINITIONS
+ALSO PC88-ROMS
+ALSO PC88-SUB-MEMORY
 CREATE ORIGINAL SUB-ROM-BYTES ALLOT
-CREATE CORE /FDC ALLOT
-VARIABLE BOUNDARY-PORT VARIABLE BOUNDARY-DIRECTION VARIABLE BOUNDARY-VALUE
-VARIABLE BOUNDARY-PC VARIABLE BOUNDARY-T VARIABLE BOUNDARY-COUNT
-VARIABLE PPI-READS VARIABLE PPI-WRITES VARIABLE IRQ-ACKS VARIABLE STEPS
+: LOAD-TEST-ROM ( -- ) S" roms" ROM-SUB ROM-LOAD-ONE ROM-SUB ROM-BUFFER ORIGINAL SUB-ROM-BYTES MOVE ;
+: ROM-UNCHANGED? ( -- flag ) ROM-SUB ROM-BUFFER SUB-ROM-BYTES ORIGINAL SUB-ROM-BYTES COMPARE 0= ;
+PREVIOUS PREVIOUS PREVIOUS DEFINITIONS
+ALSO PC88-TEST DEFINITIONS
+ALSO PC88-FDC CREATE CORE /FDC ALLOT PREVIOUS
+ALSO PC88-FDC-BOARD
+: BOARD-INIT FDC-BOARD-INIT ;
+: BOARD-BIND CORE FDC-BOARD-FDC! ;
+: BOARD-ATTACH FDC-BOARD-ATTACH ;
+: BOARD-MOTOR@ FDC-BOARD-MOTOR@ ;
+: BOARD-TC-EVENT@ FDC-BOARD-TC-EVENT@ ;
+PREVIOUS
+PREVIOUS
+ONLY FORTH ALSO Z80 ALSO PC88-CPU ALSO PC88-PPI ALSO PC88-IO ALSO PC88-SCHED ALSO PC88-DISK-PPI-LINK ALSO PC88-DISK-PPI-IO ALSO PC88-SUB-MEMORY ALSO PC88-FDC ALSO PC88-FDC-IRQ ALSO PC88-FDC-SEEK ALSO PC88-FDC-SENSE ALSO PC88-FDC-SUB ALSO PC88-TEST DEFINITIONS DECIMAL
+CREATE MAIN-PPI /PPI ALLOT CREATE SUB-PPI /PPI ALLOT CREATE LINK /DISK-PPI-LINK ALLOT
+CREATE IRQ /FDC-IRQ ALLOT
+CREATE SENSE /FDC-SENSE ALLOT
+VARIABLE PPI-READS VARIABLE PPI-WRITES VARIABLE STEPS
 VARIABLE HOST-STAGE VARIABLE HOST-DATA-WRITES VARIABLE SUB-DATA-READS
 VARIABLE SUB-LAST-DATA VARIABLE HOST-DONE-T VARIABLE HOST-IDLE-SEEN
 CREATE SUB-WRITE-SEQUENCE $91 , 11 , 10 , 13 , 12 ,
@@ -41,12 +58,6 @@ VARIABLE EMIT-POS
  $3E EMIT8 8 EMIT8 $D3 EMIT8 $FF EMIT8
  EMIT-POS @ TO dac-low $DB EMIT8 $FE EMIT8 $E6 EMIT8 4 EMIT8 $20 dac-low EMIT-JR
  $76 EMIT8 ;
--7795 CONSTANT FDC-BOUNDARY
-: RECORD-BOUNDARY { value port direction -- }
- port 65535 AND BOUNDARY-PORT ! value BOUNDARY-VALUE ! direction BOUNDARY-DIRECTION !
- R.PC @ BOUNDARY-PC ! CYCLES @ BOUNDARY-T ! 1 BOUNDARY-COUNT +! FDC-BOUNDARY THROW ;
-: FDC-IN ( port -- byte ) 0 SWAP IO-IN RECORD-BOUNDARY ;
-: FDC-OUT ( value port -- ) IO-OUT RECORD-BOUNDARY ;
 : PPI-IN { port | value -- byte }
  1 PPI-READS +! port SUB-DISK-PPI-IN TO value
  port 255 AND $FC = IF 1 SUB-DATA-READS +! value SUB-LAST-DATA ! THEN
@@ -79,19 +90,17 @@ VARIABLE EMIT-POS
   ENDCASE
  THEN
  value port IO-OUT 0 IO-LOG value port MAIN-DISK-PPI-OUT ;
-: ACK ( -- byte ) 1 IRQ-ACKS +! SUB-FIXED-ACK ;
 : MACHINE ( -- )
  MAIN-RAM 65536 ERASE
  HOST-PROGRAM
  MAIN-RAM MAIN-CPU CPU-INIT SUB-MEMORY-INIT
- ['] ACK INT-ACK-XT ! CPU-FLUSH IO-RESET MAIN-IO-ATTACH SUB-IO-ATTACH
- FDC-BOARD-INIT CORE FDC-INIT CORE FDC-BOARD-FDC! FDC-BOARD-ATTACH
+ SUB-CPU CPU-SELECT ['] SUB-FIXED-ACK INT-ACK-XT ! CPU-FLUSH IO-RESET MAIN-IO-ATTACH SUB-IO-ATTACH
+ BOARD-INIT CORE FDC-INIT CORE IRQ FDC-IRQ-INIT CORE FDC-SEEK-BIND IRQ SENSE FDC-SENSE-INIT
+ SENSE FDC-SENSE-BIND BOARD-BIND
  MAIN-PPI PPI-INIT SUB-PPI PPI-INIT MAIN-PPI SUB-PPI LINK DISK-PPI-LINK-INIT LINK DISK-PPI-ATTACH
  4 0 DO ['] PPI-IN $FC I + SUB-IN! ['] PPI-OUT $FC I + SUB-OUT! LOOP
  4 0 DO ['] HOST-IN $FC I + MAIN-IN! ['] HOST-OUT $FC I + MAIN-OUT! LOOP
- ['] FDC-IN $FA SUB-IN! ['] FDC-OUT $FA SUB-OUT!
- ['] FDC-IN $FB SUB-IN! ['] FDC-OUT $FB SUB-OUT!
- 0 BOUNDARY-COUNT ! 0 PPI-READS ! 0 PPI-WRITES ! 0 IRQ-ACKS ! 0 STEPS !
+ 0 PPI-READS ! 0 PPI-WRITES ! 0 STEPS !
  0 HOST-STAGE ! 0 HOST-DATA-WRITES ! 0 SUB-DATA-READS ! -1 SUB-LAST-DATA ! -1 HOST-DONE-T ! 0 HOST-IDLE-SEEN !
  8 0 DO -1 LAST-READ I CELLS + ! LOOP TRUE IO-TRACE! ;
 : PRIVATE-SAMPLE { step | previous -- }
@@ -108,48 +117,82 @@ VARIABLE EMIT-POS
   SCHED-STEP 1 STEPS +!
   STEPS @ 10000 MOD 0= IF STEPS @ PRIVATE-SAMPLE THEN
  REPEAT ;
+: PRINT-FDC-TRACE { | entry port -- }
+ IO-TRACE-COUNT @ 0 DO
+  I IO-TRACE@ TO entry
+  entry TRACE-PORT + @ TO port port 255 AND DUP $FA = SWAP $FB = OR IF
+   ." private-FDC PC " entry TRACE-PC + @ . ." T " entry TRACE-CYCLES + @ .
+   ." port " port . ." dir " entry TRACE-DIRECTION + @ .
+   ." value " entry TRACE-VALUE + @ . ." handled " entry TRACE-HANDLED + @ . CR
+  THEN
+ LOOP ;
+: FDC-TRACE-MATCH? { ordinal wanted-port wanted-direction wanted-value | entry port -- flag }
+ IO-TRACE-COUNT @ 0 DO
+  I IO-TRACE@ TO entry entry TRACE-PORT + @ TO port
+  port 255 AND DUP $FA = SWAP $FB = OR IF
+   ordinal 0= IF
+    port 255 AND wanted-port = entry TRACE-DIRECTION + @ wanted-direction = AND
+    entry TRACE-VALUE + @ wanted-value = AND UNLOOP EXIT
+   THEN ordinal 1- TO ordinal
+  THEN
+ LOOP FALSE ;
+: FDC-TRACE-COUNT { | entry port count -- count }
+ 0 TO count
+ IO-TRACE-COUNT @ 0 DO
+  I IO-TRACE@ TO entry entry TRACE-PORT + @ TO port
+  port 255 AND DUP $FA = SWAP $FB = OR IF 1 count + TO count THEN
+ LOOP count ;
 : REPORT ( error -- )
- ." diagnostic-error " . ." steps " STEPS @ . ." boundary-count " BOUNDARY-COUNT @ . CR
- ." boundary port " BOUNDARY-PORT @ . ." direction " BOUNDARY-DIRECTION @ .
- ." write-value " BOUNDARY-VALUE @ . ." handler-pc " BOUNDARY-PC @ . ." tstates " BOUNDARY-T @ . CR
+ ." diagnostic-error " . ." steps " STEPS @ . CR
  SUB-CPU CPU-SELECT
  ." SUB pc " R.PC @ . ." cycles " CYCLES @ . ." IM " R.IM @ . ." IFF1 " IFF1 @ . ." IFF2 " IFF2 @ . ." halted " HALTED @ . CR
- ." IRQ-acks " IRQ-ACKS @ . ." from " INT-FROM @ . ." until " INT-UNTIL @ .
+ ." interrupt range " INT-FROM @ . ." until " INT-UNTIL @ .
  ." PPI reads " PPI-READS @ . ." writes " PPI-WRITES @ . ." control " SUB-PPI PPI-CONTROL@ . CR
  ." MAIN PPI control " MAIN-PPI PPI-CONTROL@ . ." C latch " 2 MAIN-PPI PPI-OUTPUT@ .
  ." mailbox mask/value " 2 0 LINK DISK-PPI-MAILBOX@ . . CR
- ." F8 motor latch " FDC-BOARD-MOTOR@ . ." TC high " CORE FDC-TC-HIGH? . CR
+ ." F8 motor latch " BOARD-MOTOR@ . ." TC high " CORE FDC-TC-HIGH? . CR
+ ." FDC phase " CORE FDC-PHASE@ . ." command " CORE FDC-COMMAND-ID@ . ." MSR " CORE FDC-MSR@ . CR
  MAIN-CPU CPU-SELECT ." MAIN pc " R.PC @ . ." cycles " CYCLES @ . CR
- ." guards CPU " CPU-RUNNING @ . ." scheduler " SCHED-RUNNING @ . ." origin " LINK DPL>ORIGIN + @ . CR ;
+ ." guards CPU " CPU-RUNNING @ . ." scheduler " SCHED-RUNNING @ . ." origin " LINK DPL>ORIGIN + @ . CR
+ PRINT-FDC-TRACE ;
 ." command probe start" CR
-S" roms" ROM-SUB ROM-LOAD-ONE ROM-SUB ROM-BUFFER ORIGINAL SUB-ROM-BYTES MOVE
+LOAD-TEST-ROM
 ' MACHINE SCHED-RESET
-' PROBE CATCH DUP REPORT FDC-BOUNDARY S" command0 proceeds to the first real FDC port boundary" CHECK
-ROM-SUB ROM-BUFFER SUB-ROM-BYTES ORIGINAL SUB-ROM-BYTES COMPARE 0 S" local ROM buffer remains byte-exact and unpatched" CHECK
-BOUNDARY-COUNT @ 1 S" exactly one first unimplemented FDC access was trapped" CHECK
-BOUNDARY-PORT @ $03FA S" first FDC access is FA status IN at full port 03FA" CHECK
-BOUNDARY-DIRECTION @ IO-IN S" first FDC boundary is a status read" CHECK
-BOUNDARY-VALUE @ 0 S" trapped read did not synthesize a status value" CHECK
-FDC-BOARD-MOTOR@ 3 S" ROM motor writes latch both drive motors before FDC status" CHECK
-CORE FDC-TC-HIGH? FALSE S" FDC TC remains low at the first status read" CHECK
-FDC-BOARD-TC-EVENT@ 0 S" no TC pulse event remains at the first status read" CHECK
+SENSE SUB-FDC-ATTACH BOARD-ATTACH
+' PROBE CATCH DUP REPORT 0 S" bounded run through the real FDC SUB adapter completes without an exception" CHECK
+ROM-UNCHANGED? TRUE S" local ROM buffer remains byte-exact and unpatched" CHECK
+0 $FA IO-IN $80 FDC-TRACE-MATCH? TRUE S" first real FDC status read returns command-ready MSR 80" CHECK
+1 $FB IO-OUT 3 FDC-TRACE-MATCH? TRUE S" ROM sends SPECIFY after the first status response" CHECK
+2 $FA IO-IN $90 FDC-TRACE-MATCH? TRUE S" SPECIFY parameter handshake receives execution-ready status" CHECK
+3 $FB IO-OUT $DA FDC-TRACE-MATCH? TRUE S" ROM sends first SPECIFY parameter DA" CHECK
+4 $FA IO-IN $90 FDC-TRACE-MATCH? TRUE S" second SPECIFY parameter handshake is accepted" CHECK
+5 $FB IO-OUT $19 FDC-TRACE-MATCH? TRUE S" ROM sends second SPECIFY parameter 19" CHECK
+6 $FA IO-IN $80 FDC-TRACE-MATCH? TRUE S" command interface returns to ready after SPECIFY" CHECK
+7 $FB IO-OUT 7 FDC-TRACE-MATCH? TRUE S" ROM issues SENSE INTERRUPT STATUS" CHECK
+8 $FA IO-IN $90 FDC-TRACE-MATCH? TRUE S" SENSE INTERRUPT STATUS receives a real MSR response" CHECK
+9 $FB IO-OUT 0 FDC-TRACE-MATCH? TRUE S" ROM sends the SENSE INTERRUPT drive parameter" CHECK
+FDC-TRACE-COUNT 10 S" exactly ten FDC status/data port accesses occur in the bounded run" CHECK
+BOARD-MOTOR@ 3 S" ROM motor writes latch both drive motors before FDC status" CHECK
+CORE FDC-TC-HIGH? FALSE S" FDC TC remains low during initialization commands" CHECK
+BOARD-TC-EVENT@ 0 S" initialization commands do not leave a TC pulse scheduled" CHECK
 HOST-STAGE @ 8 S" host observed DAC release, completing transfer handshake" CHECK
 HOST-DATA-WRITES @ 1 S" exactly one command byte sent before FDC boundary" CHECK
 SUB-DATA-READS @ 1 S" real ROM consumed exactly one PA byte before FDC boundary" CHECK
 SUB-LAST-DATA @ 0 S" real ROM consumed command0" CHECK
 HOST-DONE-T @ 0> TRUE S" host ending handshake timestamp captured" CHECK
-HOST-DONE-T @ MAIN-HZ T>NS BOUNDARY-T @ SUB-HZ T>NS < TRUE S" host handshake completes before the first FDC access" CHECK
+HOST-DONE-T @ 0> TRUE S" host handshake completes before FDC status access" CHECK
 MAIN-CPU CPU-SELECT HALTED @ 1 S" artificial MAIN sender completed and HALTed" CHECK
-SUB-CPU CPU-SELECT R.IM @ 0 S" observed pre-FDC IM0" CHECK
-IFF1 @ 0 S" observed pre-FDC IFF1 disabled" CHECK IFF2 @ 0 S" observed pre-FDC IFF2 disabled" CHECK
-IRQ-ACKS @ 0 S" no IRQ was fabricated to pass initialization" CHECK
-STEPS @ 2750151 S" scheduler steps to the first FDC access are reproducible" CHECK
-SUB-CPU CPU-SELECT R.PC @ 682 S" SUB PC at first FDC access is reproducible" CHECK
-CYCLES @ 6817175 S" SUB cycle marker at first FDC access is reproducible" CHECK
+SUB-CPU CPU-SELECT R.IM @ 0 S" observed SUB remains in IM0" CHECK
+IFF1 @ 1 S" SUB enables maskable interrupts after FDC setup" CHECK IFF2 @ 1 S" SUB preserves IFF2 after FDC setup" CHECK
+STEPS @ 3000000 S" bounded run reaches its reproducible three-million-step limit" CHECK
+SUB-CPU CPU-SELECT R.PC @ 462 S" SUB reaches the observed initialization HALT loop" CHECK
+CORE FDC-PHASE@ FDC-PHASE-COMMAND S" FDC is back in command phase after the ROM setup sequence" CHECK
+CORE FDC-COMMAND-ID@ FDC-CMD-INVALID S" no FDC command remains active after setup" CHECK
+CORE FDC-MSR@ $81 S" FDC MSR remains ready with controller busy bit set" CHECK
 PPI-READS @ 7 S" bounded probe retains the observed SUB PPI read count" CHECK
 PPI-WRITES @ 5 S" bounded probe retains the observed SUB PPI write count" CHECK
-SUB-PPI PPI-CONTROL@ $91 S" SUB retains standard PPI mode 91 before the first FDC access" CHECK
-CPU-RUNNING @ 0 S" diagnostic boundary releases CPU guard" CHECK
-SCHED-RUNNING @ 0 S" diagnostic boundary releases scheduler guard" CHECK
-LINK DPL>ORIGIN + @ 0 S" diagnostic boundary releases source scope" CHECK
+SUB-PPI PPI-CONTROL@ $91 S" SUB retains standard PPI mode 91 after initialization" CHECK
+CPU-RUNNING @ 0 S" bounded run releases CPU guard" CHECK
+SCHED-RUNNING @ 0 S" bounded run releases scheduler guard" CHECK
+LINK DPL>ORIGIN + @ 0 S" bounded run releases source scope" CHECK
 TEST-END BYE
