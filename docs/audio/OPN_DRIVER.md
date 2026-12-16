@@ -18,6 +18,8 @@ live driverは内部連結registryへ登録する。driver同士の領域重複�
 
 `OD-CANCEL ( driver -- )` は全予約のidentityとqueue内のID/xt/payload/stamp/class/deviceを確認して自身のeventだけ取り消す。失敗時はbankとqueueを保持してpoison/STOP、元errorとCLK/IDを残す。成功時もSCHED-STOPし、同epoch STARTを拒否する。通常pauseのSTOP/CONTINUEとは異なる。
 
+`OD-IRQ-OBSERVER! ( xt driver -- )` はdriver所有のIRQ edge通知を設定する。observerは`( line chipclock driver -- )`で、OD-INIT後かつscheduler idle時に設定する。通知はbackend OPT IRQのedgeだけを、raw replayまたはtimer deliveryと予約commitの後に渡す。同じlevelの重複通知はない。backend OPTのIRQ observerは引き続き0でなければならず、このowner通知経路とは別である。通知内で例外が出た場合、既commit状態はrollbackせずODのsticky fault/STOP経路に記録する。
+
 `OD-DAC@`、`OD-POISONED?`、`OD-ERROR@`、`OD-ERROR-CLOCK@`、`OD-ERROR-ID@` はpure診断。`OD-NEXT-TIMER@` はtimer停止時−1、`OD-NEXT-NATIVE@` は予約proof付きの元CLKを返す。
 
 ## callback接続状況
@@ -125,9 +127,9 @@ A/Bの現在期限をscalarとして読み、期限が元CLKと等しいtimerだ
 
 OPH scratchはBEFORE(元CLK)だけを実行し、sampleを消費しない。次native CLK/indexが現在のimmutable native予約と一致することを確認する。元CLKと次nativeが同じ場合も未消費のまま維持する。全ns/range/order/serial/generation/net容量検査と候補作成を終えてからOB-ADVANCE-TOを一度呼び、実A/B両期限と予測値、実phase全bodyとscratchが一致した後だけ予約をCOMMITする。
 
-A/B同期限は1件のclass0 eventで既存OPTがA→B両方を処理する。status/内部IRQ/CSMをcommitするがFMをclockせず、同CLKのnativeはclass2で後に実行する。GPIO/OPT IRQ observer非0やbusy componentを許可する契約変更はない。予測で防げるrange/serial等の失敗はexpiry前に拒否し、backend全byteを保持する。試験のために禁止observerを導入し、存在しないpartial observer経路を作ることはしない。
+A/B同期限は1件のclass0 eventで既存OPTがA→B両方を処理する。status/内部IRQ/CSMをcommitするがFMをclockせず、同CLKのnativeはclass2で後に実行する。GPIO/OPT IRQ observer非0やbusy componentを許可する契約変更はない。OD所有のIRQ edge通知はcommit後に別APIから行う。予測で防げるrange/serial等の失敗はexpiry前に拒否し、backend全byteを保持する。試験のために禁止observerを導入し、存在しないpartial observer経路を作ることはしない。
 
-専用delivery試験は8615 checks、0 failures。offgrid TimerAの73→145、phase INDEX19/next-grid76、held DACとCSMの保持→native144で消費を検証した。TimerBは初回1081（ticks1の位相減算）→reload2233（完全1152周期）を独立期待値で確認。A/B同時1152は次両期限2304・status3・IRQ1・native ticks16/CSM未消費をclass1 probeから確認し、その後native1152が17回目として一度だけ進む。
+専用delivery試験は8668 checks、0 failures。offgrid TimerAの73→145、phase INDEX19/next-grid76、held DACとCSMの保持→native144で消費を検証した。TimerBは初回1081（ticks1の位相減算）→reload2233（完全1152周期）を独立期待値で確認。A/B同時1152は次両期限2304・status3・IRQ1・native ticks16/CSM未消費をclass1 probeから確認し、その後native1152が17回目として一度だけ進む。新owner通知はoffgrid CLK73で確定後に1回だけ発火することを確認した。
 
 class1 probeは人工backend rawを適用し、trusted予約coreで明示交換するfixtureであり、未実装のOC driver hookを使った試験ではない。自動OC raw交換は2708に残る。serial/generation枯渇、期限不一致、禁止observer、busy、native保存ID欠落/範囲外pointerの実POP負例では、backend全byte不変・元error/CLK/ID保持・STOPとguard/scratch清掃を確認した。全prescale/wrapと結合境界は2767で追加した。自然時間での長時間運転は別途残る。
 
