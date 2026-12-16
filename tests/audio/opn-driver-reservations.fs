@@ -252,7 +252,7 @@ VARIABLE TIMER-ARG VARIABLE NATIVE-ARG VARIABLE INDEX-ARG VARIABLE EXPECTED-ID
  E-COUNT @ 2 S" bank alternation never duplicates kind" CHECK CANCEL ;
 : TEST-TIMER-UNCONNECTED ( -- )
  FRESH START DEFAULT-ARGS 0 TIMER-ARG ! SOURCE-SAVE PLAN COMMIT
- ['] RUN-ZERO CATCH OD-NOT-CONNECTED-ERROR S" real timer class0 callback fails closed until 2707" CHECK
+ ['] RUN-ZERO CATCH OD-PROOF-ERROR S" timer reservation without matching OPT deadline fails closed" CHECK
  DRIVER OD>TIMER + @ ODP>STATE + @ 2 S" timer actual POP diagnosed as known popped" CHECK
  DRIVER OD>NATIVE + @ ODP>STATE + @ 1 S" same clock native still queued" CHECK
  E-COUNT @ 1 S" timer failure leaves native reservation intact" CHECK SOURCE-SAME CANCEL ;

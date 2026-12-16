@@ -1,5 +1,11 @@
 # PC8801emu 引き継ぎ
 
+## 2026-12-16：2766 timer配送の統合
+
+実timer POPから元CLKのA/B期限をscalar予測し、OPH BEFOREで次native未消費を確認、全予約preflight後にOB-ADVANCE-TO一回、実両deadlineとphase一致後に後継COMMITする。OPTコピー実行はしない。offgrid73→145/heldDAC/CSM、B初回1081→reload2233、A/B同1152→人工raw class1→native1152を独立期待値で確認。9329は旧中間実装の定数として保持し、現配送経路では使用しない。
+
+メインdelivery8615/予約905/lifecycle2280両cwd、OB5436/OC244/境界1010/OPH29017/OPT249/OTB1701成功。独立レビュー重大不整合なし。2767の全scale/wrap/配送故障総合と2708 OC自動交換は未着手。詳細 [OPN_DRIVER.md](audio/OPN_DRIVER.md)。
+
 ## 2026-12-16：2768 M88 wait候補の追加調査
 
 固定M88 `1c48d83070202eef43ab00db757131d0cc4768cc` に具体的なmode/表示/bank/port40別wait tableがある。メインも表selectorとCPU消費経路を照合した。4MHz通常経路の数値は内部T加算として解釈できるが、FASTFETCHのinline即値byteなどで加算が異なり、全M1/RD/WRへ同じ値を加えるとM88とも一致しない。表30対comment42の由来とSR実機測定根拠は未確定。原本は独自再利用条件でありコード/tableを転写せず調査のみ。詳細 [VRAM_WAIT_M88.md](VRAM_WAIT_M88.md)。

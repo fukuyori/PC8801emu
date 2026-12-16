@@ -47,7 +47,7 @@
 | −9200〜−9299 | uPD765A命令・状態・実行backend |
 | −9300〜−9309 | SR GVRAM ALU |
 | −9310〜−9319 | キー行列通知control・MAIN入力接続 |
-| −9320〜−9329 | OPN driver（9320状態、9321引数、9322 source identity、9323再入、9324予約proof、9325global reset後の所有放棄診断、9329中間callback未接続、9326〜9328予約） |
+| −9320〜−9329 | OPN driver（9320状態、9321引数、9322 source identity、9323再入、9324予約proof、9325global reset後の所有放棄診断、9329旧中間callback未接続・定数のみ保持、9326〜9328予約） |
 | −9330〜−9339 | Z80 debug bus計測（9330 observer状態、9331 ring状態、9332引数、9333所有、9334再入、残り予約） |
 | −9340〜−9349 | TEXT DMA debug計測（9340状態、9341引数、9342所有、9343再入、残り予約） |
 | −9350〜−9359 | 入力lifecycle（9350状態、9351引数、9352所有、9353予約proof、9354再入、9355cold abandon診断、残り予約） |

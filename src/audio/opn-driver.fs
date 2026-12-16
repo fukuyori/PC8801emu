@@ -333,9 +333,36 @@ DEFER OD-FIRE
  od OD-BACKEND@ OB-PHASE@ CELL+ /OPH CELL- scratch CELL+ /OPH CELL- COMPARE
  IF OD-PROOF-ERROR THROW THEN
  od (OD-COMMIT) ;
+GET-CURRENT GET-ORDER
+ONLY FORTH ALSO PC88-FM ALSO PC88-TIME ALSO PC88-OPN-TIMER-TIME ALSO PC88-OPN-TIMER ALSO PC88-OPN-BACKEND ALSO PC88-OPN-PHASE ALSO PC88-OPN-DRIVER DEFINITIONS
+\ Scalar prediction only: never copy/execute an OPT sharing the live FM pointer.
+: OD-TIMER-PERIOD { which timer | fm scale -- period }
+ timer OPT>FM + @ TO fm timer OPT-SCALE@ TO scale
+ which IF 38 fm FM-REG@ scale timer OPT-LAST-FM-TICKS@ FALSE OT-B-CLOCKS
+ ELSE 36 fm FM-REG@ 37 fm FM-REG@ OT-A-VALUE scale OT-A-CLOCKS THEN ;
+: (OD-TIMER-DELIVER) { bank od | at ob timer scratch a b next-timer next-native index native -- }
+ od OD-OLD-PREFLIGHT bank ODP>CLOCK + @ TO at od OD-BACKEND@ TO ob ob OB-TIMER@ TO timer
+ timer OPT-NEXT-DUE at <> IF OD-PROOF-ERROR THROW THEN at ob OB-TIME-CHECK
+ 0 timer OPT-DEADLINE@ TO a 1 timer OPT-DEADLINE@ TO b
+ a -1 < b -1 < OR IF OD-PROOF-ERROR THROW THEN
+ a at = IF at 0 timer OD-TIMER-PERIOD OT-DEADLINE TO a THEN
+ b at = IF at 1 timer OD-TIMER-PERIOD OT-DEADLINE TO b THEN
+ a 0< IF b ELSE b 0< IF a ELSE a b MIN THEN THEN TO next-timer
+ next-timer at <= IF OD-PROOF-ERROR THROW THEN
+ od OD>SCRATCH + TO scratch ob OB-PHASE@ scratch /OPH MOVE scratch scratch OPH>MARK + ! at scratch OPH-BEFORE
+ scratch OPH-NEXT-NATIVE@ TO next-native next-native at < IF OD-PROOF-ERROR THROW THEN
+ scratch OPH-INDEX@ next-native scratch OPH-NEXT-SAMPLE@ - 4 / + OPH-INDEX-MASK AND TO index
+ od OD>NATIVE + @ TO native native 0= IF OD-PROOF-ERROR THROW THEN
+ native ODP>CLOCK + @ next-native <> native ODP>INDEX + @ index <> OR IF OD-PROOF-ERROR THROW THEN
+ next-timer next-native index od (OD-PLAN)
+ at ob OB-ADVANCE-TO
+ 0 timer OPT-DEADLINE@ a <> 1 timer OPT-DEADLINE@ b <> OR IF OD-PROOF-ERROR THROW THEN
+ ob OB-PHASE@ CELL+ /OPH CELL- scratch CELL+ /OPH CELL- COMPARE IF OD-PROOF-ERROR THROW THEN
+ od (OD-COMMIT) ;
+SET-ORDER SET-CURRENT
 : (OD-DELIVER-BODY) { bank od -- }
  1 od OD>GUARD + ! bank od OD>POP-BANK + ! 2 bank ODP>STATE + !
- bank ODP>KIND + @ IF bank od (OD-NATIVE-DELIVER) ELSE OD-NOT-CONNECTED-ERROR THROW THEN ;
+ bank ODP>KIND + @ IF bank od (OD-NATIVE-DELIVER) ELSE bank od (OD-TIMER-DELIVER) THEN ;
 : OD-FIND-ID { id | cursor bank -- od bank-or0 }
  OD-REGISTRY @ TO cursor BEGIN cursor WHILE
  4 0 DO cursor OD>BANKS + I /OD-PAYLOAD * + TO bank

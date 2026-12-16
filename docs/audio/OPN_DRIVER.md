@@ -1,4 +1,4 @@
-# OPN driver予約とnative配送（2718・2719・2722・2765）
+# OPN driver予約とtimer/native配送（2718・2719・2722・2765・2766）
 
 `src/audio/opn-driver.fs` は独自MITのForth glue。設計は [OPN_DRIVER_DESIGN.md](OPN_DRIVER_DESIGN.md)。固定Sigma・vendor原本を変更しない。
 
@@ -20,9 +20,9 @@ live driverは内部連結registryへ登録する。driver同士の領域重複�
 
 ## callback接続状況
 
-2765でnative callbackを接続した。timer callbackはまだ **−9329 OD-NOT-CONNECTED-ERROR** でpoison/STOPし、POPPED bankを診断用に保持する。未接続timerではFM/OPT/OPHを進めず、後継eventを創作しない。direct callbackは全保持で拒否する。source identity故障を実POP後に検出した場合も予約を黙って失わず、元errorとIDを保持して停止する。known-POPPED bankは明示CANCELで解放できるが、source identity不整合の自動修復はしない。
+2765でnative、2766でtimer callbackを接続した。−9329 OD-NOT-CONNECTED-ERRORは互換用の定数定義だけを残し、現callbackには未接続停止経路がない。不整合や予測失敗では元errorとPOPPED bankを保持してpoison/STOPする。direct callbackは全保持で拒否する。source identity故障を実POP後に検出した場合も予約を黙って失わず、元errorとIDを保持して停止する。known-POPPED bankは明示CANCELで解放できるが、source identity不整合の自動修復はしない。
 
-この中間driverをOCの自動hookへbindしない。OC raw交換統合・timer clock・host PCMの実装済みという意味ではない。native自動配送だけを接続済みとする。
+この中間driverをOCの自動hookへbindしない。OC raw交換統合・host PCMの実装済みという意味ではない。timer/native自動配送を接続済みとする。
 
 ## 検証
 
@@ -103,6 +103,22 @@ nativeの元CLKまでdriver専用OPH scratchをBEFOREして期待INDEXを照合�
 
 専用 `tests/audio/opn-driver-delivery.fs` は8066 checks、0 failures。128回の実native配送を独立direct FM-CHIP-STEPの整数DACと全FM byteで照合し、native0/72以降の期待INDEX・CLK→ns floor・1kind1件・held DACを確認した。満杯queueでは実POPが空けた1枠で後継を予約し、全127foreign payloadを独立照合した。serial/phase ticks/pending generation上限拒否でbackend不変、timer pointer−1のproof拒否、FM途中例外のphase commit保持・初発error保持・guard清掃も検証する。late NOW100000nsから6件の実native POPを進め、元CLK360まで一度ずつ処理し、次CLK432を保持することも確認した。
 
-旧予約試験の「native未接続停止」fixtureは後継serial枯渇に置き換えた。実POP済みbankを保持して停止し、backend不変・明示取消/放棄できるという受け入れの意味は維持する。timer未接続試験は引き続き−9329で停止する。timer/scalar reloadは2766、timer→raw→nativeの総合境界は2767、OC自動交換は2708に残る。実ROM・host音声・独立ymfm oracle比較は未実施。
+旧予約試験の「native未接続停止」fixtureは後継serial枯渇に置き換えた。実POP済みbankを保持して停止し、backend不変・明示取消/放棄できるという受け入れの意味は維持する。2765時点のtimer未接続試験は、2766でOPT期限不一致のPROOF停止へ置き換えた。timer/scalar reloadは2766で接続し、全prescale/wrap等の総合境界は2767、OC自動交換は2708に残る。実ROM・host音声・独立ymfm oracle比較は未実施。
 
 メインでdelivery8066/予約905/lifecycle2280をroot/tests両cwd、OB5436/OC244/境界1010/OPH29017をrootから再実行し全て0 failures、未知語・再定義警告なし。独立レビューでも正規POP能力、処理前検査、native一回実行、実phase照合、失敗時の初発診断とguard/scratch清掃を確認した。全prescaleとuint32 wrapの総合受け入れは2767に残す。
+
+## 2766：timer配送と副作用のないreload予測
+
+実timer POPのprivate guard内で、最初に全旧予約proofを確認する。cached pointerやheaderのtimer/native pointerは範囲・identity・実event証明前にdereferenceしない。OPTの最早期限とpayload元CLKが一致し、OB-TIME-CHECKが未処理nativeを飛ばさないことを確認する。
+
+A/Bの現在期限をscalarとして読み、期限が元CLKと等しいtimerだけをA→B順でOT-A/B-CLOCKSとOT-DEADLINEによりreload予測する。TimerBのreloadではfirst=falseとし、最初の位相減算を再適用しない。OPTをコピーしてADVANCE/WRITE/WARM等を実行する予測は一切行わない。次最早期限は元CLKより後でなければ拒否する。
+
+OPH scratchはBEFORE(元CLK)だけを実行し、sampleを消費しない。次native CLK/indexが現在のimmutable native予約と一致することを確認する。元CLKと次nativeが同じ場合も未消費のまま維持する。全ns/range/order/serial/generation/net容量検査と候補作成を終えてからOB-ADVANCE-TOを一度呼び、実A/B両期限と予測値、実phase全bodyとscratchが一致した後だけ予約をCOMMITする。
+
+A/B同期限は1件のclass0 eventで既存OPTがA→B両方を処理する。status/内部IRQ/CSMをcommitするがFMをclockせず、同CLKのnativeはclass2で後に実行する。GPIO/OPT IRQ observer非0やbusy componentを許可する契約変更はない。予測で防げるrange/serial等の失敗はexpiry前に拒否し、backend全byteを保持する。試験のために禁止observerを導入し、存在しないpartial observer経路を作ることはしない。
+
+専用delivery試験は8615 checks、0 failures。offgrid TimerAの73→145、phase INDEX19/next-grid76、held DACとCSMの保持→native144で消費を検証した。TimerBは初回1081（ticks1の位相減算）→reload2233（完全1152周期）を独立期待値で確認。A/B同時1152は次両期限2304・status3・IRQ1・native ticks16/CSM未消費をclass1 probeから確認し、その後native1152が17回目として一度だけ進む。
+
+class1 probeは人工backend rawを適用し、trusted予約coreで明示交換するfixtureであり、未実装のOC driver hookを使った試験ではない。自動OC raw交換は2708に残る。serial/generation枯渇、期限不一致、禁止observer、busy、native保存ID欠落/範囲外pointerの実POP負例では、backend全byte不変・元error/CLK/ID保持・STOPとguard/scratch清掃を確認した。全prescale/wrap/長時間等の総合境界は2767で追加する。
+
+メインでもdelivery8615/予約905/lifecycle2280をroot/tests両cwd、OB5436/OC244/境界1010/OPH29017/OPT249/OTB1701をrootから再実行し、全て0 failures・未知語/再定義警告なしを確認した。独立レビューでもscalar予測、同CLKの未消費native、実期限/phase一致と失敗診断の整合を確認した。
