@@ -149,7 +149,8 @@ $7FFFFFFFFFFFFFFF CONSTANT FDC-SEEK-GENERATION-MAX
 : FDC-TRANSFER! { direction active request fdc -- }
  fdc FDC-CHECK DROP fdc FDC-PHASE@ FDC-PHASE-EXECUTION <> IF FDC-PHASE-ERROR THROW THEN
  direction 0 2 WITHIN 0= IF FDC-ARGUMENT-ERROR THROW THEN
- direction fdc FDC>TRANSFER-DIRECTION + !
+ \ Bit 1 of this internal field remembers the external TC input level.
+ direction fdc FDC>TRANSFER-DIRECTION + @ 2 AND OR fdc FDC>TRANSFER-DIRECTION + !
  active 0<> 1 AND fdc FDC>TRANSFER-ACTIVE + ! request 0<> 1 AND fdc FDC>TRANSFER-REQUEST + ! ;
 : FDC-DRIVE-BUSY! { busy fdc -- }
  fdc FDC-CHECK DROP busy 0 16 WITHIN 0= IF FDC-ARGUMENT-ERROR THROW THEN busy fdc FDC>DRIVE-BUSY + ! ;
@@ -160,7 +161,7 @@ $7FFFFFFFFFFFFFFF CONSTANT FDC-SEEK-GENERATION-MAX
   FDC-PHASE-COMMAND OF fdc FDC>COMMAND-POS + @ IF $90 ELSE $80 THEN ENDOF
   FDC-PHASE-RESULT OF $D0 ENDOF
   FDC-PHASE-EXECUTION OF
-   fdc FDC>TRANSFER-DIRECTION + @ TO direction
+   fdc FDC>TRANSFER-DIRECTION + @ 1 AND TO direction
    fdc FDC>TRANSFER-ACTIVE + @ TO active fdc FDC>TRANSFER-REQUEST + @ TO request
    fdc FDC-SPECIFY-RAW@ 1 AND active AND TO nd
    $10 nd IF $20 OR THEN
@@ -168,6 +169,8 @@ $7FFFFFFFFFFFFFFF CONSTANT FDC-SEEK-GENERATION-MAX
   ENDOF
   FDC-STATE-ERROR THROW
  ENDCASE fdc FDC>DRIVE-BUSY + @ OR ;
+: FDC-TC-HIGH? ( fdc -- flag )
+ FDC-CHECK FDC>TRANSFER-DIRECTION + @ 2 AND 0<> ;
 : (FDC-COMMAND-IDLE) { fdc -- }
  FDC-PHASE-COMMAND fdc FDC>PHASE + !
  0 fdc FDC>ID + ! 0 fdc FDC>COMMAND-POS + ! 0 fdc FDC>COMMAND-NEEDED + !
@@ -190,6 +193,41 @@ $7FFFFFFFFFFFFFFF CONSTANT FDC-SEEK-GENERATION-MAX
  0 fdc FDC>RESULT-POS + ! length fdc FDC>RESULT-COUNT + !
  0 fdc FDC>TRANSFER-ACTIVE + ! 0 fdc FDC>TRANSFER-REQUEST + !
  FDC-PHASE-RESULT fdc FDC>PHASE + ! ;
+: FDC-TC! { high fdc | direction remaining address -- }
+ \ NEC uPD765A TC truncates host transfer. MAME 922fe763 uses tc_done and
+ \ continues the selected data field; this byte backend collapses that media
+ \ completion into this call. READ stops output; WRITE zero-fills the field tail.
+ \ With this backend's EOT=R single-sector commands, MAME returns C+1,R=1.
+ fdc FDC-MUTATE-CHECK
+ high 0<> IF
+  fdc FDC-TC-HIGH? IF EXIT THEN
+  fdc FDC>TRANSFER-DIRECTION + @ 2 OR fdc FDC>TRANSFER-DIRECTION + !
+  fdc FDC-PHASE@ FDC-PHASE-EXECUTION = IF
+   fdc FDC-COMMAND-ID@ CASE
+    FDC-CMD-READ-DATA OF
+     fdc FDC>COMMAND + 2 + C@ 1+ 255 AND fdc FDC>READ-RESULT + 3 + C!
+     1 fdc FDC>READ-RESULT + 5 + C!
+     fdc FDC>READ-RESULT + 7 fdc FDC-PUBLISH-RESULT
+    ENDOF
+    FDC-CMD-WRITE-DATA OF
+     fdc FDC>READ-DATA + @ TO address
+     fdc FDC>READ-REMAINING + @ TO remaining
+     remaining 0 2147483647 WITHIN 0= IF FDC-STATE-ERROR THROW THEN
+     remaining 0 DO 0 address I + C! LOOP
+     address remaining + fdc FDC>READ-DATA + !
+     0 fdc FDC>READ-REMAINING + !
+     fdc FDC>COMMAND + 2 + C@ 1+ 255 AND fdc FDC>READ-RESULT + 3 + C!
+     1 fdc FDC>READ-RESULT + 5 + C!
+     fdc FDC>READ-RESULT + 7 fdc FDC-PUBLISH-RESULT
+    ENDOF
+   ENDCASE
+  THEN
+ ELSE
+  fdc FDC-TC-HIGH? IF
+   fdc FDC>TRANSFER-DIRECTION + @ 1 AND TO direction
+   direction fdc FDC>TRANSFER-DIRECTION + !
+  THEN
+ THEN ;
 : FDC-COMMAND-DONE { fdc -- }
  fdc FDC-CHECK DROP fdc FDC-PHASE@ FDC-PHASE-EXECUTION <> IF FDC-PHASE-ERROR THROW THEN
  fdc FDC-COMMAND-ID@ FDC-RESULT-MAX IF FDC-PHASE-ERROR THROW THEN

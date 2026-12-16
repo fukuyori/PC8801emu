@@ -69,7 +69,7 @@ byte入力の正規化に対し、metadata IDは正規化せず、−1/16等を�
 
 ## command収集とresult drain（2635）
 
-callerが`/FDC` bytesを確保し、`FDC-INIT`する。固定Sigmaの8byte cellで74cells=592bytes。0〜15cellはphase/position/Specify等、16cellからcommand用16bytes（最大9）、18cellからresult用16bytes（最大7）、20cellから16command handler用cellを予約する。40cell以降はunitごとのcylinder/seek target/start PCN/head/generation、60cell以降は4unit分のD88参照とREAD/WRITE DATAの転送状態/result bufferを保持する。32bit pointer配置を前提にした構造ではなく、領域の寿命・非重複はcallerの責任とする。
+callerが`/FDC` bytesを確保し、`FDC-INIT`する。固定Sigmaの8byte cellで74cells=592bytes。0〜15cellはphase/position/Specify等、16cellからcommand用16bytes（最大9）、18cellからresult用16bytes（最大7）、20cellから16command handler用cellを予約する。40cell以降はunitごとのcylinder/seek target/start PCN/head/generation、60cell以降は4unit分のD88参照とREAD/WRITE DATAの転送状態/result bufferを保持する。転送direction cellのbit 0はdirection、bit 1はTC input level。32bit pointer配置を前提にした構造ではなく、領域の寿命・非重複はcallerの責任とする。
 
 | API | スタック・現段階の契約 |
 | --- | --- |
@@ -83,6 +83,8 @@ callerが`/FDC` bytesを確保し、`FDC-INIT`する。固定Sigmaの8byte cell�
 | `FDC-SPECIFY@` | `( fdc -- srt hut hlt nd )`、encoded nibble/7bit/1bit。まだms換算timerを動かさない |
 | `FDC-DATA!` | `( byte fdc -- )`、commandを必要数まで収集。Specify設定、invalid80だけを内部実処理 |
 | `FDC-DATA@` | `( fdc -- byte )`、resultを1byte消費。command readの採用動作は下記 |
+| `FDC-TC!` | `( high fdc -- )`、TC input levelを設定。0→highの立上りで現在のREAD/WRITE sectorを終了する限定model |
+| `FDC-TC-HIGH?` | `( fdc -- flag )`、最後に設定されたTC input level |
 | `FDC-PUBLISH-RESULT` | `( addr length fdc -- )`、明示backend用copy API。EXEC限定、source非null、length1〜7かつcommand metadataのMIN/MAX内のみ |
 | `FDC-RESULT-REMAINING` | `( fdc -- count )`、未読result数。getterは消費しない |
 
@@ -104,7 +106,7 @@ null/不正markerは−9201、phase違反は−9202、publishの不正source/siz
 
 ## MSRとphase
 
-MSRはread-only。標準SUB FA=MSR、FB=data read/write。F8 TC/motorは別のboard接続で、FA writeへPC/ATのDSRを追加しない。bitはRQM80、DIO40、EXM20、CB10、drive busy0F。EXMは資料でいうnon-DMA execution表示で、SpecifyのND bitそのものをそのまま常時MSRへ出すのではない。
+MSRはread-only。標準SUB FA=MSR、FB=data read/write。F8 TC/motorのboard接続は未実装で、FA writeへPC/ATのDSRを追加しない。TC inputの単体APIは`FDC-TC!`。bitはRQM80、DIO40、EXM20、CB10、drive busy0F。EXMは資料でいうnon-DMA execution表示で、SpecifyのND bitそのものをそのまま常時MSRへ出すのではない。
 
 固定MAMEに合わせた実装phase表（drive busyは別途OR）：
 
@@ -155,7 +157,7 @@ callbackがthrowすると元errorを伝え、guardを必ず解除する。callba
 
 固定Sigma0.15.3で802 checks、0 failures。独立16値のexecution表×drive mask全16値、command空/partial/result、TRUE flag正規化、callback転送・wrong direction・requestなし・missing backendを確認。PUBLISH後throw→RESULT保持、DONE後throw→COMMAND/busy保持、byte callbackのcommit保持、invalid publishの局所原子性、全callback guard cleanup、同context再入拒否・別context許可も検査した。metadata392＋frontend3278と計4472 checksで、repository直下と`tests`から実行した。
 
-CPU port/glue、ns時刻でのseek完了timer、TC/motor、WRITE DATAの単一sectorを越える処理、その他のwrite/format commandと残りのmedia commandは今回の範囲外。reset IRQ、4unit reason、seek/PCN、SIS完了、D88の単一sector READ/WRITE DATAは人工データで統合した。人工試験を実機ROM・物理drive動作の確認とは扱わない。
+CPU port/glue、ns時刻でのseek完了timer、TC/motorのboard接続、READ/WRITE DATAの複数sector継続、その他のwrite/format commandと残りのmedia commandは今回の範囲外。reset IRQ、4unit reason、seek/PCN、SIS完了、D88の単一sector READ/WRITE DATAとTC input単体APIは人工データで統合した。人工試験を実機ROM・物理drive動作の確認とは扱わない。
 
 ## 30分以内の子タスク案
 
@@ -165,7 +167,7 @@ CPU port/glue、ns時刻でのseek完了timer、TC/motor、WRITE DATAの単一se
 2. **2635 context・収集・result drain**：実装と3278 checks済み。未実装valid commandはEXEC pendingのまま保持し、false successを作らない。
 3. **2636 MSR・実行handler境界**：実装と802 checks済み。MSR組合せ、実行xt、人工byte backend、未接続/throw/不正publish・状態保持を確認。
 
-採用maskとphase/backend契約はメイン承認済み。reset/IRQは2438、seek/recalibrateとSIS完了は2439、単一sector READ DATAは2440、WRITE DATAは2441で人工D88へ接続した。FDC 17本+D88 4本の関連21試験は固定Sigma 0.15.3で全件0 failures。自動seek timer、READ TRACK、MT/SK/deleted-mark/EOT跨ぎ、MFM bitcell・density適合、実ROM/disk転送は未検証。
+採用maskとphase/backend契約はメイン承認済み。reset/IRQは2438、seek/recalibrateとSIS完了は2439、単一sector READ DATAは2440、WRITE DATAは2441、単一sectorのTC signal/modelは2442-2811で人工D88へ接続した。FDC 17本+D88 4本の関連21試験は固定Sigma 0.15.3で全件0 failures。自動seek timer、READ TRACK、MT/SK/deleted-mark/EOT跨ぎ、MFM bitcell・density適合、TCのboard接続、実ROM/disk転送は未検証。
 
 ## Single-sector READ DATA（2440）
 
@@ -173,9 +175,11 @@ CPU port/glue、ns時刻でのseek完了timer、TC/motor、WRITE DATAの単一se
 
 実装は`current PCN * 2 + head`のtrack内で完全CHRNを検索する。成功時はD88に保存された実byte長・順序で転送し、最後のdata byteを読んだ後に7byteのST0/ST1/ST2/C/H/R/N resultへ移る。未装着はST0=48H、ST1/ST2=0。CHRN不在はST0=40H、ST1=05H、ST2=0とし、要求CHRNを返す。MFM bitは受け入れるが、D88 byte viewではbitcell encodingやdensity適合を検査しない。
 
-この単位は単一sectorまで。MT、SK、deleted mark、EOTが要求Rを超える指定は`FDC-READ-UNSUPPORTED`をthrowする。READ TRACKは別command/state machineとして未実装。TC、複数sector、timerによるbyte request、実disk・実ROMでの読込も未検証。
+この単位は単一sectorまで。MT、SK、deleted mark、EOTが要求Rを超える指定は`FDC-READ-UNSUPPORTED`をthrowする。`FDC-TC!`の立上りでは、受領済byteを保ち残りのhost出力を止め、現在sectorの完了をAPI内で畳み込んでresultへ移る。TC完了のR7は固定MAMEの単一sector条件（EOT=R、MTなし）に合わせC+1、R=1とする。人工D88に物理sector R2があっても、EOT=R=1ならそのsectorは読まない。物理mediaの時間経過・CRC確認は表現しない。READ TRACKは別command/state machineとして未実装。複数sector、timerによるbyte request、実disk・実ROMでの読込も未検証。
 
-固定Sigma 0.15.3の`tests/disk/fdc-read.fs`は317 checks、0 failures。FDC 16本+D88 4本の合計665567 checks、全件0 failures。人工fixtureはCHRN検索、転送順、7byte result、未装着、sector不在、unit独立、MFM flagを受けたbyte-level read、未検証D88のmount拒否、範囲外commandの拒否を確認する。
+TC仕様はNEC資料のREAD/WRITE DATA説明とTable 2、および固定[MAME `upd765.cpp`](https://github.com/mamedev/mame/blob/922fe7634458e210f17941c021cf597fa391323e/src/devices/machine/upd765.cpp)の`tc_w`/`read_sector_continue`/`write_data_continue`を参照する。D88 backendにはmedia時間やCRCがないため、sector終端処理は`FDC-TC!`内で即時に畳み込む限定modelである。
+
+固定Sigma 0.15.3の`tests/disk/fdc-read.fs`は793 checks、0 failures。FDC 17本+D88 4本の合計666684 checks、全件0 failures。人工fixtureはCHRN検索、転送順、7byte result、未装着、sector不在、unit独立、MFM flagを受けたbyte-level read、未検証D88のmount拒否、範囲外command、TC high held/no-edge/low rearm、TC前/途中/sector末尾とR7/EOT境界を確認する。
 
 ## Single-sector WRITE DATA（2441）
 
@@ -183,6 +187,6 @@ CPU port/glue、ns時刻でのseek完了timer、TC/motor、WRITE DATAの単一se
 
 D88ヘッダbyte 0x1Aのbit 4（0x10）をwrite-protectとして扱う。参照した[DOSBox-X D88 header定義](https://dosbox-x.com/doxygen/html/bios__disk_8cpp_source.html)もこのbyteを`Write Protect bit:4`と記述する。保護時は転送前にST0=40H|unit/head、ST1=02H（NW）、ST2=0で失敗resultを返す。人工fixtureでは0x10で保護、bit 4以外の0x08では書込み可を確認した。未装着はST0=48H|unit/head、ST1/ST2=0。track内のCHRN不在はST1=04H（ND）、sectorのないtrackはST1=05H（MA|ND）とし、要求CHRNを返す。
 
-対応範囲は単一sector。MT/SK、deleted markおよびstatus異常sector、EOTが要求Rを越える場合は明示的にunsupported throwとする。MFM flagは受け付けるが、D88 byte viewではbitcellやdensity適合を検査しない。TC、部分書込みの取り消し、複数sector、format、timerによるbyte request、実ROM/diskでの書込みは未検証。
+対応範囲は単一sector。MT/SK、deleted markおよびstatus異常sector、EOTが要求Rを越える場合は明示的にunsupported throwとする。`FDC-TC!`の立上り時は既受領prefixを保持し、現在sectorの未受領tailだけを0で埋めてresultへ移る。EOT=R、MTなしの単一sector条件でR7はC+1、R=1。これは固定MAMEのCHRN規則に合わせたbyte-level modelで、data field/CRC/GAPの時間処理を表現しない。MFM flagは受け付けるが、D88 byte viewではbitcellやdensity適合を検査しない。F8 TC/motorとのboard接続、複数sector、format、timerによるbyte request、実ROM/diskでの書込みは未検証。
 
-固定Sigma 0.15.3の`tests/disk/fdc-write.fs`は200 checks、0 failures。FDC 17本+D88 4本の合計665767 checksをrepository rootと`tests/disk`の両cwdで実行し、全件0 failures。人工fixtureは通常書込み後のimage byte順・保持、protect応答と未変更データ、unmounted/CHRN不一致、unit独立、途中reset後の受信済みbyte保持、異常status sectorとunsupported入力を確認する。
+固定Sigma 0.15.3の`tests/disk/fdc-write.fs`は641 checks、0 failures。FDC 17本+D88 4本の合計666684 checksをrepository rootと`tests/disk`の両cwdで実行し、全件0 failures。人工fixtureは通常書込み後のimage byte順・保持、protect応答と未変更データ、unmounted/CHRN不一致、unit独立、途中reset後の受信済みbyte保持、異常status sector、unsupported入力、TC前/途中/末尾でのtail zero-fillとR7を確認する。
