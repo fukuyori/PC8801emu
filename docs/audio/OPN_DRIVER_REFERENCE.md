@@ -35,3 +35,13 @@ checkerはreference suite/case hash、原本revision、oracle/Forth executable h
 ## 限界
 
 比較は固定ymfmというソフトウェア参照との一致であり、実機アナログ出力の保証ではない。今回の対象はFM native DACとdriverが所有するbus/timer/phase状態。SSGの波形/resampling、PIC gate、host PCM、実ROM/ゲーム音声、自然時間の無期限運転は含めない。C++ oracleは検証専用で、実行時エミュレーションには組み込まない。
+
+## 2783：単一context結合比較の実施結果
+
+`opn-driver-reference-cases.json` は固定FMケースのraw writesをCLK4..44へ分散し、CLK0の初期nativeを無音に保ってから、single operator、KEY ON/OFFを通る262,144 CLKの列を定義する。`opn-driver-reference.fs` は各rawを実OTB/OC/OD経由で再生し、native CLKごとのheld DACを出力する。`check-opn-driver-reference.py` が原本を生成し、suite/原本/artifact hashを検証したうえで、各native CLKのYMFM `fm` sampleと比較する。
+
+固定Sigma0.15.3、Zig0.17.1で **3,641 native DAC行exact、0 mismatch**。最初の64行をshort prefixとして、全行をlong列として比較した。原本PCMは65,536 frame/262,144 CLK。11 raw writesをsequence22、最終selected address40でも確認する。checkerは `.work/opn-driver-reference/driver-comparison.json` へ固定参照revision、Sigma/oracle hash、比較数を記録する。
+
+順序・過去時刻拒否の回帰は`opn-driver-raw-replay.fs` 81 checks、統合配送/境界は`opn-driver-delivery.fs` 8615と`opn-driver-boundaries.fs` 1992で0 failures。独立部品比較器も再実行し、OPN phase 9,734 rows/116,808整数、timer 5,248,656整数と30,947 IRQ edges、timed bus 26,881 rows/860,192整数、FM channel 2,583,549 exact rowsと実ym2203 native波形比較が成功した。これらはdriver結合3,641行へ加算していない。
+
+同一scheduler上の**2 contextを各々別ymfm列へ照合する試験**と、**CPU I/O前後の実cyclesをdriverのCLK/stampへ結び付ける原本比較**は未実施で、2784へ分離した。既存2context/CPU独立試験があることだけでは、原本とのこの比較要件を満たしたとみなさない。
