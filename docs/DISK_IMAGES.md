@@ -47,6 +47,8 @@ entryの上限は、申告サイズを使う `ALLOCATE` と `ZIP-READ` より前
 
 起動CLIのZIP読込も候補entryの完全名を指定し、候補が1件だけなら省略時に自動選択する。複数候補で名前を省くと曖昧エラーになり、entry内に複数imageを含むD88はimage番号指定がないため拒否する。ZIP contextが展開データを所有するため、FDCからunmountした後に `DISK-ZIP-CLOSE` を呼ぶ。
 
+`CLI-DISK-INIT`、`CLI-DISK-APPLY ( fdc -- )`、`CLI-DISK-CLOSE` の順で使う。APPLYはCLIのdisk1/disk2をFDC unit 0/1へ接続し、片方の失敗時には先に装着したdriveもunmountしてreaderを解放する。既定ではD88 contextのwrite-protect状態を立て、`--write` は保護されていないimageへのFDC WRITE DATAを許可する。元から保護されたimageは `--write` でも書き込めない。ここで許可する変更は実行中メモリ上のimageだけで、D88ファイルへの永続保存やZIP保存は行わない。取り外し時はFDCの転送状態をresetし、unmount後にreaderを解放する。
+
 このreaderはcaller所有contextを使う。CLI-D88-CONTEXT-BYTESの領域を確保し、CLI-D88-INIT、CLI-D88-LOAD (path length context)の順で呼ぶ。FDCへ渡す借用contextはCLI-D88-IMAGE (context -- image-context)から取得し、unmount後にCLI-D88-CLOSEで解放する。load失敗時はimage bufferとheader/sector contextを無効化する。
 
 ZIP contextはD88 bundleと選択imageのcontextを内蔵します。callerは更新後の `DISK-ZIP-CONTEXT-BYTES` で確保し、これらの内蔵contextを個別に初期化・解放しません。

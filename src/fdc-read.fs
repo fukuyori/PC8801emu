@@ -19,6 +19,7 @@ ALSO PC88-FDC ALSO PC88-FDC-SEEK ALSO PC88-D88 ALSO PC88-FDC-READ DEFINITIONS
 : FDC-READ-MOUNT@ { unit core -- disk }
  core FDC-CHECK DROP unit 0 4 WITHIN 0= IF FDC-READ-ARGUMENT-ERROR THROW THEN
  core FDC>READ-DISKS + unit CELLS + @ ;
+: FDC-READ-FRONTEND-RESET ( core -- ) FDC-FRONTEND-RESET ;
 : (FDC-READ-RESULT-BUILD!) { core st0 st1 st2 c h r n | result -- }
  core FDC>READ-RESULT + TO result
  st0 result C! st1 result 1+ C! st2 result 2 + C!

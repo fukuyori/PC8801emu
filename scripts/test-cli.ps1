@@ -77,6 +77,10 @@ try {
     $badD88[33] = [byte](687 -shr 8)
     $badD88Path = Join-Path $fixtureRoot 'bad-offset.d88'
     [System.IO.File]::WriteAllBytes($badD88Path, $badD88)
+    $protectedD88 = [byte[]]$validD88.Clone()
+    $protectedD88[26] = 0x10
+    $protectedD88Path = Join-Path $fixtureRoot 'protected.d88'
+    [System.IO.File]::WriteAllBytes($protectedD88Path, $protectedD88)
 
     $multiD88 = [byte[]]::new($validD88.Length * 2)
     [System.Array]::Copy($validD88, 0, $multiD88, 0, $validD88.Length)
@@ -138,6 +142,22 @@ try {
     $zipHashesAfter = @($zipPaths | ForEach-Object { (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash })
     if (Compare-Object -ReferenceObject $zipHashesBefore -DifferenceObject $zipHashesAfter) {
         throw 'A ZIP source file changed during loading.'
+    }
+    $setupSourcePaths = @($validD88Path, $protectedD88Path, $zipPaths[1])
+    $setupHashesBefore = @($setupSourcePaths | ForEach-Object {
+        (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash
+    })
+    $setupOutput = & $sigmaExecutable 'tests/cli/disk-setup.fs' $validD88Path $zipPaths[1] $protectedD88Path 2>&1
+    $setupExit = $LASTEXITCODE
+    $setupOutput | ForEach-Object { Write-Host $_ }
+    if ($setupExit -ne 0 -or -not ($setupOutput -match '^\d+ CLI disk setup checks, 0 failures\s*$')) {
+        throw "CLI disk-to-FDC setup tests failed or did not complete (exit $setupExit)."
+    }
+    $setupHashesAfter = @($setupSourcePaths | ForEach-Object {
+        (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash
+    })
+    if (Compare-Object -ReferenceObject $setupHashesBefore -DifferenceObject $setupHashesAfter) {
+        throw 'A D88 or ZIP source file changed during CLI/FDC setup.'
     }
 
     foreach ($arguments in @(
