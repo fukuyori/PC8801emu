@@ -31,6 +31,10 @@
 
 2720は `b1eaa18` でpush/remote一致後にtque完了。2718の音源予約基盤は/OD624でconstructor/START/CANCEL・native0の実予約を実装し、メインレビュー後206 checks両cwdとOB5436/OC244/境界1010を成功確認した。実POP owner/ID/pointer破損と偽FIREを区別し、registryで未知pointerの参照を防ぐ。callback本処理は未接続で実POP時に-9329で明示停止する中間成果。2bank交換2719、自動clock2707、OC統合2708は未実施。source不一致後のregistryをglobal reset後に明示解放する公開lifetime経路も残る。
 
+2718は `2a4f81a` でpush/remote一致後にtque完了。registry公開解放の未実装部分は2722として親2706へ登録し、2719の2bank実装完了後に扱う。2706はまだ完了にしない。2719・2721・2722は未着手で、担当への次の実装依頼はまだ出していない。
+
+2418は現keyboard host/control/pumpを読み取り照合し、warm reset後の入力状態だけが利用者の選択待ちであることを確認した。[KEYBOARD_RESET_DECISION.md](KEYBOARD_RESET_DECISION.md) に保持案（推奨）と全解除案の影響・根拠・既存の失敗停止契約を記録した。案は未採用であり、入力helper/runtimeはまだ編集していない。選択後に2418をfocus試験、cold終了、warm専用rearm、結合試験へ分けて再開する。過去のCtrl受け入れを確認待ちへ戻さない。
+
 以下は2026-12-15時点の引継ぎ記録であり、上の更新と区別する。
 
 ---
