@@ -39,6 +39,8 @@ vocabularyはPC88-OPN-DRIVER、prefix ODとする。新errorはmainが予約し�
 
 headerにはself/OC/OB、driver・OC・backend identity、READY/guard/poison/error/CLK/ID、timer/nativeのactive pointerとgeneration、候補plan pointer/flags、必要serial数、最終処理CLK、plan record pointerを置く。payloadはowner/driverGEN/OCGEN/BKepoch/BKGEN/kind/pendingGEN/元CLK/stamp/eventID/state/期待native indexを保持する。timerの期待index欄は0。全counterは非負signed64の範囲でwrapしない。
 
+2718のレビューでheader23CELLを内部registry LINKへ割り当てた。/OD=624は維持し、INIT成功後に登録、CANCEL成功後に解除する。実POPのpayload ownerやpointerが壊れていても、登録済みdriverの固定bankアドレスと実POP serialから元ownerを特定し、未知pointerを読まず停止するためである。登録中の全領域はcallerが生かし、重複貸出・領域重複を拒否する。通常のsource不一致を自動修復するregistryではない。global reset後の明示解放は後続lifetime実装が必要であり、2718だけでcold破棄契約の実装完了とはしない。
+
 | API | 最終接続時の契約 |
 | --- | --- |
 | OD-INIT ( control driver -- ) | idleでcold constructor。OC ATTACHED、pending0、seq0、OB/phase cold、両CPUとSCHED-NOW0、全領域非重複を確認。driver単独でsourceをresetしない |

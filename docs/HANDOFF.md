@@ -29,6 +29,8 @@
 
 2713は `010097a` でpush/remote一致後にtque完了。2714は調査で30分超と判明し、2720手動traceと2721 frame-end batch接続へ分割。2721は2720完了に依存。2720はCPUと独立したcompiletime opt-inを追加し、通常ROWをverbatim保持。新規57 checks両cwd、既存DMA1791/CRTC DMA125/TEXT3152794/frame188（後ろ3本は通常/debug両方）をメインで成功確認。frame batch時刻・2715 CPU/DMA結合は未実施。
 
+2720は `b1eaa18` でpush/remote一致後にtque完了。2718の音源予約基盤は/OD624でconstructor/START/CANCEL・native0の実予約を実装し、メインレビュー後206 checks両cwdとOB5436/OC244/境界1010を成功確認した。実POP owner/ID/pointer破損と偽FIREを区別し、registryで未知pointerの参照を防ぐ。callback本処理は未接続で実POP時に-9329で明示停止する中間成果。2bank交換2719、自動clock2707、OC統合2708は未実施。source不一致後のregistryをglobal reset後に明示解放する公開lifetime経路も残る。
+
 以下は2026-12-15時点の引継ぎ記録であり、上の更新と区別する。
 
 ---
