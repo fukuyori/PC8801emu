@@ -65,7 +65,7 @@ ALSO PC88-FDC ALSO PC88-FDC-SEEK ALSO PC88-D88 ALSO PC88-FDC-READ DEFINITIONS
  address 1+ core FDC>READ-DATA + !
  remaining 1- core FDC>READ-REMAINING + !
  remaining 1 = IF
-  core FDC>COMMAND + 4 + C@ core FDC>COMMAND + 6 + C@ = IF
+  core FDC>COMMAND + 4 + C@ core FDC>COMMAND + 6 + C@ = core (FDC-TC-ATOMIC?) 0= AND IF
    core FDC>READ-RESULT + 7 core FDC-PUBLISH-RESULT
   THEN
  THEN byte ;

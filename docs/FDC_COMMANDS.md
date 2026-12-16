@@ -69,7 +69,7 @@ byte入力の正規化に対し、metadata IDは正規化せず、−1/16等を�
 
 ## command収集とresult drain（2635）
 
-callerが`/FDC` bytesを確保し、`FDC-INIT`する。固定Sigmaの8byte cellで74cells=592bytes。0〜15cellはphase/position/Specify等、16cellからcommand用16bytes（最大9）、18cellからresult用16bytes（最大7）、20cellから16command handler用cellを予約する。40cell以降はunitごとのcylinder/seek target/start PCN/head/generation、60cell以降は4unit分のD88参照とREAD/WRITE DATAの転送状態/result bufferを保持する。転送direction cellのbit 0はdirection、bit 1はTC input level。32bit pointer配置を前提にした構造ではなく、領域の寿命・非重複はcallerの責任とする。
+callerが`/FDC` bytesを確保し、`FDC-INIT`する。固定Sigmaの8byte cellで74cells=592bytes。0〜15cellはphase/position/Specify等、16cellからcommand用16bytes（最大9）、18cellからresult用16bytes（最大7）、20cellから16command handler用cellを予約する。40cell以降はunitごとのcylinder/seek target/start PCN/head/generation、60cell以降は4unit分のD88参照とREAD/WRITE DATAの転送状態/result bufferを保持する。転送direction cellのbit 0はdirection、bit 1はTC input level。67cellはbyte+TC atomic操作の一時flag。32bit pointer配置を前提にした構造ではなく、領域の寿命・非重複はcallerの責任とする。
 
 | API | スタック・現段階の契約 |
 | --- | --- |
@@ -85,6 +85,8 @@ callerが`/FDC` bytesを確保し、`FDC-INIT`する。固定Sigmaの8byte cell�
 | `FDC-DATA@` | `( fdc -- byte )`、resultを1byte消費。command readの採用動作は下記 |
 | `FDC-TC!` | `( high fdc -- )`、TC input levelを設定。0→highの立上りで現在のREAD/WRITE sectorを終了する限定model |
 | `FDC-TC-HIGH?` | `( fdc -- flag )`、最後に設定されたTC input level |
+| `FDC-DATA-TC@` | `( fdc -- byte )`、要求中のREAD byteを返してからTC立上りを処理。TC high保持中は通常readのみ |
+| `FDC-DATA-TC!` | `( byte fdc -- )`、要求中のWRITE byteを記録してからTC立上りを処理。TC high保持中は通常writeのみ |
 | `FDC-PUBLISH-RESULT` | `( addr length fdc -- )`、明示backend用copy API。EXEC限定、source非null、length1〜7かつcommand metadataのMIN/MAX内のみ |
 | `FDC-RESULT-REMAINING` | `( fdc -- count )`、未読result数。getterは消費しない |
 
@@ -103,6 +105,8 @@ null/不正markerは−9201、phase違反は−9202、publishの不正source/siz
 ```
 
 固定Sigma0.15.3で3278 checksが成功。全256 opcodeの収集途中/完了、raw parameter/flag保持、Specifyのpartial/commit/reset、invalid80、人工backend dataだけの1/2/7byte drainとsource copy、result write無視、partial command readのFF注入、全context不変のpublish負例、2context分離・guardを検証した。2636では全収集試験へ明示的な人工wait handlerを付け、requestなしEXECのFF/ignoreへ更新した。リポジトリ直下と`tests`から実行した。これらの人工resultは実media/SIS/seekが動作した証拠ではない。
+
+`FDC-DATA-TC@`と`FDC-DATA-TC!`はEXECUTIONかつ対応方向のtransfer request中だけ呼べる。byte callbackがthrowした場合は一時flagを消して元の例外を返す。TC lowならbyte転送後にTCをhighへ立て、通常の`FDC-TC!`と同じ結果処理を行う。既にhighなら新しいedgeは作らず、byteだけを処理する。通常のDATA APIと後続`FDC-TC!`の2呼出しを置き換えるAPIであり、F8 board portへの結線ではない。
 
 ## MSRとphase
 
@@ -157,7 +161,7 @@ callbackがthrowすると元errorを伝え、guardを必ず解除する。callba
 
 固定Sigma0.15.3で802 checks、0 failures。独立16値のexecution表×drive mask全16値、command空/partial/result、TRUE flag正規化、callback転送・wrong direction・requestなし・missing backendを確認。PUBLISH後throw→RESULT保持、DONE後throw→COMMAND/busy保持、byte callbackのcommit保持、invalid publishの局所原子性、全callback guard cleanup、同context再入拒否・別context許可も検査した。metadata392＋frontend3278と計4472 checksで、repository直下と`tests`から実行した。
 
-CPU port/glue、ns時刻でのseek完了timer、TC/motorのboard接続、READ/WRITE DATAの複数sector継続、その他のwrite/format commandと残りのmedia commandは今回の範囲外。reset IRQ、4unit reason、seek/PCN、SIS完了、D88の単一sector READ/WRITE DATAとTC input単体APIは人工データで統合した。人工試験を実機ROM・物理drive動作の確認とは扱わない。
+CPU port/glue、ns時刻でのseek完了timer、TC/motorのboard接続、その他のwrite/format commandと残りのmedia commandは今回の範囲外。reset IRQ、4unit reason、seek/PCN、SIS完了、D88 READ/WRITE DATAの同track複数sector、byte+TC atomic APIは人工データで統合した。人工試験を実機ROM・物理drive動作の確認とは扱わない。
 
 ## 30分以内の子タスク案
 
@@ -167,7 +171,7 @@ CPU port/glue、ns時刻でのseek完了timer、TC/motorのboard接続、READ/WR
 2. **2635 context・収集・result drain**：実装と3278 checks済み。未実装valid commandはEXEC pendingのまま保持し、false successを作らない。
 3. **2636 MSR・実行handler境界**：実装と802 checks済み。MSR組合せ、実行xt、人工byte backend、未接続/throw/不正publish・状態保持を確認。
 
-採用maskとphase/backend契約はメイン承認済み。reset/IRQは2438、seek/recalibrateとSIS完了は2439、READ DATAは2440・2813、WRITE DATAは2441・2813、TC signal/modelは2442-2811・2813で人工D88へ接続した。FDC 17本+D88 4本の関連21試験は固定Sigma 0.15.3で667541 checks、全件0 failures。自動seek timer、READ TRACK、MT/SK/deleted-mark、track/headを跨ぐEOT、MFM bitcell・density適合、TCのboard接続、実ROM/disk転送は未検証。
+採用maskとphase/backend契約はメイン承認済み。reset/IRQは2438、seek/recalibrateとSIS完了は2439、READ DATAは2440・2813、WRITE DATAは2441・2813、TC signal/modelは2442-2811・2813・2817で人工D88へ接続した。FDC 17本+D88 4本の関連21試験は固定Sigma 0.15.3で667615 checks、全件0 failures。自動seek timer、READ TRACK、MT/SK/deleted-mark、track/headを跨ぐEOT、MFM bitcell・density適合、TCのboard接続、実ROM/disk転送は未検証。
 
 ## READ DATA（2440、2813）
 
@@ -179,7 +183,9 @@ CPU port/glue、ns時刻でのseek完了timer、TC/motorのboard接続、READ/WR
 
 TC仕様はNEC資料のREAD/WRITE DATA説明とTable 2、および固定[MAME `upd765.cpp`](https://github.com/mamedev/mame/blob/922fe7634458e210f17941c021cf597fa391323e/src/devices/machine/upd765.cpp)の`tc_w`/`read_sector_continue`/`write_data_continue`を参照する。D88 backendにはmedia時間やCRCがないため、sector終端処理は`FDC-TC!`内で即時に畳み込む限定modelである。
 
-固定Sigma 0.15.3の`tests/disk/fdc-read.fs`は1007 checks、0 failures。関連21本はrepository rootと`tests/disk`両cwdで実行し、合計667541 checks、全件0 failures。人工fixtureはCHRN検索、転送順、異長複数sector、EOT、次sector不在、7byte result、未装着、unit独立、MFM flagを受けたbyte-level read、未検証D88のmount拒否、範囲外command、TC high held/no-edge/low rearm、TC前/途中/sector末尾とR7/EOT境界を確認する。
+`FDC-DATA-TC@`は要求中のREAD byteを返した後、TC lineがlowの場合に立上りを処理する。これにより最後のDATA byteとTCが同時に来た場合も、data byteを返しつつTC結果へ移れる。TC high保持中は通常readとなり、新しいedgeを起こさない。
+
+固定Sigma 0.15.3の`tests/disk/fdc-read.fs`は1055 checks、0 failures。関連21本はrepository rootと`tests/disk`両cwdで実行し、合計667615 checks、全件0 failures。人工fixtureはCHRN検索、転送順、異長複数sector、EOT、次sector不在、7byte result、未装着、unit独立、MFM flagを受けたbyte-level read、未検証D88のmount拒否、範囲外command、TC high held/no-edge/low rearm、TC前/途中/最終byteとR7/EOT境界を確認する。
 
 ## WRITE DATA（2441、2813）
 
@@ -189,4 +195,6 @@ D88ヘッダbyte 0x1Aのbit 4（0x10）をwrite-protectとして扱う。参照�
 
 同一track・同一sideならEOTまで複数sectorを書き、各sectorの実byte長で次へ進む。通常EOT完了はST0=$40、ST1=$80（EN）。次のRがD88にない場合は、次sector向けの入力byteを消費してST0=$40、ST1=$04（ND）のresultへ移る。MT/SK、deleted markおよびstatus異常sector、track/headを跨ぐ転送は未対応。`FDC-TC!`の立上り時は既受領prefixを保持し、現在sectorの未受領tailだけを0で埋めてresultへ移る。TC時のR7は、現在RがEOT未満ならR+1、EOTならC+1/R=1。これは固定MAMEのCHRN規則に合わせたbyte-level modelで、data field/CRC/GAPの時間処理を表現しない。MFM flagは受け付けるが、D88 byte viewではbitcellやdensity適合を検査しない。F8 TC/motorとのboard接続、format、timerによるbyte request、実ROM/diskでの書込みは未検証。
 
-固定Sigma 0.15.3の`tests/disk/fdc-write.fs`は1284 checks、0 failures。関連21本の合計667541 checksをrepository rootと`tests/disk`の両cwdで実行し、全件0 failures。人工fixtureは通常書込み後のimage byte順・保持、異長複数sector、EOT、次sector不在、protect応答と未変更データ、unmounted/CHRN不一致、unit独立、途中reset後の受信済みbyte保持、異常status sector、unsupported入力、TC境界、実chip reset中のREAD/WRITE中断、reset後のTC held-levelを確認する。最終DATA byteとTCの同時入力は現APIのcallback順序で表現できず、別task #2817で扱う。
+`FDC-DATA-TC!`は要求中のWRITE byteを記録した後、TC lineがlowの場合に立上りを処理する。byte記録が先なので最終DATA byteをmediaへ書いた上でTC結果へ進み、残りtailがあるときだけ0で埋める。TC high保持中は通常writeとなり、新しいedgeを起こさない。
+
+固定Sigma 0.15.3の`tests/disk/fdc-write.fs`は1310 checks、0 failures。関連21本の合計667615 checksをrepository rootと`tests/disk`の両cwdで実行し、全件0 failures。人工fixtureは通常書込み後のimage byte順・保持、異長複数sector、EOT、次sector不在、protect応答と未変更データ、unmounted/CHRN不一致、unit独立、途中reset後の受信済みbyte保持、異常status sector、unsupported入力、TC前/途中/最終byte、実chip reset中のREAD/WRITE中断、reset後のTC held-levelを確認する。
