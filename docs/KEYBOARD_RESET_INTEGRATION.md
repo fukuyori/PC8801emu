@@ -52,3 +52,5 @@ ALSO PC88-KEYBOARD-LIFECYCLE-DEMO
 標準出力の `LIFE RAW` は最大256件、`LIFE SNAPSHOT` と `LIFE RESET` は再取得・再構築、`LIFE STATE` は行列状態、`LIFE CLEANUP` は残owner/binding/pending・終了stage・例外を示す。
 
 2026-12-16、固定実行ファイルから実画面を起動し、`FORTH/Sigma graphics` ウィンドウと `LIFE READY` を確認した。ただしComputer Useのアプリ操作は自動承認レビューにより `Computer Use was not approved to use FORTH Sigma` と拒否された。実キー入力・focus移動・通常終了は未検証。起動した自分のPID 34828が固定実行ファイルと一致することを確認し、PowerShellから停止して後始末した。これはGUIの終了試験結果に数えない。自動試験で使うmock結果も実GUI結果とは区別する。
+
+同日11:54 JST、レモンから対象アプリ操作の明示許可（「OK」）を受けて再起動した。新しいウィンドウと `LIFE READY` は確認できたが、Computer Useは同じエラーで再び拒否した。利用者の許可は取得済みであり、残る障害はツール側のアプリ操作拒否である。同じ許可を再度求めない。PID 44004も固定実行ファイルとの一致を確認して停止した。実GUI検証は引き続き未実施。上記手順による利用者の手動確認、または操作ツールが対象アプリを操作できる状態になった後の再検証が必要。
