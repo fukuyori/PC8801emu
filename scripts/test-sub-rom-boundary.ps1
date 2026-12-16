@@ -39,6 +39,6 @@ if ($exitCode -ne 0 -or $completion.Count -ne 1 -or $cases.Count -ne $expectedCa
     throw "Private SUB ROM diagnostic failed or did not complete (exit $exitCode). Details: $logPath"
 }
 $checks = [int] $completion[0].Matches[0].Groups[1].Value
-$label = if ($CommandProbe) { 'synthetic RECALIBRATE completion, ROM SIS response, and next SEEK observed' } else { 'three bounded initial waits' }
+$label = if ($CommandProbe) { 'two synthetic seek completions, ROM SIS responses, and next RECALIBRATE observed' } else { 'three bounded initial waits' }
 Write-Host "$checks local SUB ROM checks, 0 failures; $label; ROM SHA256 unchanged."
 Write-Host "Private diagnostic log: $logPath"
