@@ -144,6 +144,11 @@ OB>WORK /OPH + CONSTANT /OB
 : OB-REPLAY { record ob -- }
  ob OB-MUTABLE record ob OB-RECORD-CHECK record OBR>CLOCK + @ FALSE ob OB-PLAN
  record ob 2 record OBR>CLOCK + @ record OBR>SEQUENCE + @ ['] (OB-REPLAY) ob OB-PROTECT ;
+: (OB-ADVANCE-TO) { at ob -- }
+ at ob OB-ADVANCE at ob OB>NOW + ! at ob OB-OPN@ OPN>NOW + ! ;
+: OB-ADVANCE-TO { at ob -- }
+ ob OB-MUTABLE at ob OB-TIME-CHECK at FALSE ob OB-PLAN
+ at ob 2 at ob OB-SEQUENCE@ ['] (OB-ADVANCE-TO) ob OB-PROTECT ;
 : (OB-NATIVE-STEP) { at ob | dac -- dac }
  at ob OB-ADVANCE ob OB-FM@ FM-CHIP-STEP TO dac
  dac ob OB>DAC + ! at ob OB>NOW + ! at ob OB-OPN@ OPN>NOW + ! dac ;

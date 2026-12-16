@@ -189,5 +189,88 @@ CREATE BF /FM ALLOT VARIABLE BAT VARIABLE BOP VARIABLE BVALUE VARIABLE BADDR
   2 BA OB-FM@ FM-KEY-MASK@ 15 S" mode writes retain normal key mask" CHECK
  LOOP
  0 BA OB-NATIVE-STEP DROP 2 0 BA OB-FM@ FM-EG-KEY@ 1 S" normal key applies with C0 mode" CHECK ;
+CREATE BOTHER-SAVED /OB ALLOT
+: BADVANCE ( -- ) BAT @ BA OB-ADVANCE-TO ;
+: TEST-B-ADVANCE-OFFGRID ( -- )
+ BNEW 0 BA OB-ADVANCE-TO BA OB-PHASE@ OPH-TICKS@ 0 S" advance0 does not consume native0" CHECK
+ BPATCH 0 BA OB-NATIVE-STEP DROP BF FM-CHIP-STEP DROP
+ BA OB-DAC@ BVALUE ! BA OB-SEQUENCE@ BOP ! BB BOTHER-SAVED /OB MOVE
+ 17 BA OB-ADVANCE-TO
+ BA OB-NOW@ 17 S" offgrid owner time" CHECK BA OB-OPN@ OPN>NOW + @ 17 S" offgrid OPN time" CHECK
+ BA OB-TIMER@ OPT-NOW@ 17 S" offgrid timer time" CHECK BA OB-PHASE@ OPH-NOW@ 17 S" offgrid phase time" CHECK
+ BA OB-PHASE@ OPH-INDEX@ 5 S" only past nonnative grids consumed" CHECK
+ BA OB-PHASE@ OPH-NEXT-SAMPLE@ 20 S" next sample grid retained" CHECK
+ BA OB-PHASE@ OPH-TICKS@ 1 S" offgrid does not clock FM" CHECK
+ BA OB-FM@ /FM BF /FM COMPARE 0 S" entire native FM state unchanged by timer-only advance" CHECK
+ BA OB-DAC@ BVALUE @ S" audible held DAC unchanged" CHECK BA OB-SEQUENCE@ BOP @ S" sequence unchanged" CHECK
+ BB /OB BOTHER-SAVED /OB COMPARE 0 S" independent backend untouched" CHECK
+ BSAVE-ALL 17 BA OB-ADVANCE-TO BSAME
+ 105 160 17 BWRITE BA OB-DAC@ BVALUE @ S" sameT raw retains held DAC" CHECK
+ BA OB-SEQUENCE@ BOP @ 2 + S" only sameT address/data consume sequence" CHECK
+ 71 BA OB-ADVANCE-TO BA OB-PHASE@ OPH-TICKS@ 1 S" advance before native72 keeps ticks1" CHECK
+ 72 BA OB-ADVANCE-TO BA OB-PHASE@ OPH-TICKS@ 1 S" advance at native72 keeps it unconsumed" CHECK
+ 72 BA OB-NATIVE-STEP DROP BA OB-PHASE@ OPH-TICKS@ 2 S" explicit native72 clocks exactly once" CHECK BCLEAN ;
+: TEST-B-ADVANCE-SAME-DUE ( -- )
+ BNEW 252 36 0 BWRITE 0 37 0 BWRITE 255 38 0 BWRITE 143 39 0 BWRITE
+ 16 0 DO I 72 * BA OB-NATIVE-STEP DROP LOOP
+ BA OB-SEQUENCE@ BOP ! BA OB-DAC@ BVALUE !
+ 1152 BA OB-ADVANCE-TO
+ BA OB-TIMER@ OPT-STATUS@ 3 S" simultaneous A/B both expire before raw" CHECK
+ BA OB-OPN@ OPN>STATUS + @ 3 S" both flags synchronized to OPN" CHECK
+ BA OB-TIMER@ OPT-IRQ@ 1 S" both enabled statuses assert internal IRQ" CHECK
+ 0 BA OB-TIMER@ OPT-DEADLINE@ 2304 S" A next reload" CHECK 1 BA OB-TIMER@ OPT-DEADLINE@ 2304 S" B next reload" CHECK
+ 2 0 BA OB-FM@ FM-CSM-LIVE@ 1 S" A CSM live present before native" CHECK
+ BA OB-PHASE@ OPH-TICKS@ 16 S" simultaneous advance does not consume native1152" CHECK
+ BA OB-SEQUENCE@ BOP @ S" timer event does not consume raw sequence" CHECK BA OB-DAC@ BVALUE @ S" timer event does not replace held DAC" CHECK
+ 0 39 1152 BWRITE 1152 BA OB-ADVANCE-TO
+ 2 0 BA OB-FM@ FM-CSM-LIVE@ 1 S" sameT mode exit leaves CSM until native" CHECK
+ 1152 BA OB-NATIVE-STEP DROP 2 0 BA OB-FM@ FM-EG-KEY@ 1 S" native sees pre-raw CSM union" CHECK
+ 2 0 BA OB-FM@ FM-CSM-LIVE@ 0 S" native consumes CSM live" CHECK
+ 1152 BAT ! BSAVE-ALL ['] BADVANCE CATCH OB-ORDER-ERROR S" sameT after sample advance rejected" CHECK BSAME BCLEAN ;
+: TEST-B-ADVANCE-NONNATIVE-TIMER ( -- )
+ BNEW BPATCH 255 36 0 BWRITE 3 37 0 BWRITE 0 BA OB-NATIVE-STEP DROP
+ 133 39 1 BWRITE 0 BA OB-TIMER@ OPT-DEADLINE@ 73 S" offgrid timer start yields offgrid73 deadline" CHECK
+ 72 BA OB-NATIVE-STEP DROP BA OB-DAC@ BVALUE ! BA OB-SEQUENCE@ BOP !
+ BVALUE @ 0<> TRUE S" timer expiry fixture holds audible nonzero DAC" CHECK
+ 73 BA OB-ADVANCE-TO
+ BA OB-TIMER@ OPT-STATUS@ 1 S" nonnative expiry processed" CHECK
+ 0 BA OB-TIMER@ OPT-DEADLINE@ 145 S" nonnative reload keeps start phase" CHECK
+ BA OB-PHASE@ OPH-TICKS@ 2 S" nonnative deadline not an FM tick" CHECK
+ BA OB-PHASE@ OPH-INDEX@ 19 S" nonnative deadline leaves next output grid76" CHECK
+ BA OB-PHASE@ OPH-NEXT-SAMPLE@ 76 S" next output grid after native72" CHECK
+ BA OB-DAC@ BVALUE @ S" offgrid timer leaves DAC held" CHECK BA OB-SEQUENCE@ BOP @ S" offgrid timer leaves sequence" CHECK
+ 2 0 BA OB-FM@ FM-CSM-LIVE@ 1 S" offgrid timer marks CSM pending" CHECK
+ 144 BA OB-ADVANCE-TO 2 0 BA OB-FM@ FM-CSM-LIVE@ 1 S" CSM remains until next actual native" CHECK
+ 144 BA OB-NATIVE-STEP DROP 2 0 BA OB-FM@ FM-CSM-LIVE@ 0 S" next native applies CSM" CHECK BCLEAN ;
+: TEST-B-ADVANCE-PREFLIGHT ( -- )
+ BNEW 1 BAT ! BSAVE-ALL ['] BADVANCE CATCH OB-ORDER-ERROR S" advance cannot skip native0" CHECK BSAME
+ 0 BA OB-NATIVE-STEP DROP 73 BAT ! BSAVE-ALL ['] BADVANCE CATCH OB-ORDER-ERROR S" advance cannot skip native72" CHECK BSAME
+ -1 BAT ! ['] BADVANCE CATCH TIME-RANGE-ERROR S" negative clock rejected before mutation" CHECK BSAME
+ 1 BA OB>GUARD + ! 17 BAT ! BSAVE-ALL ['] BADVANCE CATCH OB-REENTRY-ERROR S" advance reentry rejected" CHECK BSAME
+ 0 BA OB>GUARD + !
+ 1 BA OB-OPN@ OPN>OUTPUT-A + ! BSAVE-ALL ['] BADVANCE CATCH OB-STATE-ERROR S" backend GPIO observer forbidden" CHECK BSAME
+ 0 BA OB-OPN@ OPN>OUTPUT-A + ! 1 BA OB-TIMER@ OPT>IRQ-XT + ! BSAVE-ALL
+ ['] BADVANCE CATCH OB-STATE-ERROR S" backend IRQ observer forbidden" CHECK BSAME
+ 0 BA OB-TIMER@ OPT>IRQ-XT + ! BA OB-DIVERGED? FALSE S" preflight errors not sticky" CHECK BCLEAN ;
+: TEST-B-ADVANCE-RANGE-AND-PARTIAL ( -- )
+ BNEW TIME-MAX 3 - DUP BA OB-PHASE@ OPH>NOW + ! DUP BA OB-PHASE@ OPH>NEXT-GRID + ! BAT !
+ 1 BA OB-PHASE@ OPH>INDEX + ! BSAVE-ALL
+ ['] BADVANCE CATCH TIME-RANGE-ERROR S" unrepresentable next native rejects before actual state" CHECK BSAME
+ BA OB-DIVERGED? FALSE S" range preflight not sticky" CHECK BCLEAN
+ BNEW 255 36 BA OB-FM@ FM-WRITE 3 37 BA OB-FM@ FM-WRITE 133 39 BA OB-FM@ FM-WRITE
+ TIME-MAX 80 - BA OB-TIMER@ OPT>DEADLINE-A + !
+ TIME-MAX 7 - DUP BA OB-PHASE@ OPH>NOW + ! DUP BA OB-PHASE@ OPH>NEXT-GRID + ! BAT !
+ ['] BADVANCE CATCH TIME-RANGE-ERROR S" advance preserves original partial reload overflow" CHECK
+ BA OB-DIVERGED? TRUE S" actual timer partial failure sticky" CHECK
+ BA OB-ERROR@ TIME-RANGE-ERROR S" original range error diagnostic" CHECK
+ BA OB-ERROR-CLOCK@ TIME-MAX 7 - S" failed advance target retained" CHECK
+ BA OB-TIMER@ OPT-STATUS@ 1 S" earlier successful expiry retained" CHECK
+ BA OB-OPN@ OPN>STATUS + @ 1 S" completed expiry synchronized despite error" CHECK
+ 0 BA OB-TIMER@ OPT-DEADLINE@ TIME-MAX 8 - S" failed second expiry not consumed" CHECK
+ 2 0 BA OB-FM@ FM-CSM-LIVE@ 1 S" earlier successful CSM retained" CHECK
+ BA OB-PHASE@ OPH-TICKS@ 0 S" failed OPT prevents phase plan commit" CHECK
+ BA OB-SEQUENCE@ 0 S" failed advance cannot consume raw sequence" CHECK
+ BA OB-DAC@ 0 S" failed advance never computes a new DAC" CHECK BCLEAN ;
 TEST-B-COLD TEST-B-REPLAY TEST-B-TIMER-ORDER TEST-B-STEP-STATE TEST-B-PREFLIGHT TEST-B-CORRUPTION
-TEST-B-INIT-GUARD TEST-B-PARTIAL-FAULT TEST-B-OVERFLOW TEST-B-MORE-PREFLIGHT TEST-B-ALL-SCALES TEST-B-WARM-HELD TEST-B-TIMER-PARTIAL TEST-B-CH3 TEST-END BYE
+TEST-B-INIT-GUARD TEST-B-PARTIAL-FAULT TEST-B-OVERFLOW TEST-B-MORE-PREFLIGHT TEST-B-ALL-SCALES TEST-B-WARM-HELD TEST-B-TIMER-PARTIAL TEST-B-CH3
+TEST-B-ADVANCE-OFFGRID TEST-B-ADVANCE-SAME-DUE TEST-B-ADVANCE-NONNATIVE-TIMER TEST-B-ADVANCE-PREFLIGHT TEST-B-ADVANCE-RANGE-AND-PARTIAL TEST-END BYE
