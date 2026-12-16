@@ -1,6 +1,6 @@
 # SUB FDC port・level IRQ接続
 
-2686の`src/fdc-sub.fs`は標準PC80S31のFA IN（MSR）、FB IN/OUT（FIFO）と、FDC level→SUB IRQを接続する。2694で非同期READY pollの単体所有とHALT中IRQ配送、2695でport/coordinatorとの同居、2701でlost IDの明示復旧を追加した。2710で容量・serial・取消、2711で段階別throwを確認し、停止/reset/時刻上限は2703へ残す（親2696/2687）。clock8MHz/SUB4MHz、固定ACK00の出典と所有API方針は[FDC_SUB_DESIGN](FDC_SUB_DESIGN.md)。新規Forth glueは独自MIT。F8 motorは2439、TCは2442であり、この段階では実装していない。
+2686の`src/fdc-sub.fs`は標準PC80S31のFA IN（MSR）、FB IN/OUT（FIFO）と、FDC level→SUB IRQを接続する。2694で非同期READY pollの単体所有とHALT中IRQ配送、2695でport/coordinatorとの同居、2701でlost IDの明示復旧を追加した。2710で容量・serial・取消、2711で段階別throwを確認し、停止/reset/時刻上限は2703へ残す（親2696/2687）。clock8MHz/SUB4MHz、固定ACK00の出典と所有API方針は[FDC_SUB_DESIGN](FDC_SUB_DESIGN.md)。新規Forth glueは独自MIT。PC80S31のF8 motor/TC board接続は`src/fdc-board.fs`に実装し、下記の範囲を試験した。実ROM初期化と実機TC時間は未確認で、後続#2633に残す。
 
 `PC88-FDC-SUB` vocabularyを使用する。callerは有効なFDC/IRQ/Senseを構築・Sense BINDし、CPUとIOを初期化する。標準`SUB-MEMORY-MAP`が設定する`SUB-FIXED-ACK`が必要。人工CPU fixtureは同じxtを明示設定できる。POWER-ONだけのcallback0/BUS-BYTE FFやforeign ACKを00扱いして上書きしない。
 
@@ -175,4 +175,12 @@ Windows PowerShell、固定Sigma0.15.3（前記SHA256）でFDC全14本**662924 c
 
 `src/fdc-board.fs`は標準PC80S31のF8 OUT bit0/bit1を2つのmotor latchへ接続する独自MIT adapter。根拠は固定MAME `922fe7634458e210f17941c021cf597fa391323e` の `pc80s31k.cpp` にある標準`pc80s31_device` port動作。派生機K/VA固有の処理は含めない。`tests/disk/fdc-board-motor.fs` は実Z80の`OUT (n),A`も通して検証する。
 
-固定Sigma 0.15.3で19 checks、失敗0。bitごとのON/OFF、上位bit無視、full-port alias、MAIN port非干渉、既存handler拒否と置換後の保全、`IO-RESET`後の再attachを確認した。motor latchからREADYを生成しない。F8 INのTC pulseは別作業であり、この試験や実ROM bootでは未検証。
+固定Sigma 0.15.3で19 checks、失敗0。bitごとのON/OFF、上位bit無視、full-port alias、MAIN port非干渉、既存handler拒否と置換後の保全、`IO-RESET`後の再attachを確認した。motor latchからREADYを生成しない。
+
+## PC80S31 F8 IN terminal count
+
+実SUB Z80の`IN A,(F8)`をboard adapterまで通し、active READ/WRITE DATAの途中でFDC TCをassertする。固定Sigma 0.15.3では`tests/disk/fdc-board-tc.fs`が328 checks、失敗0。synthetic D88のREADでは23 byte prefixとatomic final byteを、WRITEでは23 byte prefix・残りのzero fill・atomic final byteを確認する。F8 INは未map値`FF`を返し、result phaseを生成する。
+
+F8 INごとにscheduler所有eventを登録し、TCを50,000ns後に解除する。再triggerでは旧eventを交換し、STOP中はhigh状態を保ち、再開後の正確なdeadlineでlowに戻る。queue-full・event-order・時刻範囲・callback失敗では元errorと所有状態を保持し、失敗後の自動再試行はしない。reset前の明示cancelはeventをqueueから外してTCをlowにし、その後FDCを初期化しても旧callbackが発火しない。handlerを別のF8 INへ置換した場合、DETACHはforeign handlerを消さない。
+
+50,000nsは固定MAME `pc80s31k.cpp` のboard動作を参照したscheduler設定であり、実機計測値ではない。これらはsynthetic D88と人工Z80 programによるboard/FDC統合試験で、未改変SUB ROMの初期化・IRQ応答は#2633、実機互換性は未確認。
