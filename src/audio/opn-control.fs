@@ -29,7 +29,11 @@ ALSO PC88-OPN-TIMED-BUS ALSO PC88-OPN-BACKEND ALSO PC88-OPN-CONTROL DEFINITIONS
 13 CELLS CONSTANT OC>ERROR-SEQUENCE
 14 CELLS CONSTANT OC>ERROR-EVENT
 15 CELLS CONSTANT OC>ACTIVE-SLOT
-16 CELLS CONSTANT OC>SLOTS
+16 CELLS CONSTANT OC>DRIVER-OWNER
+17 CELLS CONSTANT OC>DRIVER-PLAN
+18 CELLS CONSTANT OC>DRIVER-COMMIT
+19 CELLS CONSTANT OC>DRIVER-ABORT
+20 CELLS CONSTANT OC>SLOTS
 0 CONSTANT OCS>OWNER
 1 CELLS CONSTANT OCS>GENERATION
 2 CELLS CONSTANT OCS>FRONT-GEN
@@ -66,11 +70,40 @@ DEFER (OC-BINDING-CHECK)
 : OC-ERROR-CLOCK@ ( control -- clock ) OC-CHECK OC>ERROR-CLOCK + @ ;
 : OC-ERROR-SEQUENCE@ ( control -- sequence ) OC-CHECK OC>ERROR-SEQUENCE + @ ;
 : OC-ERROR-EVENT@ ( control -- id ) OC-CHECK OC>ERROR-EVENT + @ ;
+: OC-DRIVER-OWNER@ ( control -- owner ) OC-CHECK OC>DRIVER-OWNER + @ ;
+DEFER (OC-DRIVER-HEALTH?)
+: (OC-DRIVER-HEALTH-DEFAULT?) ( control -- flag ) OC-DRIVER-OWNER@ 0= ;
+' (OC-DRIVER-HEALTH-DEFAULT?) IS (OC-DRIVER-HEALTH?)
+: OC-DRIVER-STOP! { error clock id owner control -- }
+ control OC-CHECK DROP
+ owner 0= owner control OC>DRIVER-OWNER + @ <> OR
+ control OC>DRIVER-PLAN + @ 0= OR control OC>DRIVER-COMMIT + @ 0= OR control OC>DRIVER-ABORT + @ 0= OR
+ IF OC-STATE-ERROR THROW THEN
+ control OC>ERROR + @ 0= IF
+  error control OC>ERROR + ! clock control OC>ERROR-CLOCK + !
+  control OC-SEQUENCE@ control OC>ERROR-SEQUENCE + ! id control OC>ERROR-EVENT + !
+ THEN
+ TRUE control OC>POISON + ! SCHED-STOP ;
 : OC-SLOT { index control -- slot }
  control OC-CHECK DROP index 0 OC-CAPACITY WITHIN 0= IF OC-ARGUMENT-ERROR THROW THEN
  control OC>SLOTS + index /OC-SLOT * + ;
 : OC-USED { control | count -- count }
  0 TO count OC-CAPACITY 0 DO I control OC-SLOT OCS>STATE + @ IF count 1+ TO count THEN LOOP count ;
+: OC-DRIVER! { owner plan commit abort control | current -- }
+ control OC-CHECK DROP control OC>GUARD + @ IF OC-REENTRY-ERROR THROW THEN
+ owner 0= IF plan commit abort OR OR IF OC-ARGUMENT-ERROR THROW THEN
+ ELSE plan 0= commit 0= OR abort 0= OR IF OC-ARGUMENT-ERROR THROW THEN THEN
+ control OC>READY + @ 2 <> control OC>POISON + @ OR IF OC-STATE-ERROR THROW THEN
+ control OC-USED IF OC-STATE-ERROR THROW THEN
+ control OC>DRIVER-OWNER + @ TO current
+ current 0= IF
+  control OC>DRIVER-PLAN + @ control OC>DRIVER-COMMIT + @ OR control OC>DRIVER-ABORT + @ OR
+  IF OC-STATE-ERROR THROW THEN
+ ELSE current owner <> control OC>DRIVER-PLAN + @ plan <> OR
+  control OC>DRIVER-COMMIT + @ commit <> OR control OC>DRIVER-ABORT + @ abort <> OR
+  IF OC-STATE-ERROR THROW THEN EXIT THEN
+ owner control OC>DRIVER-OWNER + ! plan control OC>DRIVER-PLAN + !
+ commit control OC>DRIVER-COMMIT + ! abort control OC>DRIVER-ABORT + ! ;
 : OC-CHECK-FRONT-FAULT { control | front slot -- }
  control OC-FRONT@ TO front front OTB-POISONED? IF
   TRUE control OC>POISON + ! FALSE control OC>READY + !
@@ -144,10 +177,12 @@ DEFER (OC-BINDING-CHECK)
  backend OB-EPOCH@ control OC>BACKEND-EPOCH + ! backend OB-GENERATION@ control OC>BACKEND-GEN + !
  TRUE control OC>READY + ! ;
 : OC-FAULT! { error slot control -- }
- TRUE control OC>POISON + ! FALSE control OC>READY + ! error control OC>ERROR + !
- slot control OC>SLOTS + U>= slot control /OC + /OC-SLOT - U<= AND
- slot control OC>SLOTS + - /OC-SLOT MOD 0= AND IF slot OCS>CLOCK + @ control OC>ERROR-CLOCK + !
-  slot OCS>SEQUENCE + @ control OC>ERROR-SEQUENCE + ! slot OCS>EVENT + @ control OC>ERROR-EVENT + ! THEN ;
+ control OC>ERROR + @ 0= IF
+  error control OC>ERROR + !
+  slot control OC>SLOTS + U>= slot control /OC + /OC-SLOT - U<= AND
+  slot control OC>SLOTS + - /OC-SLOT MOD 0= AND IF slot OCS>CLOCK + @ control OC>ERROR-CLOCK + !
+   slot OCS>SEQUENCE + @ control OC>ERROR-SEQUENCE + ! slot OCS>EVENT + @ control OC>ERROR-EVENT + ! THEN
+ THEN TRUE control OC>POISON + ! FALSE control OC>READY + ! ;
 : OC-SLOT-CHECK { slot control -- }
  control OC-CHECK DROP
  slot control OC>SLOTS + U< slot control /OC + U>= OR IF OC-PAYLOAD-ERROR THROW THEN
@@ -179,6 +214,7 @@ DEFER (OC-BINDING-CHECK)
  operation OB-ADDRESS OB-WARM 1+ WITHIN 0= value 0 256 WITHIN 0= OR
  address 0 256 WITHIN 0= OR dispatch 0= OR IF OC-ARGUMENT-ERROR THROW THEN
  operation OB-DATA <> address 0<> AND operation OB-WARM = value 0<> AND OR IF OC-ARGUMENT-ERROR THROW THEN
+ control (OC-DRIVER-HEALTH?) 0= IF OC-POISON-ERROR THROW THEN
  control OC-SOURCE-CHECK at MAIN-HZ T>NS TO stamp
  control OC-SEQUENCE@ TIME-MAX = IF TIME-RANGE-ERROR THROW THEN control OC-SEQUENCE@ 1+ TO sequence
  0 TO slot OC-CAPACITY 0 DO I control OC-SLOT DUP OCS>STATE + @ OC-RESERVED = IF DROP OC-STATE-ERROR THROW THEN
@@ -247,7 +283,7 @@ DEFER (OC-BINDING-CHECK)
 : (OC-FIRE) { at slot control -- }
  at slot control OC-DISPATCH-PROOF control OC-MUTABLE
  control OC-ATTACHED? 0= IF OC-STATE-ERROR THROW THEN
- 1 control OC>GUARD + ! control OC-SOURCE-CHECK
+ 1 control OC>GUARD + ! control (OC-DRIVER-HEALTH?) 0= IF OC-POISON-ERROR THROW THEN control OC-SOURCE-CHECK
  slot OCS>STATE + @ OC-COMMITTED <> IF OC-PAYLOAD-ERROR THROW THEN
  slot control OC-REPLAY-CHECK OC-APPLYING slot OCS>STATE + !
  slot OCS>RECORD + control OC-BACKEND@ OB-REPLAY slot /OC-SLOT ERASE ;

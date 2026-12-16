@@ -4,7 +4,7 @@
 
 ## 配置と初期化
 
-`PC88-OPN-CONTROL` vocabulary。callerは初回zero初期化した `/OC` bytesを確保する。Sigmaの8byte CELLで `/OC`=2816byte、header16CELL=128byte、16slot×168byte。frontend OTB/backend OBは借用し、埋込み/コピーしない。
+`PC88-OPN-CONTROL` vocabulary。callerは初回zero初期化した `/OC` bytesを確保する。Sigmaの8byte CELLで `/OC`=2848byte、header20CELL=160byte、16slot×168byte。2708でdriver tupleを4CELL追加したため、旧2816byteのlive contextを再利用しない。frontend OTB/backend OBは借用し、埋込み/コピーしない。
 
 | header | 内容 |
 | --- | --- |
@@ -13,6 +13,7 @@
 | sequence/ready/guard | 最後の公開sequence、core READYまたはSTOPPED、再入guard |
 | poison/error/error-clock/error-sequence/error-event | fault診断 |
 | active-slot | CANCEL失敗位置の診断用pointer |
+| driver-owner/plan/commit/abort | trusted OPN driver登録。全zeroは従来manual経路 |
 
 slotの先頭12CELLはowner/controller generation/front generation/backend epoch/backend generation/state/event ID/popped flag/stamp/original CLK/sequence/dispatch xt。続く72byteは [OB record](OPN_BACKEND.md)。初期slotは全byte0（FREE）。POPPED flagは実scheduler配送のID/class/device/stampとqueueからの取出しを検証した後だけ1にする。APPLYINGはbackend適用中、FAULTはその適用が失敗した状態。
 
@@ -28,13 +29,17 @@ cold値はNOW0、phase index/ticks/next grid0、scale6、OPN address/BUSY/status
 | --- | --- |
 | `OC-INIT ( front backend control -- )` | cold借用contextを構築。OTB hookをbindしない |
 | `OC-RESERVE ( operation value address CLK dispatch-xt control -- token error )` | 信頼controller用予約core。成功slot token/0、通常拒否0/error |
-| `OC-ATTACH ( control -- )` | cold状態を再検証しOTBへ固定3hookを登録。READY=2、/OCサイズは維持 |
+| `OC-ATTACH ( control -- )` | cold状態を再検証しOTBへ固定3hookを登録。READY=2 |
+| `OC-DRIVER! ( owner plan-xt commit-xt abort-xt control -- )` | 内部接続。all-zeroまたは全値非zeroのtuple。既登録と同じtupleだけ再設定可能 |
+| `OC-DRIVER-OWNER@ ( control -- owner )` | pure owner getter |
 | `OC-PUBLISH ( slot control -- )` | RESERVED→COMMITTED、公開sequenceを1進める。raw commit後に呼ぶ内部接点 |
 | `OC-ABORT ( slot control -- )` | RESERVEDのevent取消を証明してslotをFREEへ。sequenceは消費しない |
 | `OC-CANCEL ( control -- )` | scheduler/CPU idleで全保留eventを検査して取消。READYをfalseへしSTOPPEDで終了 |
 | `OC-SLOT ( index control -- slot )` / `OC-USED ( control -- count )` | 0..15の診断slotと使用数 |
 | `OC-FRONT@ / OC-BACKEND@ / OC-GENERATION@ / OC-SEQUENCE@` | `( control -- value )` pure getter |
 | `OC-READY? / OC-POISONED? / OC-ERROR@ / OC-ERROR-CLOCK@ / OC-ERROR-SEQUENCE@ / OC-ERROR-EVENT@` | `( control -- value )` pure fault診断 |
+
+driver登録中はprivate health checkerが新raw予約前とFIRE時にowner/identity/ACTIVE/poisonを確認する。owner0は従来manual経路として常にhealthy。未開始driver・driver故障・CANCEL後は予約を拒否し、健康判定自体はstateを変更しない。`OC-DRIVER-STOP!` はOD内部からだけ呼ぶsticky停止通知で、初発error/clock/eventを保持してschedulerを止める。CANCELでも同epochのraw予約を再開させない。
 
 RESERVE/PUBLISH/ABORTはtrusted内部接点であり、任意consumerへ公開するraw I/O APIではない。単独coreのcallerは実source marker・operationを渡し、原CLKの単調順とraw commit前後の順を守る。dispatch-xtは有効な実行tokenを指定し、その寿命をslotが解放されるまで維持する。ATTACHEDでは固定hook adaptersから呼び、dispatch-xtに固定OC-FIREを使う。consumerが内部coreを迂回して人工recordを追加する契約ではない。
 

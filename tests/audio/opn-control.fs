@@ -28,11 +28,12 @@ VARIABLE CSLOT VARIABLE CERROR VARIABLE CSERIAL VARIABLE CCOUNT VARIABLE CFIRE V
 : C-COLD-INIT ( -- ) CB CK CC OC-INIT ;
 : C-CLEAN ( -- ) CC OC>GUARD + @ 0 S" core guard cleared" CHECK ;
 : TEST-C-COLD ( -- )
- C-FRESH /OC 2816 S" context extent" CHECK /OC-SLOT 168 S" slot extent" CHECK
+ C-FRESH /OC 2848 S" context extent" CHECK /OC-SLOT 168 S" slot extent" CHECK
  CC OC-READY? TRUE S" core ready without front hook attachment" CHECK
  CB OTB-JOURNAL-OWNER@ 0 S" no incomplete hooks bound" CHECK CC OC-USED 0 S" cold all slots free" CHECK
  CC OC-SEQUENCE@ 0 S" cold sequence zero" CHECK
  16 0 DO I CC OC-SLOT OCS>STATE + @ OC-FREE S" every cold slot free" CHECK LOOP
+ CC (OC-DRIVER-HEALTH?) TRUE S" owner0 manual mode is healthy" CHECK
  C-SAVE CC OC-FRONT@ DROP CC OC-BACKEND@ DROP CC OC-GENERATION@ DROP CC OC-SEQUENCE@ DROP CC OC-USED DROP
  CC OC-READY? DROP CC OC-POISONED? DROP CC OC-ERROR@ DROP C-SAME ;
 : TEST-C-RESERVE ( -- )

@@ -1,12 +1,18 @@
 # PC8801emu 引き継ぎ
 
+## 2026-12-16：2708 binding/health段階を検証
+
+2769でOD-INITからOCへtrusted owner/PLAN/COMMIT/ABORT tupleを登録し、同一tupleのみ再設定可能とした。/OCは2848byte（header20CELL=160byte、slot168byte）。private health checkerはregistry確認後にcached identityとACTIVE/poisonをpureに判定し、owner0 manual経路を維持する。OD-CANCEL成功・callback faultからOCへsticky STOPを通知し、初発error/CLK/IDを保持。STOP後のADDRESS/DATA/WARMはdriver/backend/slot/event/serialを変えず拒否される。
+
+control245、control-boundaries1010、driver-reservations899、driver-lifecycle2379、driver-delivery8615、driver-boundaries1992 checksをtests/audioとrepository rootの両cwdで成功。未知語・再定義警告なし。次は2770のOC-FIRE内PLAN→OB-REPLAY→COMMIT/ABORTと実raw交換。2465 VRAM待ちは利用者選択により追加根拠まで保留、2726実GUI確認は未実施。
+
 ## 2026-12-16：2767総合境界と親2707受け入れ
 
 全3scale/9遷移、uint32 INDEX注入のwrap16→88/52/40、late timer→人工raw→native順、STOP/CONTINUEの非0 held DAC保持、先行timer成功prefix後のnative事前失敗、満杯126foreignと偽FIREを確認。新境界1992/配送8615/予約905/lifecycle2280をメインが両cwdで成功、rootの関連音源全10本は51449 checks、0 failures。独立レビュー追加重大懸念なし。
 
 総合試験でCANCELの不具合を2件再現・修正した。別IDで同bankを参照するOD-FIREを残してunregisterする旧動作（ECOUNT1/REGISTERED0）は、全取消前の共用queue監査で拒否する。bank交替後の診断ID0/CLK0は、安全な固定4bank選択により実activeID/CLK72を保持する。POPPED診断の正式清掃は維持した。詳細 [OPN_DRIVER.md](audio/OPN_DRIVER.md)。
 
-2765/2766/2767により親2707のtimer/native配送を受け入れる。次の2708 OC自動交換、2709全体境界、2665独立ymfm比較は未着手。2465 VRAM waitは資料不足と近似採用の方針判断が残り、runtime未変更。調査2764/2768は完了済みで、実機精度を優先した保留を推奨する。2726実GUI確認も未実施を維持する。
+2765/2766/2767により親2707のtimer/native配送を受け入れる。2708 OC自動交換、2709全体境界、2665独立ymfm比較は後続。2465 VRAM waitは資料不足のため追加根拠まで保留する。調査2764/2768は完了済みでruntime未変更。2726実GUI確認も未実施。
 
 ## 2026-12-16：2766 timer配送の統合
 
@@ -245,13 +251,13 @@ RUNNER EXIT code=0
 | --- | --- |
 | 2706 | immutable予約・取消。2705完了後 |
 | 2707 | timer/native配送。2706完了後 |
-| 2708 | OC journal replayと予約交換。2707完了後 |
+| 2708 | OC journal replayと予約交換。2707完了後。現在は2769を受け入れ、2770でFIRE内統合を実装中 |
 | 2709 | prescale/warm/例外境界。2708完了後 |
 | 2665 | 全体を独立ymfm原本と比較。driver完了後 |
 
 設計上timerはclass0/device4、rawはclass1/device0、nativeはclass2/device0。元CLKを保持し、各timer/native最早1件だけ予約する。timer予測でOPT全体をコピーして実行すると共有FMを変更し得るため、read-only scalar予測とOPH scratchだけを使う。
 
-2708では/OCを2816→2848Bへ変更する設計。旧live contextの流用をしない。error9320～9329はdriver用予約。自動driver、MAIN PIC接続、host PCM出力は未完了。
+2708の2769で/OCを2816→2848Bへ拡張し、旧live contextは再利用しない。2770にjournal replayとの自動交換が残る。error9320～9329はdriver用予約。MAIN PIC接続、host PCM出力は未完了。
 
 ## FDC: 次は2711のレビューと統合
 

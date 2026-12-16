@@ -94,6 +94,9 @@ OD>BANKS 4 /OD-PAYLOAD * + CONSTANT /OD
  cursor /OD od /OD OB-OVERLAP? IF OD-ARGUMENT-ERROR THROW THEN
  cursor OD>CONTROL + @ control = cursor OD>BACKEND + @ backend = OR IF OD-IDENTITY-ERROR THROW THEN
  cursor OD>LINK + @ TO cursor REPEAT ;
+: OD-NO-BIND ( od -- ) DROP ;
+DEFER OD-BIND
+' OD-NO-BIND IS OD-BIND
 : OD-INIT { control od | backend front opn generation -- }
  SCHED-IDLE od 0= IF OD-ARGUMENT-ERROR THROW THEN od OD-REGISTERED? IF OD-STATE-ERROR THROW THEN control OD-COLD
  control OC-BACKEND@ TO backend control OC-FRONT@ TO front front OTB-OPN@ TO opn
@@ -108,8 +111,11 @@ OD>BANKS 4 /OD-PAYLOAD * + CONSTANT /OD
  ELSE /OD 0 DO od I + C@ IF OD-STATE-ERROR THROW THEN LOOP THEN
  od /OD ERASE od od OD>MARK + ! control od OD>CONTROL + ! backend od OD>BACKEND + !
  generation od OD>GENERATION + ! control OC-GENERATION@ od OD>OCGEN + !
- backend OB-EPOCH@ od OD>EPOCH + ! backend OB-GENERATION@ od OD>BKGEN + ! 1 od OD>READY + ! OD-REGISTRY @ od OD>LINK + ! od OD-REGISTRY ! ;
+ backend OB-EPOCH@ od OD>EPOCH + ! backend OB-GENERATION@ od OD>BKGEN + ! 1 od OD>READY + ! OD-REGISTRY @ od OD>LINK + ! od OD-REGISTRY ! od OD-BIND ;
 DEFER OD-FIRE
+: OD-NO-STOP ( error clock id od -- ) 2DROP 2DROP ;
+DEFER OD-STOP
+' OD-NO-STOP IS OD-STOP
 : OD-PAYLOAD-CHECK { payload od | kind -- }
  payload od OD>BANKS + U< payload od /OD + /OD-PAYLOAD - U> OR IF OD-PROOF-ERROR THROW THEN
  payload od OD>BANKS + - /OD-PAYLOAD MOD IF OD-PROOF-ERROR THROW THEN
@@ -137,9 +143,10 @@ DEFER OD-FIRE
   payload OD-RECORD-CHECK UNLOOP EXIT THEN DROP LOOP OD-PROOF-ERROR THROW ;
 : OD-FAULT { error payload od -- }
  od OD>POISON + @ 0= IF error od OD>ERROR + ! payload ODP>CLOCK + @ od OD>ERROR-CLOCK + !
- payload ODP>ID + @ od OD>ERROR-ID + ! THEN TRUE od OD>POISON + ! 0 od OD>READY + ! SCHED-STOP ;
+ payload ODP>ID + @ od OD>ERROR-ID + ! THEN TRUE od OD>POISON + ! 0 od OD>READY + !
+ od OD>ERROR + @ od OD>ERROR-CLOCK + @ od OD>ERROR-ID + @ od OD-STOP SCHED-STOP ;
 : OD-START { od | payload -- }
- od OD-IDLE od OD-SOURCE od OD>POISON + @ od OD>READY + @ 1 <> OR IF OD-STATE-ERROR THROW THEN
+ od OD-IDLE od OD>POISON + @ od OD>READY + @ 1 <> OR IF OD-STATE-ERROR THROW THEN od OD-SOURCE
  od OD>CONTROL + @ OD-COLD
  E-COUNT @ E-CAPACITY >= IF E-FULL-ERROR THROW THEN E-LAST-SERIAL @ TIME-MAX = IF E-SERIAL-ERROR THROW THEN
  0 E-SAMPLE 0 SCHED-ORDER-CHECK od OD>NGEN + @ DUP 0< SWAP TIME-MAX = OR IF TIME-RANGE-ERROR THROW THEN
@@ -293,7 +300,7 @@ DEFER OD-FIRE
  2 0 DO od OD>TIMER + I CELLS + @ TO payload payload IF
   payload ODP>STATE + @ 1 = IF payload ODP>ID + @ E-CANCEL 0= IF OD-PROOF-ERROR THROW THEN THEN
   payload /OD-PAYLOAD ERASE 0 od OD>TIMER + I CELLS + ! THEN LOOP
- 0 od OD>READY + ! od OD-UNREGISTER SCHED-STOP ;
+ 0 od OD>READY + ! OD-STATE-ERROR SCHED-NOW @ 0 od OD-STOP od OD-UNREGISTER SCHED-STOP ;
 : OD-CANCEL { od | error payload -- }
  od OD-IDLE od OD>PLAN-FLAGS + @ IF OD-STATE-ERROR THROW THEN TRUE od OD>GUARD + ! od ['] (OD-CANCEL) CATCH DUP IF NIP THEN TO error
  FALSE od OD>GUARD + ! error IF
@@ -403,4 +410,29 @@ SET-ORDER SET-CURRENT
  od OD>BANKS + 4 /OD-PAYLOAD * ERASE od OD>SCRATCH + /OPH ERASE
  0 od OD>TIMER + ! 0 od OD>NATIVE + ! 0 od OD>POP-BANK + ! od OD-PLAN-CLEAR
  0 od OD>READY + ! TRUE od OD>POISON + ! od OD-UNREGISTER SCHED-STOP ;
+: (OD-BIND) { od | control -- }
+ od OD>CONTROL + @ TO control
+ od ['] OD-PLAN ['] OD-COMMIT ['] OD-ABORT control OC-DRIVER! ;
+: (OD-STOP) { error clock id od | control -- }
+ od OD>CONTROL + @ TO control
+ error clock id od control ['] OC-DRIVER-STOP! CATCH DUP IF
+  >R 2DROP 2DROP DROP R> DROP
+ ELSE DROP THEN ;
+: (OD-DRIVER-HEALTH?) { control | owner cursor driver backend -- flag }
+ control OC-DRIVER-OWNER@ TO owner owner 0= IF TRUE EXIT THEN
+ OD-REGISTRY @ TO cursor 0 TO driver
+ BEGIN cursor WHILE cursor owner = IF cursor TO driver THEN cursor OD>LINK + @ TO cursor REPEAT
+ driver 0= IF FALSE EXIT THEN
+ driver OD>MARK + @ driver <> driver OD>CONTROL + @ control <> OR
+ driver OD>READY + @ 2 <> OR driver OD>POISON + @ OR
+ control OC>MARK + @ control <> OR control OC>DRIVER-OWNER + @ owner <> OR
+ control OC>DRIVER-PLAN + @ ['] OD-PLAN <> OR control OC>DRIVER-COMMIT + @ ['] OD-COMMIT <> OR
+ control OC>DRIVER-ABORT + @ ['] OD-ABORT <> OR control OC>READY + @ 2 <> OR control OC>POISON + @ OR
+ driver OD>BACKEND + @ TO backend control OC>BACKEND + @ backend <> OR
+ backend OB>MARK + @ backend <> OR backend OB-EPOCH@ driver OD>EPOCH + @ <> OR
+ backend OB-GENERATION@ driver OD>BKGEN + @ <> OR
+ control OC-GENERATION@ driver OD>OCGEN + @ <> OR IF FALSE ELSE TRUE THEN ;
+' (OD-BIND) IS OD-BIND
+' (OD-STOP) IS OD-STOP
+' (OD-DRIVER-HEALTH?) IS (OC-DRIVER-HEALTH?)
 SET-ORDER SET-CURRENT BASE !

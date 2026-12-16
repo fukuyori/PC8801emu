@@ -6,7 +6,9 @@
 
 2718ではcold constructor、初期native0の予約、取消と実event proofを実装した。header24CELL（末尾1CELLはregistry link）、OPH scratch48byte、12CELL payload4bankで `/OD=624`。2719でtimer/nativeの各2bank計画・交換を追加した。各kindのQUEUEDは最大1本。候補は旧予約とは別bankへ作り、変更しないkindでは旧bankを保持する。
 
-`OD-INIT ( control driver -- )` はidle、実OC-ATTACHED、pending0/sequence0、backendとphaseのcold状態、両CPUとSCHED-NOW0、初回driver全zeroを検査する。driverとOC・OB・front OTB/OPN/OPT/OPH/FMの重複を拒否する。sourceをresetしない。既存contextを再初期化するには予約なし・取消済みと新OC generationが必要。
+`OD-INIT ( control driver -- )` はidle、実OC-ATTACHED、pending0/sequence0、backendとphaseのcold状態、両CPUとSCHED-NOW0、初回driver全zeroを検査する。driverとOC・OB・front OTB/OPN/OPT/OPH/FMの重複を拒否する。sourceをresetしない。成功後、OCへownerとPLAN/COMMIT/ABORT xtを登録する。同じtupleの再設定だけを許し、owner変更・解除はcold再構築までできない。既存contextを再初期化するには予約なし・取消済みと新OC generationが必要。
+
+driverは`OD-START`後だけhealthyとなり、timer/nativeを開始する前のfront raw予約は拒否される。OCはowner0なら従来manual経路を維持する。登録driverの停止・故障・CANCEL後はsticky停止通知を受け、frontの新raw予約を拒否する。health照合はregistryでownerの有効性を先に確認し、cached identityだけを読むpure判定。OD-CANCELは元予約の取消後、controllerへ停止理由`OD-STATE-ERROR`を記録してからregistryを解除する。callback faultではdriverの初発error/CLK/IDをcontrollerにも伝える。controllerに先に記録済みのerrorは上書きしない。
 
 moduleはロード前の検索順・CURRENT・BASEを保存し、正常ロード後に復元する。caller独自vocabularyとHEXのロード試験を行う。
 
@@ -22,7 +24,9 @@ live driverは内部連結registryへ登録する。driver同士の領域重複�
 
 2765でnative、2766でtimer callbackを接続した。−9329 OD-NOT-CONNECTED-ERRORは互換用の定数定義だけを残し、現callbackには未接続停止経路がない。不整合や予測失敗では元errorとPOPPED bankを保持してpoison/STOPする。direct callbackは全保持で拒否する。source identity故障を実POP後に検出した場合も予約を黙って失わず、元errorとIDを保持して停止する。known-POPPED bankは明示CANCELで解放できるが、source identity不整合の自動修復はしない。
 
-この中間driverをOCの自動hookへbindしない。OC raw交換統合・host PCMの実装済みという意味ではない。timer/native自動配送を接続済みとする。
+2708の2769でtuple binding/health/STOP連絡まで実装した。OC-FIRE内のPLAN→OB-REPLAY→COMMIT/ABORTと実raw連動は未接続で、後続2770で結合する。host PCMは対象外。timer/native自動配送は接続済み。
+
+2769で`/OC`を2848byteへ拡張し、header20CELL/slot先頭160byteとした。OD-INITがtrusted tupleを固定登録し、同tupleだけの再設定を許可する。owner registryとcached OC/OB identity、ACTIVE/poisonを読むprivate pure health checkerはdriver未開始・故障・取消済みをfalseとし、owner0のmanual modeはtrueを保つ。新raw予約前とFIRE時に検査する。OD-CANCEL成功・driver callback faultはOCへsticky STOP/errorを通知し、初発診断を保持する。停止後はOD-STARTを許さず、OCの次raw予約も拒否する。
 
 ## 検証
 
@@ -31,6 +35,8 @@ live driverは内部連結registryへ登録する。driver同士の領域重複�
 ```powershell
 & .\.work\sigma-fixed\bin\sigma.exe tests/audio/opn-driver-reservations.fs
 ```
+
+2769のbinding/health/停止境界は、`opn-control.fs` 245、`opn-control-boundaries.fs` 1010、`opn-driver-reservations.fs` 899、`opn-driver-lifecycle.fs` 2379、`opn-driver-delivery.fs` 8615、`opn-driver-boundaries.fs` 1992 checksで各0 failures。計15140 checksをtests/audioとrepository rootの両方から実行し、未知語・再定義warningなし。active/idle/unregistered ownerのpure health、tuple不変・部分tuple拒否、STOP後ADDRESS/DATA/WARM拒否、event/serial/backend/sequence不変を含む。OC-FIREの自動交換・replayの確認は2770に残る。
 
 197 checks、0 failures。624byte、cold、初期native0、全6queue identity、取消、foreign event保持、capacity/serial/order事前失敗、再入、context/backend alias・dirty状態、実POPの未接続停止・source identity故障を確認した。旧実装の早期owner/activepointer検査では実POP後にSTOPも診断も残らないことを旧検査の再現fixtureで確認し、修正後はowner欄0・activepointer−1でも既知bankのIDと元errorを保持して停止することを確認した。activepointerが0へ壊れた場合も固定bankの残存stateから孤立予約を検出し、取消・registry解除を拒否する。範囲外の取消pointerはdereference前に拒否し、診断にも固定bank内の値だけを使う。foreign eventからの偽FIREは全保持で拒否する。実ROM・host音声・独立ymfm比較は未実施。
 
