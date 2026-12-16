@@ -60,6 +60,28 @@ try {
         throw "CLI ROM startup integration failed or did not complete (exit $romExit)."
     }
 
+    $binaryPath = Join-Path $fixtureRoot 'pattern.bin'
+    $binaryBytes = [byte[]]::new(257)
+    for ($index = 0; $index -lt $binaryBytes.Length; $index++) { $binaryBytes[$index] = [byte](($index * 37) -band 0xff) }
+    [System.IO.File]::WriteAllBytes($binaryPath, $binaryBytes)
+    $oneBytePath = Join-Path $fixtureRoot 'single-byte.bin'
+    [System.IO.File]::WriteAllBytes($oneBytePath, [byte[]]@(0xA7))
+    $emptyBinaryPath = Join-Path $fixtureRoot 'empty.bin'
+    [System.IO.File]::WriteAllBytes($emptyBinaryPath, [byte[]]::new(0))
+    $missingBinaryPath = Join-Path $fixtureRoot 'missing.bin'
+    $binarySourcePaths = @($binaryPath, $oneBytePath, $emptyBinaryPath)
+    $binaryHashesBefore = @($binarySourcePaths | ForEach-Object { (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash })
+    $binaryOutput = & $sigmaExecutable 'tests/cli/load-bin.fs' (Join-Path $fixtureRoot 'good') $binaryPath $oneBytePath $emptyBinaryPath $missingBinaryPath 2>&1
+    $binaryExit = $LASTEXITCODE
+    $binaryOutput | ForEach-Object { Write-Host $_ }
+    if ($binaryExit -ne 0 -or -not ($binaryOutput -match '^\d+ CLI binary load checks, 0 failures\s*$')) {
+        throw "CLI binary loading tests failed or did not complete (exit $binaryExit)."
+    }
+    $binaryHashesAfter = @($binarySourcePaths | ForEach-Object { (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash })
+    if (Compare-Object -ReferenceObject $binaryHashesBefore -DifferenceObject $binaryHashesAfter) {
+        throw 'A binary source file changed during loading.'
+    }
+
     $validD88 = [byte[]]::new(832)
     $validD88[28] = [byte](832 -band 0xff)
     $validD88[29] = [byte](832 -shr 8)
