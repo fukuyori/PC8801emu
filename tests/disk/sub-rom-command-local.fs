@@ -259,4 +259,30 @@ SUB-CPU CPU-SELECT R.PC @ 462 S" SUB returns to HALT after starting second RECAL
 HALTED @ 1 S" SUB waits halted during second RECALIBRATE" CHECK
 IFF1 @ 1 S" SUB reenables interrupts while waiting for second RECALIBRATE" CHECK
 IFF2 @ 1 S" SUB preserves IFF2 while waiting for second RECALIBRATE" CHECK
+COMPLETE-RECALIBRATE
+." synthetic second recalibrate completion pending " IRQ FDC-IRQ-PENDING@ . ." line " IRQ FDC-IRQ-LEVEL@ . ." SUB int-from " INT-FROM @ . CR
+' IRQ-PROBE CATCH DUP REPORT 0 S" SUB runs after the second synthetic recalibrate completion" CHECK
+." after second recalibrate completion FDC phase " CORE FDC-PHASE@ . ." command " CORE FDC-COMMAND-ID@ . ." busy " CORE FDC>DRIVE-BUSY + @ . ." pending " IRQ FDC-IRQ-PENDING@ . ." line " IRQ FDC-IRQ-LEVEL@ . CR
+." after second recalibrate completion SUB pc " SUB-CPU CPU-SELECT R.PC @ . ." IFF1 " IFF1 @ . ." IFF2 " IFF2 @ . ." halted " HALTED @ . CR
+PRINT-FDC-TRACE
+32 $FA IO-IN $80 FDC-TRACE-MATCH? TRUE S" second drive completion raises another status read" CHECK
+33 $FB IO-OUT 8 FDC-TRACE-MATCH? TRUE S" ROM issues SIS for the second drive completion" CHECK
+34 $FA IO-IN $D0 FDC-TRACE-MATCH? TRUE S" second drive SIS enters result phase" CHECK
+35 $FB IO-IN $20 FDC-TRACE-MATCH? TRUE S" second drive SIS returns completion ST0" CHECK
+36 $FA IO-IN $D0 FDC-TRACE-MATCH? TRUE S" second drive SIS keeps result phase for PCN" CHECK
+37 $FB IO-IN 0 FDC-TRACE-MATCH? TRUE S" second drive recalibrate returns PCN zero" CHECK
+38 $FA IO-IN $80 FDC-TRACE-MATCH? TRUE S" second drive SIS returns to command-ready" CHECK
+39 $FB IO-OUT 7 FDC-TRACE-MATCH? TRUE S" ROM begins recalibration of drive one" CHECK
+40 $FA IO-IN $90 FDC-TRACE-MATCH? TRUE S" controller requests drive-one recalibrate unit" CHECK
+41 $FB IO-OUT 1 FDC-TRACE-MATCH? TRUE S" ROM selects drive one for recalibration" CHECK
+FDC-TRACE-COUNT 42 S" trace reaches drive-one recalibrate after three completions" CHECK
+CORE FDC-PHASE@ FDC-PHASE-COMMAND S" drive-one recalibrate awaits completion" CHECK
+CORE FDC>DRIVE-BUSY + @ 2 S" only drive one remains busy" CHECK
+IRQ FDC-IRQ-PENDING@ 0 S" second-drive completion SIS reason is consumed" CHECK
+IRQ FDC-IRQ-LEVEL@ FALSE S" second-drive completion IRQ line is deasserted" CHECK
+CORE FDC-MSR@ $82 S" FDC MSR reports drive-one busy" CHECK
+SUB-CPU CPU-SELECT R.PC @ 462 S" SUB returns to HALT during drive-one recalibration" CHECK
+HALTED @ 1 S" SUB halts while drive-one recalibration is incomplete" CHECK
+IFF1 @ 1 S" SUB reenables interrupts before drive-one completion" CHECK
+IFF2 @ 1 S" SUB preserves IFF2 before drive-one completion" CHECK
 TEST-END BYE
