@@ -49,3 +49,24 @@ errorは−9370状態、−9371引数、−9372所有、−9373再入。CPU変�
 2762のbatch metadata試験はscope値を注入したfixtureであり、実VF batch配送との結合ではない。実frame/lateapplied結合と通常OFF非干渉・広い回帰は2763へ残す。実wait/BUSREQ lawは2465以降の別検証である。
 
 メインがdual hookの全事前照合、COUNT公開前のrecord commit、変換失敗時の非公開、FIFO/領域保護をレビューした。76 checksをroot/tests両cwd、既存BT110/DT57を再実行し0 failures、未知語・再定義警告なしを確認した。
+
+## 2763：実CPUと実frameの結合受け入れ
+
+`tests/dma/combined-frame.fs` は、実MAIN NOP、実SUB NOP、実VC/SCHED/VFが行う25row×80byteのframe-end batch、後続の実MAIN/SUB NOPを、同じ共有ringに記録する。tag/順序はCPU2件→DMA2000件→CPU2件となる。
+
+DMAのaddress4000〜47CF、末尾だけのTC、marker1、実frame occurrenceとlate appliedを独立期待値で検査する。CPU4TのMAIN1001ns/SUB1000nsをそのまま保持し、受信順を時刻でsortしない。frame期限より100000ns以上先へCPU時刻を注入したlate fixtureであり、その待ち時間を自然実行した測定やline内DMA時刻の測定ではない。
+
+容量2の試験では最初のCPU2件だけが残り、後続DMA2000＋CPU2件を捨て、DROPPED=2002となる。元hookがno-opの実行と記録有効の実行を、同じ人工機械状態から開始して比較する。そのため試験だけのcheckpointへ全stateを退避・復元する。比較対象はMAIN/SUB全CPU context、両64KiB RAM、front CRTC/DMA、backend video state、TEXT全contextとframe buffer・外部DMA行buffer、video clock/control/frame全context、MAIN IRQ、scheduler全13field、event queue/POP scratch/count/serialの計19領域。全byteが一致した。snapshot restoreはこの人工fixture専用であり、アプリケーションの保存状態APIではない。
+
+実frameの後にforeign DMA observerへ置換しても、解除は両hookのproofが揃うまで拒否し、CPU hookを部分的に外さない。callerが正規hookを復元した後に両hookが既定no-opへ戻ることも確認する。
+
+2762統合コミット `389c2e864c016acf84402f15b72c4373d1f0d592` を含む作業状態で実行した（最終検証時HEAD `b4ba7846d185d4c281301070ae91a2dc49ed208f`）。上記固定Sigmaを使用。
+
+- 新規combined-frame：14051 checks、0 failures。repo直下とtests cwdで成功。
+- 既存combined-trace：76 checks、0 failures。
+- 既存frame-trace：18040 checks、0 failures。
+- 最終DEPTH0、未知ワード・再定義警告なし、git diff --check指摘なし。
+
+この全byte比較はdebug build内のno-op対記録有効であり、compiletime OFFとのraw pointer比較ではない。通常OFFのCPU/ROW/VF branch保持と広いcore/memory/DMA回帰は、メインによる受け入れ記録と合わせて判定する。実機wait/BUSREQ、ROM実動作、性能測定は未実施。
+
+メインレビューで外部ROW-BUFFER120byteもcheckpointと比較対象へ追加し、最終14051 checksをroot/tests両cwdで成功確認した。combined76/frame-trace18040も成功。通常/debugそれぞれcore11本2802・memory6本3818・DMA2本1916（各8536 checks）をメインで成功確認し、未知語・再定義警告なし。CPU runtimeは本タスクで変更せず、通常ROW/VF branchは2721の基点比較で一致確認済み。

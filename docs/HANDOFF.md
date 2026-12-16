@@ -1,5 +1,11 @@
 # PC8801emu 引き継ぎ
 
+## 2026-12-16：2763 CPU/DMA実frame結合の受け入れ
+
+実MAIN/SUB→実VFの2000 DMA byte→MAIN/SUBを共有ringへ記録し、tag/受信順、CPU端点ns、DMA address/TC/実occurrenceとlate appliedを独立期待値で検証。メインで外部行bufferを含む19領域比較へ補強し最終14051 checksを両cwd成功、記録有無で全byte一致。容量2では先頭CPU2件を保持し2002件dropを診断、foreign hookからの明示復旧と両hook解除も確認した。
+
+メインの通常/debug回帰はそれぞれcore2802/memory3818/DMA1916、各8536 checks成功。通常runtime branchは維持。詳細 [BUS_DMA_TRACE.md](BUS_DMA_TRACE.md)。実VRAM wait/BUSREQ法則は2465、ROM実行や性能測定は未実施である。
+
 ## 2026-12-16：2719 OPN予約交換coreの統合
 
 /OD624を維持し、trusted内部OD-PLAN/COMMIT/ABORTでQUEUED予約の2bank交換を実装した。元payload不変、net容量/exact serial/generation/範囲/class-device順序の事前検査、COMMIT再検査、旧取消確認→新追加→active切替、初発errorと診断保持を確認。メイン905 checks両cwd、OB5436/OC244/境界1010成功。独立レビューで保持kindの順序再検査漏れを発見し旧実装の成功を再現後に修正、再レビューも解消確認。lateはSCHED-NOWではなくLAST occurrence/orderで判断する。
