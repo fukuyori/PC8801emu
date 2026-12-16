@@ -1,5 +1,13 @@
 # PC8801emu 引き継ぎ
 
+## 2026-12-16：2767総合境界と親2707受け入れ
+
+全3scale/9遷移、uint32 INDEX注入のwrap16→88/52/40、late timer→人工raw→native順、STOP/CONTINUEの非0 held DAC保持、先行timer成功prefix後のnative事前失敗、満杯126foreignと偽FIREを確認。新境界1992/配送8615/予約905/lifecycle2280をメインが両cwdで成功、rootの関連音源全10本は51449 checks、0 failures。独立レビュー追加重大懸念なし。
+
+総合試験でCANCELの不具合を2件再現・修正した。別IDで同bankを参照するOD-FIREを残してunregisterする旧動作（ECOUNT1/REGISTERED0）は、全取消前の共用queue監査で拒否する。bank交替後の診断ID0/CLK0は、安全な固定4bank選択により実activeID/CLK72を保持する。POPPED診断の正式清掃は維持した。詳細 [OPN_DRIVER.md](audio/OPN_DRIVER.md)。
+
+2765/2766/2767により親2707のtimer/native配送を受け入れる。次の2708 OC自動交換、2709全体境界、2665独立ymfm比較は未着手。2465 VRAM waitは資料不足と近似採用の方針判断が残り、runtime未変更。調査2764/2768は完了済みで、実機精度を優先した保留を推奨する。2726実GUI確認も未実施を維持する。
+
 ## 2026-12-16：2766 timer配送の統合
 
 実timer POPから元CLKのA/B期限をscalar予測し、OPH BEFOREで次native未消費を確認、全予約preflight後にOB-ADVANCE-TO一回、実両deadlineとphase一致後に後継COMMITする。OPTコピー実行はしない。offgrid73→145/heldDAC/CSM、B初回1081→reload2233、A/B同1152→人工raw class1→native1152を独立期待値で確認。9329は旧中間実装の定数として保持し、現配送経路では使用しない。

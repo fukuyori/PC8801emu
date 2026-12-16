@@ -103,7 +103,7 @@ nativeの元CLKまでdriver専用OPH scratchをBEFOREして期待INDEXを照合�
 
 専用 `tests/audio/opn-driver-delivery.fs` は8066 checks、0 failures。128回の実native配送を独立direct FM-CHIP-STEPの整数DACと全FM byteで照合し、native0/72以降の期待INDEX・CLK→ns floor・1kind1件・held DACを確認した。満杯queueでは実POPが空けた1枠で後継を予約し、全127foreign payloadを独立照合した。serial/phase ticks/pending generation上限拒否でbackend不変、timer pointer−1のproof拒否、FM途中例外のphase commit保持・初発error保持・guard清掃も検証する。late NOW100000nsから6件の実native POPを進め、元CLK360まで一度ずつ処理し、次CLK432を保持することも確認した。
 
-旧予約試験の「native未接続停止」fixtureは後継serial枯渇に置き換えた。実POP済みbankを保持して停止し、backend不変・明示取消/放棄できるという受け入れの意味は維持する。2765時点のtimer未接続試験は、2766でOPT期限不一致のPROOF停止へ置き換えた。timer/scalar reloadは2766で接続し、全prescale/wrap等の総合境界は2767、OC自動交換は2708に残る。実ROM・host音声・独立ymfm oracle比較は未実施。
+旧予約試験の「native未接続停止」fixtureは後継serial枯渇に置き換えた。実POP済みbankを保持して停止し、backend不変・明示取消/放棄できるという受け入れの意味は維持する。2765時点のtimer未接続試験は、2766でOPT期限不一致のPROOF停止へ置き換えた。timer/scalar reloadは2766で接続し、全prescale/wrap等の総合境界は2767で確認し、OC自動交換は2708に残る。実ROM・host音声・独立ymfm oracle比較は未実施。
 
 メインでdelivery8066/予約905/lifecycle2280をroot/tests両cwd、OB5436/OC244/境界1010/OPH29017をrootから再実行し全て0 failures、未知語・再定義警告なし。独立レビューでも正規POP能力、処理前検査、native一回実行、実phase照合、失敗時の初発診断とguard/scratch清掃を確認した。全prescaleとuint32 wrapの総合受け入れは2767に残す。
 
@@ -119,6 +119,28 @@ A/B同期限は1件のclass0 eventで既存OPTがA→B両方を処理する。st
 
 専用delivery試験は8615 checks、0 failures。offgrid TimerAの73→145、phase INDEX19/next-grid76、held DACとCSMの保持→native144で消費を検証した。TimerBは初回1081（ticks1の位相減算）→reload2233（完全1152周期）を独立期待値で確認。A/B同時1152は次両期限2304・status3・IRQ1・native ticks16/CSM未消費をclass1 probeから確認し、その後native1152が17回目として一度だけ進む。
 
-class1 probeは人工backend rawを適用し、trusted予約coreで明示交換するfixtureであり、未実装のOC driver hookを使った試験ではない。自動OC raw交換は2708に残る。serial/generation枯渇、期限不一致、禁止observer、busy、native保存ID欠落/範囲外pointerの実POP負例では、backend全byte不変・元error/CLK/ID保持・STOPとguard/scratch清掃を確認した。全prescale/wrap/長時間等の総合境界は2767で追加する。
+class1 probeは人工backend rawを適用し、trusted予約coreで明示交換するfixtureであり、未実装のOC driver hookを使った試験ではない。自動OC raw交換は2708に残る。serial/generation枯渇、期限不一致、禁止observer、busy、native保存ID欠落/範囲外pointerの実POP負例では、backend全byte不変・元error/CLK/ID保持・STOPとguard/scratch清掃を確認した。全prescale/wrapと結合境界は2767で追加した。自然時間での長時間運転は別途残る。
 
 メインでもdelivery8615/予約905/lifecycle2280をroot/tests両cwd、OB5436/OC244/境界1010/OPH29017/OPT249/OTB1701をrootから再実行し、全て0 failures・未知語/再定義警告なしを確認した。独立レビューでもscalar予測、同CLKの未消費native、実期限/phase一致と失敗診断の整合を確認した。
+
+## 2767：prescale・wrap・配送順と故障境界
+
+新規 `tests/audio/opn-driver-boundaries.fs` は1992 checks、0 failures。scale6/3/2の実native cadenceを独立した72/36/24 CLK表とdirect FM-CHIP-STEP全byte/DACで照合する。9組のscale遷移ではraw class1が同CLKの旧nativeを取り消す場合と、そのまま保持して一度だけclockする場合を確認した。scale3選択のaddress46はscale6時だけ作用する既存OPN契約に従い、scale2→3は45→46の選択列を使う。46単独ではscale2を保持し、予約ID/serialも増やさない試験を含む。
+
+uint32 INDEX4294967292とphase ticks100をCLK0へ注入したfixtureでは、末尾nativeの次は全scaleでCLK16のwrap index0となる。次の通常nativeはscale6/3/2でCLK88/52/40。期待値はOPH-NEXT-NATIVEの戻り値から生成せず、既知整数を使用する。これは数十億stepを自然実行した結果でも、その時点の実FM音色履歴を再現した結果でもない。
+
+late NOW100000nsでも、同CLK72でclass0 timer→class1人工raw→class2 nativeのstatus/CSM/ticksを順に観測し、その後のnative catch-upも一度ずつ進むことを確認した。class1は人工backend rawとtrusted coreの明示予約交換であり、OC自動hookではない。非0のDACに到達後のSTOPではbackend/driver/queue/両CPUとstep/event数を保持し、CONTINUEで保持nativeを一度だけ配送する。
+
+同CLKのtimerが最後のserialを使用して成功した後、nativeの後継serial/generation予測が失敗するfixtureでは、成功済みstatus/reload/CSM/phase/held DACを巻き戻さず、nativeをclockせず元error/CLK/実native IDを保持してSTOPする。STOP後の再RUNと明示CANCELでもprefixは保持する。満杯queueでtimerとnativeが各々の実POP枠を再利用し、全126foreign payloadを独立表で保持することも確認した。
+
+foreign xtからの偽FIREと、timer処理後に挿入した偽OD-FIREは、本物native予約を保持して拒否する。一方、前からqueueにある別IDのOD-FIREが自bankを参照している場合、先行する本物timerの全旧proof監査がsource破損として停止する。これらを同じ正常状態として扱わない。
+
+### 発見修正：CANCEL時の追加queue参照
+
+旧コードでは、上記の別ID OD-FIREを残してproof停止した後にCANCELすると、保存IDだけを取り消し、別callbackを残してbankをFREE・registry解除していた。再現時の `E-COUNT @ . DRIVER OD-REGISTERED? .` は **`1 0`** だった。取消済みとみなせないcallbackが残るため、予約coreのqueue参照監査をhelperへ分離し、CANCELも全取消前に自固定bankを参照するOD-FIRE全recordを確認するよう修正した。異なるID/xt/payload/stamp/class/deviceの参照はPROOF/STOPとし、bank/registry/queueを保持する。callerが自分の偽eventを明示取消した後は正規CANCELできる。通常のPOPPED診断清掃は引き続き可能。
+
+CANCEL失敗診断もnative bank0固定から、固定4bank内の安全な診断選択へ変更した。bank交替後の旧診断は **ID0/CLK0** となることを再現し、修正後は生きているnative bank1の実ID/CLK72を保持することを確認した。未知header pointerを診断取得のためにdereferenceしない。既存初発errorがあればその診断を維持する。
+
+OC driver接続、独立ymfm原本とのdriver統合比較、host PCM、実ROM、実機音声・3OS GUI、自然時間の長時間運転はこの結合試験の対象外。
+
+メインで新規boundaries1992とdelivery8615/予約905/lifecycle2280をroot/tests両cwd、OB5436/OC244/境界1010/OPH29017/OPT249/OTB1701をrootから再検証し、全て0 failures・未知語/再定義警告なし。root全10本は計51449 checks。独立レビューでも全取消前のqueue監査、POPPED清掃の維持、安全な診断取得と新境界の整合を確認した。

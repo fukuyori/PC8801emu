@@ -166,6 +166,11 @@ DEFER OD-FIRE
 : OD-KIND-OLD-CHECK { kind od | old -- }
  kind od OD-ACTIVE-ADDR @ TO old old IF
   old od OD-BANK-CHECK old ODP>STATE + @ 2 = IF old od OD-POPPED-CHECK ELSE old od OD-QUEUED-CHECK THEN old ODP>KIND + @ kind <> IF OD-PROOF-ERROR THROW THEN THEN ;
+: OD-QUEUE-REFERENCES-CHECK { od | bank record -- }
+ E-COUNT @ 0 ?DO I E-ENTRY TO record record E-XT + @ ['] OD-FIRE = IF
+  record E-PAYLOAD + @ TO bank bank OD-FIND-OWNER od = IF
+   bank od OD>TIMER + @ <> bank od OD>NATIVE + @ <> AND IF OD-PROOF-ERROR THROW THEN
+   record bank OD-RECORD-CHECK THEN THEN LOOP ;
 : OD-ALL-OLD-CHECK { od | bank record -- }
  2 0 DO I od OD-KIND-OLD-CHECK LOOP
  4 0 DO od OD>BANKS + I /OD-PAYLOAD * + TO bank bank ODP>STATE + @ IF
@@ -173,10 +178,7 @@ DEFER OD-FIRE
   od OD>PLAN-FLAGS + @ 4 AND IF
    bank od OD>PLAN-TIMER + @ <> bank od OD>PLAN-NATIVE + @ <> AND AND
   THEN IF OD-PROOF-ERROR THROW THEN THEN LOOP
- E-COUNT @ 0 ?DO I E-ENTRY TO record record E-XT + @ ['] OD-FIRE = IF
-  record E-PAYLOAD + @ TO bank bank OD-FIND-OWNER od = IF
-   bank od OD>TIMER + @ <> bank od OD>NATIVE + @ <> AND IF OD-PROOF-ERROR THROW THEN
-   record bank OD-RECORD-CHECK THEN THEN LOOP ;
+ od OD-QUEUE-REFERENCES-CHECK ;
 : OD-PLAN-ENTRY { kind at index od | old bank -- candidate changed }
  kind od OD-GEN-ADDR @ 0< IF TIME-RANGE-ERROR THROW THEN
  kind od OD-ACTIVE-ADDR @ TO old
@@ -287,6 +289,7 @@ DEFER OD-FIRE
    payload od OD-PAYLOAD-CHECK payload ODP>STATE + @ 2 <> IF OD-PROOF-ERROR THROW THEN
    E-COUNT @ 0 ?DO I E-ENTRY E-SERIAL + @ payload ODP>ID + @ = IF OD-PROOF-ERROR THROW THEN LOOP
   THEN THEN LOOP
+ od OD-QUEUE-REFERENCES-CHECK
  2 0 DO od OD>TIMER + I CELLS + @ TO payload payload IF
   payload ODP>STATE + @ 1 = IF payload ODP>ID + @ E-CANCEL 0= IF OD-PROOF-ERROR THROW THEN THEN
   payload /OD-PAYLOAD ERASE 0 od OD>TIMER + I CELLS + ! THEN LOOP
@@ -294,7 +297,7 @@ DEFER OD-FIRE
 : OD-CANCEL { od | error payload -- }
  od OD-IDLE od OD>PLAN-FLAGS + @ IF OD-STATE-ERROR THROW THEN TRUE od OD>GUARD + ! od ['] (OD-CANCEL) CATCH DUP IF NIP THEN TO error
  FALSE od OD>GUARD + ! error IF
-  od OD>BANKS + 2 /OD-PAYLOAD * + TO payload
+  od OD-DIAGNOSTIC-BANK TO payload
   error payload od OD-FAULT error THROW THEN ;
 : OD-NEXT-TIMER@ { od | payload -- clock }
  od OD-SOURCE od OD>TIMER + @ TO payload payload IF payload od OD-QUEUED-CHECK payload ODP>CLOCK + @ ELSE -1 THEN ;
