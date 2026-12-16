@@ -1,5 +1,9 @@
 # PC8801emu 引き継ぎ
 
+## 2026-12-16：2762 CPU/DMA共有ringの統合
+
+2721と親2714をc39fa42/2fe9d7aのpush・remote照合後に完了。2715は編集前見積り45〜50分のため、2762共有ringと2763実frame結合へ分割した。2762は既存BT/DT/CPU/VF無変更で両debug hookを同時所有する独立adapter。tag+元payload80byte、実callback受信順でCPUとDMAを区別し、ns sortやline内時刻を創作しない。メインレビューと76 checks両cwd、BT110/DT57成功。詳細 [BUS_DMA_TRACE.md](BUS_DMA_TRACE.md)。2763の実frame/late結合は後続。
+
 ## 2026-12-16：2721 frame-end DMA traceの統合
 
 実画面の確認を保留して独立作業を継続した。2721はdebug限定のTEXT-DRAW scopeへ実VF occurrence/SCHED-NOWを接続。recordは対象ROWだけmarker1、scope外/別ROWはmanual0/−1/−1。例外後も前scope・foreign observerを保持し、成功byte prefixを戻さない。メインの新規18040 checks両cwd、既存manual57/register1791/通常debug DMA125・TEXT3152794・frame188は全て成功。通常ROWと通常video-frameは基点93de2c3とverbatim一致。詳細 [DMA_TRACE.md](DMA_TRACE.md)。2715 CPU/DMA結合はまだ未実施。
