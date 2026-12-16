@@ -1,5 +1,13 @@
 # PC8801emu 引き継ぎ
 
+## 2026-12-16：2709 OPN driverのprescale・warm・例外境界
+
+2709の受け入れとして、`opn-driver-boundaries.fs`（1992）、`opn-driver-delivery.fs`（8615）、`opn-driver-reservations.fs`（899）、`opn-driver-raw-plan.fs`（112）、`opn-driver-raw-replay.fs`（81）を固定Sigma 0.15.3でPowerShellからtests/audio cwdにて実行。合計11,699 checks、全て0 failures。未知ワード・再定義warningなし。
+
+3 scaleそれぞれ32段のnative FM状態/DACを独立FM部品と照合し、scale間9遷移・独立周期期待値・uint32 index wrap、同CLKのclass0 timer→class1 raw→class2 native、CSM、Timer A/B、WARMのpure予測、timer成功後のnative失敗prefix、capacity/serial/generation/取消/複数context、STOP/CONTINUEとheld DACを確認した。実OTB raw replayと予約交換は2772試験で別途確認済み。同一scheduler callback内の実OTBポート書込みを同時刻timer/native間へ挟む結合は未確認であり、合格範囲として主張しない。wrapは境界値の注入で、自然時間の長時間運転ではない。
+
+ソース変更なし。結果文書のみ更新。ROM、host PCM、実機音声、独立ymfm原本との全体比較は未実施。後者は2665の対象。
+
 ## 2026-12-16：2771 raw後のtimer/native pure予測
 
 2771で`OD-RAW-PREDICT`を追加した。live timer objectを複製・実行せず、raw後のA/B timer期限と次native CLK/indexをscalarとOPH scratchから予測する。ADDRESSのprescale選択、DATA 39のtimer start/stop・Timer B初回phase、WARM停止、現在期限保持と非timer DATA no-opを扱う。未処理class0期限、無効operation引数、元時刻以前のnative予約は拒否する。条件分岐の偽経路で条件値を明示破棄し、data stackに残さない。失敗時はscratchを清掃し、元errorを再送出する。

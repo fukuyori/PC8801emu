@@ -162,3 +162,13 @@ OC-FIREはCOMMITTED slotとbackendを検証した後、driver所有時にraw OBR
 OB-REPLAYが失敗した場合は`OD-ABORT`を呼び、ABORT側の例外は抑えて最初のOB errorを再送する。OC-FIREはAPPLYING slotをFAULTにし、controllerをpoison/STOPする。`tests/audio/opn-driver-raw-replay.fs`で実OTBのADDRESS45→ADDRESS39→DATA1、timer/native後継、時刻順序拒否、queue容量拒否、停止driver拒否を検証する。失敗注入ではrawからOD候補を計画した後、replay hookでbackendのaddressを変更し、元のOB-DIVERGED-ERROR、未更新sequence、ABORT済み候補の解放を確認する。
 
 2772関連の音声8試験は合計15,333 checks、0 failures。実ROM、host音声、実機音声はこの検証に含まない。
+
+## 2709：prescale・WARM・例外境界
+
+2709の受け入れでは `opn-driver-boundaries.fs`、`opn-driver-delivery.fs`、`opn-driver-reservations.fs`、`opn-driver-raw-plan.fs`、`opn-driver-raw-replay.fs` を固定Sigma 0.15.3でPowerShellから実行した。tests/audio cwdで合計11,699 checks、全5本が0 failures。未知ワード・再定義warningも出なかった。
+
+boundary試験はprescale 6/3/2それぞれ32段を進め、各段のDACとFM全byteを独立したFM部品の直接clock結果と照合する。3×3のprescale遷移、CLK72/36/24の独立期待値、uint32 index wrap、Timer Aの同CLK CSMとclass0 timer→class1 raw→class2 native順、timer成功後のnative失敗prefix、満杯queue、held DACのSTOP/CONTINUEも確認する。wrapはindex値の注入であり、43億段を自然に実行した試験ではない。
+
+raw plan試験はADDRESS45/46/47、WARM、Timer A/Bの開始・停止とB初回phaseを検査し、予測がbackend/driver/queue/serialを変更しないこと、無効引数や未処理期限で全状態を保持して拒否することを確認する。raw replay試験は実OTBのADDRESS45→ADDRESS39→DATA1をOC-FIRE経由で再生し、後継timer/native予約、順序・容量拒否、replay失敗時の元error保持と候補ABORTを確認する。
+
+同一CLKでtimer・人工raw event・nativeを観測する順序試験はschedulerのraw callbackからbackend journalを再生する境界試験であり、OTBの実ポート書込みをその同一callbackで行う結合までは確認していない。実OTB結合は別のraw replay試験で確認した。実ROM、host PCM、実機音声、自然時間での長時間運転、独立ymfm原本との全体比較は未実施で、後者は2665の範囲。
