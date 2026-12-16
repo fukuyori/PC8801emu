@@ -82,14 +82,16 @@ testは全stageをassertし、SUBがPAから0をちょうど1回読み、SUBの�
 
 タスク依存ではFDC実装を、実SUB ROMのFDC境界以後の検証より先に置く必要がある。FDC側が8255親の全完了を待ち、その親が実ROM/FDC通信完了を含む構成は循環するため、PPI人工検証済み部分とFDC依存の実ROM検証を分ける案をメインへ報告した。ここではtqueを変更していない。ROM byte/opcode断片を共有文書へ転載せず、実ROMbootやIRQ成功も主張しない。
 
-## 2834：F8 board実装後の未改変SUB ROM再実行
+## 2834–2835：F8 board実装後のSUB ROM境界と待機状態
 
 ```powershell
 ./scripts/test-sub-rom-boundary.ps1 -CommandProbe
 ```
 
-command0診断harnessでF8をtrapせず、`src/fdc-board.fs`のF8 motor/TC adapterと初期化済みFDCへ接続した。FA/FBだけを未実装アクセスtrapとして残し、250000 scheduler境界まで実SUBを実行した。固定Sigma 0.15.3で49 checks、失敗0。PowerShell runnerで既存初期待ち68 checksも再確認し、両方の実行前後でROM SHA256不変、harness内ROM buffer全byte不変を確認した。詳細ログは `.work/sub-rom-boundary/command-boundary.log` にのみ置く。
+command0診断harnessでF8をtrapせず、`src/fdc-board.fs`のF8 motor/TC adapterと初期化済みFDCへ接続した。FA/FBだけを未実装アクセスtrapとして残し、3000000 scheduler境界を上限に実SUBを実行する。10,000 stepごとにPC、主要register、cycle、PPI pins/mailboxをprivate logへ採る。固定Sigma 0.15.3で52 checks、失敗0。PowerShell runnerの既存初期待ち68 checksも成功し、rootと`tests` cwdからのcommand probe、ROM SHA256とharness内ROM buffer全byteの不変を確認した。詳細ログは `.work/sub-rom-boundary/command-boundary.log` にのみ置く。
 
-人工MAINがcommand0を1byte送り、SUBがPAから1byte読むhandshakeは完了してMAINがHALTした。実SUBのOUT F8H値05Hはboard adapterに受理され、motor latchはdrive0のみON。250000境界でFA/FBアクセスは0件、TC low、TC eventなし。SUBはPC 02BEH、620144Tでsampleを終え、IM0・IFF1/2=0・HALTED=0。SUB PPIはmode 91H、read/writeは7/5回。IRQ ACKは0で、FDC IRQ sourceも接続していない。CPU/scheduler/origin guardは0へ戻った。
+人工MAINがcommand0を1byte送り、SUBがPAから1byte読むhandshakeは完了してMAINがHALTした。10,000 stepごとのsampleではSUB PCが699–702を反復し、HLはstep 10,000の64606からstep 2,750,000の8へ減少した。snapshotのPPI pinsはFF/FF/FF、mailbox Cはmask 15/value 0で、追加PPI read/writeは発生しない。これは観測上のregister・I/O変化であり、ROM内処理の目的までは特定していない。
 
-確認できたのは、F8 motor writeがboard adapterを通過し、command0 handshakeの後も250000 scheduler境界までFA/FBへ到達しなかったことまで。待機の原因はこのログだけでは特定できず、READY待ち・追加host command・特定FDC状態のいずれとも断定しない。FDC status/dataアクセス、実ROM boot完了、IRQ応答は未確認で、親2431/#2633を完了にはしない。ROM自体、逆アセンブル、private logはGitへ含めない。
+step 2,750,151で初のFDCアクセスに達した。これはSUBのIN、full port 03FAH（FA status alias）、handler PC 02AAH、6,817,175T。診断trapはstatus read前に−7795で停止したため、status値や後続command処理を捏造していない。そこでは両motor latchがON、TC low/eventなし、SUB PPI mode 91H・read/write 7/5、IM0・IFF1/2=0・HALTED=0、IRQ ACK0。CPU/scheduler/origin guardは0へ戻った。
+
+確認できたのは、F8 motor writeの後にSUBが長いPC/HL反復を続け、command0 handshakeから約2.75M scheduler stepsで初のFA status INへ達することまで。以前の250,000 step試験はアクセス前に終わっていた。待機ループの意味、status read後のFDC処理、実ROM boot完了とIRQ応答は未確認で、親2431/#2633は未完了。motor待ち等の目的は根拠なく割り当てない。ROM本体、逆アセンブル、private logはGitへ含めない。

@@ -39,6 +39,6 @@ if ($exitCode -ne 0 -or $completion.Count -ne 1 -or $cases.Count -ne $expectedCa
     throw "Private SUB ROM diagnostic failed or did not complete (exit $exitCode). Details: $logPath"
 }
 $checks = [int] $completion[0].Matches[0].Groups[1].Value
-$label = if ($CommandProbe) { 'command0 handshake completed; F8 board handled and no FA/FB access within bounded sample' } else { 'three bounded initial waits' }
+$label = if ($CommandProbe) { 'command0 handshake completed; first FA status read reached after F8 board handling' } else { 'three bounded initial waits' }
 Write-Host "$checks local SUB ROM checks, 0 failures; $label; ROM SHA256 unchanged."
 Write-Host "Private diagnostic log: $logPath"

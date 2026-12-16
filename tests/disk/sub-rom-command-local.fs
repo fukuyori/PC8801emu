@@ -94,8 +94,20 @@ VARIABLE EMIT-POS
  0 BOUNDARY-COUNT ! 0 PPI-READS ! 0 PPI-WRITES ! 0 IRQ-ACKS ! 0 STEPS !
  0 HOST-STAGE ! 0 HOST-DATA-WRITES ! 0 SUB-DATA-READS ! -1 SUB-LAST-DATA ! -1 HOST-DONE-T ! 0 HOST-IDLE-SEEN !
  8 0 DO -1 LAST-READ I CELLS + ! LOOP TRUE IO-TRACE! ;
+: PRIVATE-SAMPLE { step | previous -- }
+ ACTIVE-CPU @ TO previous SUB-CPU CPU-SELECT
+ ." private-sample step " step . ." pc " R.PC @ . ." t " CYCLES @ .
+ ." A " R.A @ . ." F " R.F @ . ." BC " R.BC @ . ." DE " R.DE @ . ." HL " R.HL @ .
+ ." IX " R.IX @ . ." IY " R.IY @ . ." SP " R.SP @ .
+ ." IM " R.IM @ . ." IFF1 " IFF1 @ . ." IFF2 " IFF2 @ . ." halted " HALTED @ .
+ ." ppi-pins " 0 SUB-PPI PPI-INPUT@ . 1 SUB-PPI PPI-INPUT@ . 2 SUB-PPI PPI-INPUT@ .
+ ." mailbox-C mask/value " 2 0 LINK DISK-PPI-MAILBOX@ . . CR
+ previous CPU-SELECT ;
 : PROBE ( -- )
- BEGIN STEPS @ 250000 < WHILE SCHED-STEP 1 STEPS +! REPEAT ;
+ BEGIN STEPS @ 3000000 < WHILE
+  SCHED-STEP 1 STEPS +!
+  STEPS @ 10000 MOD 0= IF STEPS @ PRIVATE-SAMPLE THEN
+ REPEAT ;
 : REPORT ( error -- )
  ." diagnostic-error " . ." steps " STEPS @ . ." boundary-count " BOUNDARY-COUNT @ . CR
  ." boundary port " BOUNDARY-PORT @ . ." direction " BOUNDARY-DIRECTION @ .
@@ -112,28 +124,31 @@ VARIABLE EMIT-POS
 ." command probe start" CR
 S" roms" ROM-SUB ROM-LOAD-ONE ROM-SUB ROM-BUFFER ORIGINAL SUB-ROM-BYTES MOVE
 ' MACHINE SCHED-RESET
-' PROBE CATCH DUP REPORT 0 S" bounded command0 probe completes without an unhandled port exception" CHECK
+' PROBE CATCH DUP REPORT FDC-BOUNDARY S" command0 proceeds to the first real FDC port boundary" CHECK
 ROM-SUB ROM-BUFFER SUB-ROM-BYTES ORIGINAL SUB-ROM-BYTES COMPARE 0 S" local ROM buffer remains byte-exact and unpatched" CHECK
-BOUNDARY-COUNT @ 0 S" no unimplemented FA/FB port access within the bounded sample" CHECK
-FDC-BOARD-MOTOR@ 1 S" real SUB F8 OUT enables drive0 motor latch" CHECK
-CORE FDC-TC-HIGH? FALSE S" no synthetic terminal count assertion occurs while waiting" CHECK
-FDC-BOARD-TC-EVENT@ 0 S" no terminal count event is pending at the sample boundary" CHECK
+BOUNDARY-COUNT @ 1 S" exactly one first unimplemented FDC access was trapped" CHECK
+BOUNDARY-PORT @ $03FA S" first FDC access is FA status IN at full port 03FA" CHECK
+BOUNDARY-DIRECTION @ IO-IN S" first FDC boundary is a status read" CHECK
+BOUNDARY-VALUE @ 0 S" trapped read did not synthesize a status value" CHECK
+FDC-BOARD-MOTOR@ 3 S" ROM motor writes latch both drive motors before FDC status" CHECK
+CORE FDC-TC-HIGH? FALSE S" FDC TC remains low at the first status read" CHECK
+FDC-BOARD-TC-EVENT@ 0 S" no TC pulse event remains at the first status read" CHECK
 HOST-STAGE @ 8 S" host observed DAC release, completing transfer handshake" CHECK
 HOST-DATA-WRITES @ 1 S" exactly one command byte sent before FDC boundary" CHECK
 SUB-DATA-READS @ 1 S" real ROM consumed exactly one PA byte before FDC boundary" CHECK
 SUB-LAST-DATA @ 0 S" real ROM consumed command0" CHECK
 HOST-DONE-T @ 0> TRUE S" host ending handshake timestamp captured" CHECK
-HOST-DONE-T @ MAIN-HZ T>NS SUB-CPU CPU-SELECT CYCLES @ SUB-HZ T>NS < TRUE S" host handshake completes before bounded SUB sample ends" CHECK
+HOST-DONE-T @ MAIN-HZ T>NS BOUNDARY-T @ SUB-HZ T>NS < TRUE S" host handshake completes before the first FDC access" CHECK
 MAIN-CPU CPU-SELECT HALTED @ 1 S" artificial MAIN sender completed and HALTed" CHECK
 SUB-CPU CPU-SELECT R.IM @ 0 S" observed pre-FDC IM0" CHECK
 IFF1 @ 0 S" observed pre-FDC IFF1 disabled" CHECK IFF2 @ 0 S" observed pre-FDC IFF2 disabled" CHECK
 IRQ-ACKS @ 0 S" no IRQ was fabricated to pass initialization" CHECK
-STEPS @ 250000 S" bounded diagnostic reaches its instruction sample limit" CHECK
-SUB-CPU CPU-SELECT R.PC @ 702 S" bounded SUB endpoint is reproducible" CHECK
-CYCLES @ 620144 S" bounded SUB cycle endpoint is reproducible" CHECK
-PPI-READS @ 7 S" bounded sample retains the observed SUB PPI read count" CHECK
-PPI-WRITES @ 5 S" bounded sample retains the observed SUB PPI write count" CHECK
-SUB-PPI PPI-CONTROL@ $91 S" SUB retains standard PPI mode 91 during the wait" CHECK
+STEPS @ 2750151 S" scheduler steps to the first FDC access are reproducible" CHECK
+SUB-CPU CPU-SELECT R.PC @ 682 S" SUB PC at first FDC access is reproducible" CHECK
+CYCLES @ 6817175 S" SUB cycle marker at first FDC access is reproducible" CHECK
+PPI-READS @ 7 S" bounded probe retains the observed SUB PPI read count" CHECK
+PPI-WRITES @ 5 S" bounded probe retains the observed SUB PPI write count" CHECK
+SUB-PPI PPI-CONTROL@ $91 S" SUB retains standard PPI mode 91 before the first FDC access" CHECK
 CPU-RUNNING @ 0 S" diagnostic boundary releases CPU guard" CHECK
 SCHED-RUNNING @ 0 S" diagnostic boundary releases scheduler guard" CHECK
 LINK DPL>ORIGIN + @ 0 S" diagnostic boundary releases source scope" CHECK
