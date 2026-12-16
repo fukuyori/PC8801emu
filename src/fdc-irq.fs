@@ -123,12 +123,25 @@ $7FFFFFFFFFFFFFFF CONSTANT FDC-IRQ-TIME-MAX
  THEN now irq (FIRQ-LINE) ;
 : FDC-IRQ-RESET! { asserted now irq | core held -- }
  now irq (FIRQ-TIME) irq FIRQ>CORE + @ TO core core FDC-MUTATE-CHECK
- asserted 0<> 1 AND TO held now irq FDC-IRQ-ADVANCE
+ asserted 0<> 1 AND TO held
+ held irq FIRQ>HELD + @ <> held AND IF
+  4 0 DO
+   core FDC>SEEK-GENERATIONS + I CELLS + @ FDC-SEEK-GENERATION-MAX =
+   IF FDC-IRQ-RESET-ERROR THROW THEN
+  LOOP
+ THEN
+ now irq FDC-IRQ-ADVANCE
  held irq FIRQ>HELD + @ = IF EXIT THEN held irq FIRQ>HELD + !
  held IF
   core FDC-FRONTEND-RESET FDC-PHASE-RESET core FDC>PHASE + !
   0 core FDC>DRIVE-BUSY + ! 0 irq FIRQ>PENDING + !
   0 irq FIRQ>LAST + ! 0 irq FIRQ>SERVICE + ! -1 irq FIRQ>NEXT + !
+  4 0 DO
+   core FDC>SEEK-GENERATIONS + I CELLS + DUP @ 1+ SWAP !
+   0 core FDC>SEEK-TARGETS + I CELLS + !
+   core FDC>DRIVE-CYLINDERS + I CELLS + @ core FDC>SEEK-STARTS + I CELLS + !
+   0 core FDC>SEEK-HEADS + I CELLS + !
+  LOOP
   irq FIRQ>ST0 + 4 CELLS ERASE irq FIRQ>KIND + 4 CELLS ERASE
  ELSE
   core FDC-FRONTEND-RESET

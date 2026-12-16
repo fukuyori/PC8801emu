@@ -41,7 +41,7 @@ Wはopcodeを含むcommand総byte数、Rは直接result数。`U`はunit/head byt
 
 NEC mask列はA/B Table4のbit欄の比較値。Read Diagnosticには同表でSKが描かれる一方、A/7265のRead Track機能説明（印刷6-20）はskip不可とする。この相違をopcode受付maskで実行機能の保証へ変換しない。Read Track実行時のflag扱いはmedia実装時にあらためて確認する。
 
-Seek/Recalibrateのresult0は「完了statusを即返す」という意味ではない。非同期動作と後のSIS resultへ分かれる。NEC Table4とA/7265 Figure4は通常のseek/recalibrate IRQ→SISにST0/PCNの2byteを示す。一方、固定MAME `execute_command`のSISはpending reasonありならST0/PCN、全unitにreasonがなければ80Hだけの1byteになる。MIN/MAX=1/2はこの**条件付きのMAME採用範囲**を表し、一次表の通常resultを1byteへ変更したものではない。IRQ/reason未実装の現段階でSIS resultを生成することもない。
+Seek/Recalibrateのresult0は「完了statusを即返す」という意味ではない。非同期動作と後のSIS resultへ分かれる。NEC Table4とA/7265 Figure4は通常のseek/recalibrate IRQ→SISにST0/PCNの2byteを示す。一方、固定MAME `execute_command`のSISはpending reasonありならST0/PCN、全unitにreasonがなければ80Hだけの1byteになる。MIN/MAX=1/2はこの**条件付きのMAME採用範囲**を表し、一次表の通常resultを1byteへ変更したものではない。現在は`FDC-SEEK-BIND`がコマンドを非同期状態として受け付け、明示的な`FDC-SEEK-COMPLETE!`がPCN/busyを更新してIRQ reasonを登録する。完了timerからの自動呼出しは未接続で、実ROM/実driveのSIS受入は未検証。
 
 ## 実装済みmetadata（2634）
 
@@ -69,11 +69,11 @@ byte入力の正規化に対し、metadata IDは正規化せず、−1/16等を�
 
 ## command収集とresult drain（2635）
 
-callerが`/FDC` bytesを確保し、`FDC-INIT`する。固定Sigmaの8byte cellで40cells=320bytes。0〜15cellはphase/position/Specify等、16cellからcommand用16bytes（最大9）、18cellからresult用16bytes（最大7）、20cellから16command handler用cellを予約する。残り4cellsも後続用。32bit pointer配置を前提にした構造ではなく、領域の寿命・非重複はcallerの責任とする。
+callerが`/FDC` bytesを確保し、`FDC-INIT`する。固定Sigmaの8byte cellで60cells=480bytes。0〜15cellはphase/position/Specify等、16cellからcommand用16bytes（最大9）、18cellからresult用16bytes（最大7）、20cellから16command handler用cellを予約する。40cell以降はunitごとのcylinder/seek target/start PCN/head/generationを保持する。32bit pointer配置を前提にした構造ではなく、領域の寿命・非重複はcallerの責任とする。
 
 | API | スタック・現段階の契約 |
 | --- | --- |
-| `FDC-INIT` | `( fdc -- )`、全320bytesをcold構築。Specifyも0。IRQ/drive resetを実施したとの意味ではない |
+| `FDC-INIT` | `( fdc -- )`、全480bytesをcold構築。Specifyも0。IRQ/drive resetを実施したとの意味ではない |
 | `FDC-FRONTEND-RESET` | `( fdc -- )`、collector/result/byte requestを診断用に清掃。Specify・予約backend binding・drive metadataを保持 |
 | `FDC-PHASE@` | `( fdc -- phase )`、COMMAND=0、EXECUTION=1、RESULT=2 |
 | `FDC-COMMAND-ID@` | `( fdc -- id )`、現在のcollector/EXEC/resultに対応するID |
@@ -123,7 +123,7 @@ MSRはread-only。標準SUB FA=MSR、FB=data read/write。F8 TC/motorは別のbo
 
 MSR readはcommand/result位置を進めない。result data readは1byteだけ進め、最後の読出しでcommand待受へ戻る。最終byte以外で勝手に次commandを受理しない。Specifyは3byte収集後に設定を保存してcommand待受へ戻り、resultを作らない。
 
-固定MAMEの不正方向アクセスには独自挙動がある。command待受のdata readはFF、partial commandならFFをparameterとして収集し得る。result中writeは無視される。execution中はbyte requestがある場合だけ転送し、要求なしreadはFF、writeは無視。さらにdata registerアクセスはIRQへ影響し、SIS途中のbusy解除や未読理由の再assertもある。これらはIRQ実装2438/seek2439へhookを残して接続し、frontend段階のIRQ0を完成実装として扱わない。
+固定MAMEの不正方向アクセスには独自挙動がある。command待受のdata readはFF、partial commandならFFをparameterとして収集し得る。result中writeは無視される。execution中はbyte requestがある場合だけ転送し、要求なしreadはFF、writeは無視。さらにdata registerアクセスはIRQへ影響し、SIS途中のbusy解除や未読理由の再assertもある。reset/IRQとseek完了→SISは2438/2439で既存hookへ接続した。timer、実SUB port、media backendは別範囲で、frontend段階のIRQ0を完成実装として扱わない。
 
 一次資料のRQM波形を、今回のphase-only coreでµs単位まで再現するとはしない。固定MAMEのcommand/resultは同期的にreadyを返す。ホスト待ち時間記述だけを根拠に独自の固定RQM low timerを加えない。bitcell・byte deadline・overrunは後続media/timer設計で決める。
 
@@ -155,7 +155,7 @@ callbackがthrowすると元errorを伝え、guardを必ず解除する。callba
 
 固定Sigma0.15.3で802 checks、0 failures。独立16値のexecution表×drive mask全16値、command空/partial/result、TRUE flag正規化、callback転送・wrong direction・requestなし・missing backendを確認。PUBLISH後throw→RESULT保持、DONE後throw→COMMAND/busy保持、byte callbackのcommit保持、invalid publishの局所原子性、全callback guard cleanup、同context再入拒否・別context許可も検査した。metadata392＋frontend3278と計4472 checksで、repository直下と`tests`から実行した。
 
-CPU port/glue、ns時刻、TC/motor、reset IRQ、4unit reason、seek/PCN、D88 media readは今回のcommand frontendと分離する。人工backend hookはtestで与えるdataを返すもので、未実装実機機能を固定成功値で動かすstubではない。
+CPU port/glue、ns時刻でのseek完了timer、TC/motor、D88 media readは今回のcommand frontendと分離する。reset IRQ、4unit reason、seek/PCN、SIS完了経路は人工backendとの統合まで実装した。人工backend hookはtestで与えるdataを返すもので、未実装実機機能を固定成功値で動かすstubではない。
 
 ## 30分以内の子タスク案
 
@@ -165,4 +165,4 @@ CPU port/glue、ns時刻、TC/motor、reset IRQ、4unit reason、seek/PCN、D88 
 2. **2635 context・収集・result drain**：実装と3278 checks済み。未実装valid commandはEXEC pendingのまま保持し、false successを作らない。
 3. **2636 MSR・実行handler境界**：実装と802 checks済み。MSR組合せ、実行xt、人工byte backend、未接続/throw/不正publish・状態保持を確認。
 
-採用maskとphase/backend契約はメイン承認済み。reset/IRQは2438、seek/recalibrateは2439、readは2440以後へ依存分離する。現時点はfrontendと人工backend試験までで、media command executionやdisk転送を実行したとはしない。
+採用maskとphase/backend契約はメイン承認済み。reset/IRQは2438、seek/recalibrateとSIS完了は2439、readは2440以後へ依存分離する。FDC関連15試験は固定Sigma 0.15.3で全件0 failures。seekは人工completion呼出しで検証しており、timerによる実時間完了、media command execution、実ROM/disk転送を実行したとはしない。

@@ -108,7 +108,7 @@ VARIABLE NOTIFICATIONS
  ['] ALIAS-CORE-BEFORE CATCH FDC-SENSE-ARGUMENT-ERROR S" one byte Sense overlap before core rejected" CHECK UNCHANGED
  ['] CONSUME-EMPTY CATCH FDC-IRQ-STATE-ERROR S" empty consumption rejected" CHECK UNCHANGED
  ['] CONSUME-BAD CATCH FDC-IRQ-ARGUMENT-ERROR S" consumption unit range" CHECK UNCHANGED
- /FDC 416 S" owner preserves core layout including per-drive seek state" CHECK /FDC-IRQ 192 S" reason getters preserve IRQ layout" CHECK /FDC-SENSE 88 S" Sigma eight-byte Sense layout" CHECK ;
+ /FDC 480 S" owner preserves core layout including per-drive seek generations" CHECK /FDC-IRQ 192 S" reason getters preserve IRQ layout" CHECK /FDC-SENSE 88 S" Sigma eight-byte Sense layout" CHECK ;
 TEST-MASKS TEST-CURRENT-PCN TEST-BINDING TEST-GUARDS TEST-ALIAS-CONSUME
 TEST-END
 PREVIOUS PREVIOUS PREVIOUS PREVIOUS DEFINITIONS

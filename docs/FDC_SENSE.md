@@ -1,6 +1,6 @@
 # FDC Sense・FIFO IRQ副作用の採用仕様
 
-2658の根拠と採用API・例外契約、2659のSIS core、2671のSDS、2672の時刻付きFIFO wrapper、2673の結合境界検証の記録。`src/fdc-sense.fs`はSIS/SDS handler、owner bindingとFIFO wrapperを実装した。既存[reset/IRQ](FDC_RESET_IRQ.md)の標準UPD765A profileを継続する。実seek、drive/media、SUB port接続は別タスク。
+2658の根拠と採用API・例外契約、2659のSIS core、2671のSDS、2672の時刻付きFIFO wrapper、2673の結合境界検証の記録。`src/fdc-sense.fs`はSIS/SDS handler、owner bindingとFIFO wrapperを実装した。既存[reset/IRQ](FDC_RESET_IRQ.md)の標準UPD765A profileを継続する。SEEK/RECALIBRATEの状態・完了IRQ/SIS経路は#2439で人工backendへ接続済み。タイマー、drive/media、SUB port接続は未実装。
 
 ## 出典と採用範囲
 
@@ -150,4 +150,4 @@ old poll、FIFO入口clear、backend read/write、full command、最後のreasse
 
 同時刻順は、pin更新時に旧入力を先にpollし、その後のFIFOではcacheを使うこと、次poll丁度のFIFOでpoll高→入口service clear低の2edgeが同じtimestampで発生することをログ配列で比較した。TIME-MAXまでの一括advanceによる本物の人工READY sampleをSISで消費し、同now反復で理由が増えないことも確認する。巨大時間を毎poll loopで処理しない。
 
-固定Sigma 0.15.3/SHA256は前記と同一。全9本のFDC試験は656204 checks、失敗0、repo rootと`tests/disk`両cwdで成功、再定義警告なし。2673は新試験と文書のみで、runtime修正は不要だった。Sense/FIFOの人工統合検証と、実SUB port・seek・media・ROMの未実施範囲を区別する。実SUB接続は2649、実seek/mediaは後続である。
+固定Sigma 0.15.3/SHA256は前記と同一。seek/SIS統合後の全15本FDC試験は662967 checks、失敗0、repo rootのPowerShellから成功。新しいseek試験43 checksはSense/FIFO経路にcompletion reasonを投稿し、SISでST0/PCNを取得する人工統合を検証する。実timer、実SUB port・media・ROMの未実施範囲とは区別する。

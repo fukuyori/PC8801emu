@@ -126,7 +126,7 @@ VARIABLE BAD-SIZE VARIABLE BAD-ADDR VARIABLE BAD-CONTEXT
  FDC-A FDC-COMMAND@ NIP 0 S" diagnostic reset clears command collection" CHECK
  FDC-A FDC-INIT FDC-A FDC>HANDLERS + CELL+ @ 0 S" cold INIT clears old bindings" CHECK
  FDC-A FDC>DRIVE-BUSY + @ 0 S" cold INIT clears old drive metadata" CHECK
- /FDC 416 S" fixed eight-byte-cell context size including per-drive cylinder state" CHECK
+ /FDC 480 S" fixed eight-byte-cell context size including per-drive seek generations" CHECK
  FDC>RESULT FDC>COMMAND - 16 S" command has room beyond nine-byte maximum" CHECK
  FDC>HANDLERS FDC>RESULT - 16 S" result has room beyond seven-byte maximum" CHECK
  GUARDED @ $1234 S" leading context guard" CHECK GUARDED CELL+ /FDC + @ $5678 S" trailing context guard" CHECK ;

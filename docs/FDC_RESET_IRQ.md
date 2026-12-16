@@ -47,7 +47,7 @@ API時刻は非負整数ns、非減少。入力やcore phaseを変更する前�
 
 ## reason recordとIRQ lineを分ける
 
-各unitはST0、PCN、原因kind（READY/SEEK）、filledを1件保持する。SISの選択はMAME同様unit昇順を予定するが、command実処理は2648へ残す。
+各unitはST0、PCN、原因kind（READY/SEEK）、filledを1件保持する。SISはMAME同様unit昇順に選ぶ。SEEK/RECALIBRATE完了は#2439でこのFIFOへ接続した。
 
 - READY pollは既pendingを保持する。
 - seek/recalibrateの完了POSTは同unitのrecordを置換する。固定MAME `command_end(!data_completion)`はfilled/seekを更新するため、READY非上書き規則を全原因へ広げない。他unitは保持する。
@@ -55,7 +55,7 @@ API時刻は非負整数ns、非減少。入力やcore phaseを変更する前�
 
 IRQ lineは`(service-latch OR (Specify.ND AND byte-request)) AND reset-released`。transfer activeをさらにANDする独自条件は入れない。これはMAMEの`irq OR internal_drq`を既存core fieldへ接続する表現で、実byte要求の設定はbackendが行う。DMA/DACKを実装済みとする意味ではない。
 
-pending maskをIRQへ直ORしない。MAMEのFIFOアクセスはserviceをclearし得るが、未読ST0 recordは残る。SIS/結果最終byteでのseek理由再assertやbusy解除は2648/2649で接続する。IRQ level0とpendingなしは同義ではない。
+pending maskをIRQへ直ORしない。MAMEのFIFOアクセスはserviceをclearし得るが、未読ST0 recordは残る。SISの最終byteでのseek理由再assertとbusy解除は既存SENSE/FIFO処理で行う。IRQ level0とpendingなしは同義ではない。
 
 ## API案と例外契約
 
@@ -97,4 +97,10 @@ pending maskをIRQへ直ORしない。MAMEのFIFOアクセスはserviceをclear�
 
 callback検証は8つのpublic mutatorの同context再入、POST/RESET/SYNCのpostcommit throw、future READY/RESET/SERVICE/POSTより先に旧poll通知がthrowする複合境界を含む。事前不正入力と過去時刻ではcontext全byte保持を比較し、通知throwでは確定済みline・reason・now・next cursorを保持してguardを解除する契約を確認する。境界試験中の再定義警告も除き、既存単体のpreloaded vocabularyと領域alias拒否に加えて、丁度隣接するcore/IRQ領域の受入を確認する。これらは人工pin/backend・時刻だけの試験で、外部デバイスの実測ではない。
 
-固定Sigma 0.15.3（SHA256 `46f3a203f252163f7cc81562cc7e7cca529bb10a5241c2b5246f39a2d5f16c82`）で、既存command 392/frontend 3278/MSR 802と上記2本を合わせて14307 checks、失敗0。repo rootと`tests/disk`からの実行を確認した。2652でruntime変更は不要だった。実Sense・FIFO自動IRQ・SUB結線・media/seek完了、実ROMのIRQ受入は未実装・未検証。
+固定Sigma 0.15.3（SHA256 `46f3a203f252163f7cc81562cc7e7cca529bb10a5241c2b5246f39a2d5f16c82`）で、既存command 392/frontend 3278/MSR 802と上記2本を合わせて14307 checks、失敗0。repo rootと`tests/disk`からの実行を確認した。2652でruntime変更は不要だった。当時未実装だったSEEK/RECALIBRATE completion→SISは下記#2439で人工backendへ接続した。自動timer、実SUB・media・ROMのIRQ受入は未実装・未検証。
+
+## SEEK/RECALIBRATE完了との接続（#2439）
+
+`src/fdc-seek.fs`の`FDC-SEEK-COMPLETE! ( cylinder unit generation now irq core -- )`は、unitとseek世代を照合し、reset後または同unitで置き換えられた古いcompletionを拒否する。受理時は現在PCNとbusyを更新し、`FDC-IRQ-POST!`へST0/PCN/SEEK reasonを登録する。RESET assertでは各unitの世代を無効化し、target/headを消去する。世代値がsigned cell上限なら、seek開始/resetを状態変更前に拒否する。
+
+completion前に時刻付きIRQの旧pollを先に処理する。そこでobserverがthrowした場合seek状態は未変更。seek状態とreasonをcommitした後のIRQ observer throwでは、確定済み状態を保持して元errorを返す。固定Sigma 0.15.3の`tests/disk/fdc-seek.fs` 43 checksで、SEEK/RECALIBRATE、unit/head、SISのST0/PCN、reset後と同unit再seek後の古いtoken拒否、世代上限、observer例外後commitを人工データで確認した。タイマーによる自動completion、実ROM/実drive動作は未検証。
