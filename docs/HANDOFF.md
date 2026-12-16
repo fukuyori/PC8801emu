@@ -1,5 +1,11 @@
 # PC8801emu 引き継ぎ
 
+## 2026-12-16：2722 OPN所有放棄と親2706受け入れ
+
+OD-ABANDONはidle/self/registry/guard、STOP又はNOTREADY、global E-COUNT0を変更前に検査し、旧OC/OBや壊れたactive/candidate pointerを辿らず自分の固定bank/scratch/planを清掃してregistry解除する。初発ERROR/CLK/IDを保持し、未記録なら−9325/−1/0。メイン2280 checks両cwd、予約905/OB5436/OC244/境界1010成功、独立レビューで重大不整合なし。他owner/controllerは修復しない。壊れたsourceで使える診断はERROR系/POISONEDに限り、DAC/NEXT getterは呼ばない。
+
+2718/2719/2722の成果により親2706のimmutable予約coreは受け入れ可能。実timer/native clock更新とPOPPED後継は2707、OC接続は2708に残る。2465は資料不足の可能性を調査中で、子2764に根拠を整理する。2726実GUI確認も未実施を維持する。
+
 ## 2026-12-16：2763 CPU/DMA実frame結合の受け入れ
 
 実MAIN/SUB→実VFの2000 DMA byte→MAIN/SUBを共有ringへ記録し、tag/受信順、CPU端点ns、DMA address/TC/実occurrenceとlate appliedを独立期待値で検証。メインで外部行bufferを含む19領域比較へ補強し最終14051 checksを両cwd成功、記録有無で全byte一致。容量2では先頭CPU2件を保持し2002件dropを診断、foreign hookからの明示復旧と両hook解除も確認した。

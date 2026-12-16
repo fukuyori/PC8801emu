@@ -38,7 +38,7 @@ live driverは内部連結registryへ登録する。driver同士の領域重複�
 
 上記197項目の担当報告後、メインで実POP serialによる元bankの特定を常に優先するよう補強した。既知の別FREE bankへqueued payloadが壊れた場合も誤ったbankを変更しない。**最終206 checks**をroot/tests両cwdで再実行し、既存OB5436、OC244・境界1010も0 failures、未知ワード・再定義警告なし、最終DEPTH0を確認した。
 
-この中間段階ではsource identity変更後のCANCELは拒否されregistryを保持する。global queueを清掃しただけではregistry解放も完了しない。旧driverを生かしたまま停止し、内部OD-UNREGISTERを外部復旧APIとして呼ばない。global reset後の公開解放手順は後続のlifetime実装で追加する。未完了の復旧経路をcold再構築可能と扱わない。
+source identity変更後のCANCELは引き続き拒否されregistryを保持する。2722でglobal queue清掃後の公開OD-ABANDONを追加した。通常の取消と明示放棄は別契約であり、内部OD-UNREGISTERを外部復旧APIとして呼ばない。
 
 実POPはE-POPPEDのxt/payload/serialとSCHED-LASTから認識する。payload IDが壊れた場合は既知bankアドレスを使い、event payload pointerが壊れた場合はregistryの固定bankを旧IDで逆引きする。未知payload pointerは読み取らない。診断IDは実POP serialを保存する。同bankの本物予約がqueue内に残る偽callbackは全保持で拒否する。payload ID−1、queue payload−1を実POPする試験と、OD-FIRE自身を使う偽eventの試験も成功した。
 
@@ -66,7 +66,7 @@ PLAN/COMMITはSCHED-READYも確認する。not-readyへ変わったCOMMITでは�
 
 COMMITはsource/全旧予約/候補のidentity・pending generation・元CLK/stamp・order・net容量・exact serialを再確認する。全取消が成功するまで旧bankを再利用せず、全新E-ADDが成功するまでactive pointerを切り替えない。途中失敗で旧新bank・候補・IDを消さず、poison/STOPし、guardを清掃する。後続エラーで初発errorを置き換えない。予約交換の対象はQUEUED旧bankに限り、known-POPPEDの後継予約は2707で追加する。
 
-PLANが残っている状態のCANCELは変更前にOD-STATE-ERRORで拒否する。callerが明示OD-ABORTした後でCANCELする。ABORTは同kindの固定bank・未公開state3・ID0・非activeを先に確認し、公開済みeventを消すcleanupとしては使わない。予期しない途中追加失敗でcandidateがQUEUEDになった場合、勝手にFREEにせず診断用に保持する。source破損やglobal reset後のregistry解放は、前節の未実装制約が残る。
+PLANが残っている状態のCANCELは変更前にOD-STATE-ERRORで拒否する。callerが明示OD-ABORTした後でCANCELする。ABORTは同kindの固定bank・未公開state3・ID0・非activeを先に確認し、公開済みeventを消すcleanupとしては使わない。予期しない途中追加失敗でcandidateがQUEUEDになった場合、勝手にFREEにせず診断用に保持する。source破損やglobal reset後のregistry解放には、後述のOD-ABANDONを使用する。
 
 ## 2719の検証
 
@@ -76,3 +76,17 @@ front FM/OPN/OPT/OPH/OTB、OC、OBの全byteを計画・交換前後で比較し
 専用846 checksをroot/tests両cwdで再実行し、全て終了コード0・0 failures、未知ワード/再定義警告なし。既存OB5436、OC244、OC境界1010も成功。git diff --checkは指摘なし。
 
 独立レビューで、COMMITの変更なしkindがpointer一致のみを再確認し、保持予約の順序を再検査しない欠落を修正した。旧コードではnative0保持のPLAN後にLAST-AT=1へ進めたCOMMITが終了コード0相当で成功することを、再現出力 0 で確認した。修正後は保持予約にもstamp/class/deviceのSCHED-ORDER-CHECKを行い、過去occurrence・同時刻class/device逆行では候補・旧queueを保持してpoison/STOPする。timerのみ変更してnativeを保持する場合も対象。LAST raw0 class1→保持native0 class2は合法で、NOW100000より前でも新eventを追加せず保持する。最終905 checksを両cwdで再実行し0 failuresを確認した。
+
+## 2722：global reset後のowner-side放棄
+
+`OD-ABANDON ( od -- )` は通常取消を成功扱いにするAPIではない。SCHED-IDLE（CPU/SCHED非実行）、正しいself marker、OD guard非busy、registry登録、**SCHED-STOP済みまたはSCHED-NOTREADY**、**全E-COUNT=0**を全て変更前に確認する。自eventに限らずforeign eventが1件でも残ると拒否する。global reset成功後はREADY/非STOPへ戻るため、明示STOPしてから実行する。global reset失敗のNOTREADY状態でも実行でき、終了時はSTOPとなる。
+
+OC/OB/source pointerを一切dereferenceせず、driver自身の固定4bank・OPH scratch・plan fields・active pointerを清掃してregistryを解除し、READY0/POISONとする。壊れたactive/candidate pointerや未知IDを辿らず、E-CANCELも呼ばない。初発ERRORが非0ならPOISON bitにかかわらず元error/CLK/IDを保持する。初発errorがなければ−9325 OD-ABANDONED、CLK−1/ID0という専用診断を記録し、取消成功や配送完了のIDを創作しない。unregistered状態への繰返しABANDONは変更前に拒否する。
+
+旧OC/OB/frontの内容、他controllerの保存IDやready状態は修復しない。registryの他driverを解除せず、list unlinkに必要な前driverのLINKだけを更新する。旧sourceの生存・再初期化・破棄はmachine側が各ownerの契約に従って調整する。全queue空だけで他controllerまで復旧したという意味ではない。
+
+放棄後は旧driver領域を破棄できる。同じ領域を再利用する場合、既存OD-INITのcold条件と新OC generation/backend identityを引き続き要求する。GENとcached identityは放棄時に保持し、同source identityでのSTARTや再INITを再開経路にしない。新cold epochでOC/OB/frontをそれぞれ明示再構築してからOD-INIT/STARTする。sourceが壊れたままでも使える診断は、driver自身だけを読むOD-ERROR@/ERROR-CLOCK@/ERROR-ID@/POISONED?に限る。OD-DAC@やNEXT getterは旧sourceへアクセスするため、その状態では呼ばない。
+
+専用試験 `tests/audio/opn-driver-lifecycle.fs` は2280 checks、0 failures。reset成功/initializer失敗NOTREADY、STOP/queue空/guard/self/registry条件、全固定bank/scratch清掃、known-POPPED・未知ID・plan/candidate放棄、sourceとactive/candidate pointer−1を辿らない解除、初発error保持、全borrowed byte不変、foreign eventの拒否、foreign registry保持、新cold epoch再構築と旧ID非再利用を検証する。試験のglobal resetとsource再構築は人工fixtureであり、実GUIやhost音声の再起動を確認した結果ではない。
+
+メインも2280 checksをroot/tests両cwd、予約905/OB5436/OC244/境界1010を再実行して0 failures、未知語・再定義警告なしを確認した。独立レビューでも事前検査・固定領域のみの清掃・診断保持・registry解放の整合を確認した。
