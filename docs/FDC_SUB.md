@@ -1,6 +1,6 @@
 # SUB FDC port・level IRQ接続
 
-2686の`src/fdc-sub.fs`は標準PC80S31のFA IN（MSR）、FB IN/OUT（FIFO）と、FDC level→SUB IRQを接続する。2694で非同期READY pollの単体所有とHALT中IRQ配送、2695でport/coordinatorとの同居、2701でlost IDの明示復旧を追加した。2710で容量・serial・取消境界を確認し、残る段階別throwは2711、停止/reset/時刻上限は2703（親2696/2687）。clock8MHz/SUB4MHz、固定ACK00の出典と所有API方針は[FDC_SUB_DESIGN](FDC_SUB_DESIGN.md)。新規Forth glueは独自MIT。F8 motorは2439、TCは2442であり、この段階では実装していない。
+2686の`src/fdc-sub.fs`は標準PC80S31のFA IN（MSR）、FB IN/OUT（FIFO）と、FDC level→SUB IRQを接続する。2694で非同期READY pollの単体所有とHALT中IRQ配送、2695でport/coordinatorとの同居、2701でlost IDの明示復旧を追加した。2710で容量・serial・取消、2711で段階別throwを確認し、停止/reset/時刻上限は2703へ残す（親2696/2687）。clock8MHz/SUB4MHz、固定ACK00の出典と所有API方針は[FDC_SUB_DESIGN](FDC_SUB_DESIGN.md)。新規Forth glueは独自MIT。F8 motorは2439、TCは2442であり、この段階では実装していない。
 
 `PC88-FDC-SUB` vocabularyを使用する。callerは有効なFDC/IRQ/Senseを構築・Sense BINDし、CPUとIOを初期化する。標準`SUB-MEMORY-MAP`が設定する`SUB-FIXED-ACK`が必要。人工CPU fixtureは同じxtを明示設定できる。POWER-ONだけのcallback0/BUS-BYTE FFやforeign ACKを00扱いして上書きしない。
 
@@ -137,3 +137,19 @@ serial上限とorder cursorは、自然時間の到達ではなく境界を注�
 容量fixtureのforeign eventはtest自身のdummy callbackと整数payloadだけで、testが全recordを照合した後にfixture queueを明示清掃する。本番のforeign controllerのstored ID破棄を許す手順ではない。observerの枠消費・order変更はDEFER実装の人工注入であり、試験末尾で標準observerを戻す。
 
 固定Sigma版/hashは前記と同じ。全13本は既存656974＋poll255＋time125＋boundary4685＝662039 checks、両cwdで失敗0・再定義警告なし。段階別observer/backend throwとlifetime再入は2711、stop/reset/整数上限は2703に残す。F8・seek/media・実ROMは未実施。
+
+## 2711: 通知・backendの段階別例外
+
+`tests/disk/fdc-sub-boundaries.fs`を4685→5370 checksへ拡張した。observer例外はDEFERへの人工注入で、まず標準observerによるCPU line同期を行ってから例外を返す。元の実装を試験ごとに復元する。実hardwareの異常を測った結果ではなく、projectのpostcommit例外契約の検証である。
+
+old pollでthrowする5経路（FA、FB read/write、RESET、READY）では、100usのREADY reason/line/NEXT1124usは確定済みだが、その後のFIFO/controlを実行しない。FIFO入口service clearがthrowするread/writeでは、line低は確定済みで、command byteや既存7byte resultを消費しない。RESET自身のlow通知がthrowする場合は、held/pending clear/NEXT−1まで確定済みとなる。この差を独立した期待値で区別する。
+
+1byte SDS・2byte SIS・7byte resultの最後の再assertがthrowすれば、最後のbyteとCOMMAND復帰は確定済みで、結果位置を戻さない。busyは1byteなら保持し、複数byteなら残1へ移った時点のglobal clearを保持する。転送read/write成功後のSYNC例外では、byte callback1回とrequest clear・line低を保持する。
+
+転送backendがrequestをclearしてからthrowするread/writeでは、後のSYNCなら起こるobserver errorを呼ばず、元backend errorを返す。未同期のhigh cacheも診断情報として残し、正式RECOVERだけでは変わらず、callerの明示SYNCで低へ戻る。full commandのpublish前・publish後・DONE後throwは、それぞれEXEC/no-result・RESULT7・COMMAND/no-resultという確定済み状態と元errorを残す。未接続backendは診断エラーのまま、80Hや成功終了を創作しない。backend内POSTのobserverが先にthrowすれば、POST reasonは保持し、後続publish/backend errorの文には到達しない。
+
+実POP後のadvance中observer failureは、POP済みID0と確定済み100us reason/line/NEXT1124usを保持して停止する。foreign ACKを実POP時の前段で検出する場合は、clock/reasonへ進む前に保存ID/deadlineを残して停止し、RECOVER後もforeign ACKを変更しない。別eventからの偽FIREは既存poll255 checksの全状態保持を継続して通した。したがって偽装clean reject・実自POP後のproof failure・proof成功後のpostcommit failureを同じ状態として扱わない。
+
+ATTACH/DETACH/POLL START/STOP/RECOVERの全5lifetime APIは、実scheduler observer中と実CPU FIFO observer中の両方で再入を拒否する。前者はadapter再入error、後者は従来のCPU-active −8803を保持する。nested拒否前後のcomponent/CPU/table/queue/予約情報は全byte不変で、正規の外側poll/CPU readは一度だけ完了して正常稼働を続ける。CORE EXECUTING下のbackend通知でも標準observerのreadonly同期は合法なままである。
+
+固定Sigma版/hashは前記と同じ。全13本は既存656974＋poll255＋time125＋boundary5370＝662724 checks、両cwdで失敗0・再定義警告なし。runtime変更は不要だった。停止/reset・2context・時刻上限の統合は2703、F8・seek/media・実ROMは後続へ残す。
