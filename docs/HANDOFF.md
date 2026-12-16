@@ -303,3 +303,11 @@ Linuxは `fuk@192.168.12.12`、macOSは `fuk@192.168.12.16`、両方のrepoは `
 3. 2418のwarm/cold方針と失敗停止の範囲を確定し、子タスクを登録する。確定前に推測でhelperを実装しない。
 4. 依存完了後、2706音源、2703 FDC、2713 CPU計測を担当ファイルを分けて進められる。共有schedulerや所有権APIの変更はメインで調整する。
 5. ルーチン試験の完了と、利用者しか確認できないGUI/音・仕様判断を分けて報告する。Ctrl入力は再び確認待ちへ戻さない。
+
+## 2026-12-16：2772 OC FIRE raw replayと予約交換
+
+2772「OC FIREのraw replayと予約交換を結合検証する」は検証完了。OC-FIRE内をPLAN→OB-REPLAY→COMMITとし、replay例外時はABORT後に元OB errorを再送する。`OD-FIRE-PLAN`はraw OBRからbackendを検証し、registryからdriverを特定してraw予測とtrusted PLANへ接続。公開`OD-PLAN`は従来どおりcore-entry検査を使う。
+
+新規`tests/audio/opn-driver-raw-replay.fs`は81 checks。実OTBのADDRESS45→ADDRESS39→DATA1後のbackend sequence3、address39、TimerA deadline/successor73728、native successor72を確認。順序・容量拒否、停止owner拒否、replay失敗時の元OB-DIVERGED-ERROR保持と候補ABORTを含む。失敗注入は、OCのraw hook内で実`OD-FIRE-PLAN`を実行した後にbackend addressを崩す。最初はテスト定義内で`'`を使っていたため実行時XTが積まれずstack underflowしたが、`[']`へ修正して解消。
+
+関連音声8試験（control245、control-boundaries1010、reservations899、lifecycle2379、delivery8615、boundaries1992、raw-plan112、raw-replay81）は計15,333 checks、全て0 failures。PowerShellからtests/audio cwdとrepository root cwdの両方で実行し、計30,666 checks成功。実ROM/host音声/実機音声は未実施。HEADは2771の`a0d77e4cab13887eee7e131f38d1e699ff151263`で、2772のcommit/pushとtque更新は未実施。

@@ -154,3 +154,11 @@ CANCEL失敗診断もnative bank0固定から、固定4bank内の安全な診断
 OC driver接続、独立ymfm原本とのdriver統合比較、host PCM、実ROM、実機音声・3OS GUI、自然時間の長時間運転はこの結合試験の対象外。
 
 メインで新規boundaries1992とdelivery8615/予約905/lifecycle2280をroot/tests両cwd、OB5436/OC244/境界1010/OPH29017/OPT249/OTB1701をrootから再検証し、全て0 failures・未知語/再定義警告なし。root全10本は計51449 checks。独立レビューでも全取消前のqueue監査、POPPED清掃の維持、安全な診断取得と新境界の整合を確認した。
+
+## OC raw後の自動予約交換（2772）
+
+OC-FIREはCOMMITTED slotとbackendを検証した後、driver所有時にraw OBR recordで`OD-FIRE-PLAN`を呼び、候補予約を用意してから`OB-REPLAY`を実行する。成功した場合だけ`OD-COMMIT`し、slotを解放する。owner0は従来のmanual replay経路を通る。recordのOB pointerからOD-REGISTRYを照合してdriverを特定し、記録をbackend検証してからscalar予測とtrusted planを行う。
+
+OB-REPLAYが失敗した場合は`OD-ABORT`を呼び、ABORT側の例外は抑えて最初のOB errorを再送する。OC-FIREはAPPLYING slotをFAULTにし、controllerをpoison/STOPする。`tests/audio/opn-driver-raw-replay.fs`で実OTBのADDRESS45→ADDRESS39→DATA1、timer/native後継、時刻順序拒否、queue容量拒否、停止driver拒否を検証する。失敗注入ではrawからOD候補を計画した後、replay hookでbackendのaddressを変更し、元のOB-DIVERGED-ERROR、未更新sequence、ABORT済み候補の解放を確認する。
+
+2772関連の音声8試験は合計15,333 checks、0 failures。実ROM、host音声、実機音声はこの検証に含まない。

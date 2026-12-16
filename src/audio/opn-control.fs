@@ -280,13 +280,23 @@ DEFER (OC-DRIVER-HEALTH?)
  slot OCS>POPPED + @ OR IF OC-PAYLOAD-ERROR THROW THEN
  E-COUNT @ 0 ?DO I E-ENTRY E-SERIAL + @ id = IF OC-PAYLOAD-ERROR THROW THEN LOOP
  1 slot OCS>POPPED + ! ;
+: (OC-DRIVER-REPLAY) { slot record backend owner control | error -- }
+ owner IF record control OC>DRIVER-PLAN + @ EXECUTE THEN
+ OC-APPLYING slot OCS>STATE + !
+ record backend ['] OB-REPLAY CATCH DUP IF >R 2DROP R> THEN TO error
+ error IF
+  owner IF owner control OC>DRIVER-ABORT + @ CATCH DUP IF >R DROP DROP R> DROP ELSE DROP THEN THEN
+  error THROW
+ THEN
+ owner IF owner control OC>DRIVER-COMMIT + @ EXECUTE THEN ;
 : (OC-FIRE) { at slot control -- }
  at slot control OC-DISPATCH-PROOF control OC-MUTABLE
  control OC-ATTACHED? 0= IF OC-STATE-ERROR THROW THEN
  1 control OC>GUARD + ! control (OC-DRIVER-HEALTH?) 0= IF OC-POISON-ERROR THROW THEN control OC-SOURCE-CHECK
  slot OCS>STATE + @ OC-COMMITTED <> IF OC-PAYLOAD-ERROR THROW THEN
- slot control OC-REPLAY-CHECK OC-APPLYING slot OCS>STATE + !
- slot OCS>RECORD + control OC-BACKEND@ OB-REPLAY slot /OC-SLOT ERASE ;
+ slot control OC-REPLAY-CHECK
+ slot slot OCS>RECORD + control OC-BACKEND@ control OC-DRIVER-OWNER@ control (OC-DRIVER-REPLAY)
+ slot /OC-SLOT ERASE ;
 : OC-FIRE { at slot | control error -- }
  slot 0= IF OC-PAYLOAD-ERROR THROW THEN slot OCS>OWNER + @ OC-CHECK TO control
  control OC>GUARD + @ IF OC-REENTRY-ERROR THROW THEN

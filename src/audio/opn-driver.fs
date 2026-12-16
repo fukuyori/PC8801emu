@@ -228,11 +228,14 @@ DEFER OD-STOP
  4 TO flags change-t IF flags 1 OR TO flags timer IF 0 timer-at timer-stamp 0 timer od OD-CANDIDATE! THEN THEN
  change-n IF flags 2 OR TO flags native IF 1 native-at native-stamp index native od OD-CANDIDATE! THEN THEN
  timer od OD>PLAN-TIMER + ! native od OD>PLAN-NATIVE + ! adds od OD>PLAN-ADDS + ! flags od OD>PLAN-FLAGS + ! ;
-: OD-PLAN { timer-at native-at index od | error -- }
- od OD-CORE-ENTRY od OD>READY + @ 2 <> od OD>POISON + @ OR od OD>PLAN-FLAGS + @ OR IF OD-STATE-ERROR THROW THEN
+: (OD-PLAN-TRUSTED) { timer-at native-at index od | error -- }
+ od OD-CHECK DROP od OD>GUARD + @ IF OD-REENTRY-ERROR THROW THEN
+ od OD>READY + @ 2 <> od OD>POISON + @ OR od OD>PLAN-FLAGS + @ OR IF OD-STATE-ERROR THROW THEN
  od ['] OD-OLD-PREFLIGHT CATCH DUP IF NIP THEN TO error
  error IF error od OD-DIAGNOSTIC-BANK od OD-FAULT error THROW THEN
  timer-at native-at index od (OD-PLAN) ;
+: OD-PLAN { timer-at native-at index od -- }
+ od OD-CORE-ENTRY timer-at native-at index od (OD-PLAN-TRUSTED) ;
 : OD-PLAN-CLEAR { od -- }
  0 od OD>PLAN-TIMER + ! 0 od OD>PLAN-NATIVE + ! 0 od OD>PLAN-FLAGS + ! 0 od OD>PLAN-ADDS + ! ;
 : OD-ABORT { od | bank -- }
@@ -390,6 +393,19 @@ ONLY FORTH ALSO PC88-FM ALSO PC88-TIME ALSO PC88-OPN ALSO PC88-OPN-TIMER-TIME AL
  od OD-CHECK DROP
  operation value address at od ['] (OD-RAW-PREDICT) CATCH TO error
  error IF od OD>SCRATCH + /OPH ERASE error THROW THEN ;
+: (OD-FIND-BACKEND) { backend | cursor -- od }
+ OD-REGISTRY @ TO cursor BEGIN cursor WHILE
+ cursor OD>BACKEND + @ backend = IF cursor EXIT THEN cursor OD>LINK + @ TO cursor
+ REPEAT OD-STATE-ERROR THROW ;
+: OD-FIRE-PLAN { record | od ob operation value address at timer native index -- }
+ record OBR>OWNER + @ TO ob ob (OD-FIND-BACKEND) TO od
+ od OD-CHECK DROP od OD>GUARD + @ IF OD-REENTRY-ERROR THROW THEN od OD-SOURCE
+ od OD>READY + @ 2 <> od OD>POISON + @ OR od OD>PLAN-FLAGS + @ OR IF OD-STATE-ERROR THROW THEN
+ od OD-BACKEND@ TO ob record ob OB-RECORD-CHECK
+ record OBR>OPERATION + @ TO operation record OBR>VALUE + @ TO value
+ record OBR>ADDRESS + @ TO address record OBR>CLOCK + @ TO at
+ operation value address at od OD-RAW-PREDICT TO index TO native TO timer
+ timer native index od (OD-PLAN-TRUSTED) ;
 : (OD-TIMER-DELIVER) { bank od | at ob timer scratch a b next-timer next-native index native -- }
  od OD-OLD-PREFLIGHT bank ODP>CLOCK + @ TO at od OD-BACKEND@ TO ob ob OB-TIMER@ TO timer
  timer OPT-NEXT-DUE at <> IF OD-PROOF-ERROR THROW THEN at ob OB-TIME-CHECK
@@ -452,7 +468,7 @@ SET-ORDER SET-CURRENT
  0 od OD>READY + ! TRUE od OD>POISON + ! od OD-UNREGISTER SCHED-STOP ;
 : (OD-BIND) { od | control -- }
  od OD>CONTROL + @ TO control
- od ['] OD-PLAN ['] OD-COMMIT ['] OD-ABORT control OC-DRIVER! ;
+ od ['] OD-FIRE-PLAN ['] OD-COMMIT ['] OD-ABORT control OC-DRIVER! ;
 : (OD-STOP) { error clock id od | control -- }
  od OD>CONTROL + @ TO control
  error clock id od control ['] OC-DRIVER-STOP! CATCH DUP IF
@@ -466,7 +482,7 @@ SET-ORDER SET-CURRENT
  driver OD>MARK + @ driver <> driver OD>CONTROL + @ control <> OR
  driver OD>READY + @ 2 <> OR driver OD>POISON + @ OR
  control OC>MARK + @ control <> OR control OC>DRIVER-OWNER + @ owner <> OR
- control OC>DRIVER-PLAN + @ ['] OD-PLAN <> OR control OC>DRIVER-COMMIT + @ ['] OD-COMMIT <> OR
+ control OC>DRIVER-PLAN + @ ['] OD-FIRE-PLAN <> OR control OC>DRIVER-COMMIT + @ ['] OD-COMMIT <> OR
  control OC>DRIVER-ABORT + @ ['] OD-ABORT <> OR control OC>READY + @ 2 <> OR control OC>POISON + @ OR
  driver OD>BACKEND + @ TO backend control OC>BACKEND + @ backend <> OR
  backend OB>MARK + @ backend <> OR backend OB-EPOCH@ driver OD>EPOCH + @ <> OR
