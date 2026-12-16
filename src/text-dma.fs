@@ -3,6 +3,7 @@
 [UNDEFINED] PC88-MEMORY [IF] INCLUDE ./memory.fs [THEN]
 [UNDEFINED] PC88-CRTC [IF] INCLUDE ./crtc.fs [THEN]
 [UNDEFINED] PC88-DMA [IF] INCLUDE ./dma.fs [THEN]
+[UNDEFINED] PC88-DMA-TRACE-BUILD [IF] FALSE CONSTANT PC88-DMA-TRACE-BUILD [THEN]
 BASE @ DECIMAL
 VOCABULARY PC88-TEXT-DMA
 ALSO PC88-CPU ALSO PC88-MEMORY ALSO PC88-CRTC ALSO PC88-DMA ALSO PC88-TEXT-DMA DEFINITIONS
@@ -28,7 +29,14 @@ $54444D41 CONSTANT TEXT-DMA-MAGIC
 : TEXT-DMA-CHECK ( context -- context )
  DUP 0= IF TEXT-DMA-STATE-ERROR THROW THEN
  DUP TD>MAGIC + @ TEXT-DMA-MAGIC <> IF TEXT-DMA-STATE-ERROR THROW THEN ;
+PC88-DMA-TRACE-BUILD [IF]
+VARIABLE TD-TRACE-BUSY FALSE TD-TRACE-BUSY !
+DEFER TD-BYTE-OBSERVER
+: (NO-TD-BYTE-OBSERVER) ( address transfer terminal source row -- ) 2DROP 2DROP DROP ;
+' (NO-TD-BYTE-OBSERVER) IS TD-BYTE-OBSERVER
+[THEN]
 : TEXT-DMA-INIT { crtc dma buffer capacity context -- }
+ [ PC88-DMA-TRACE-BUILD ] [IF] TD-TRACE-BUSY @ IF -9343 THROW THEN [THEN]
  context 0= capacity 0< OR capacity 0<> buffer 0= AND OR IF TEXT-DMA-ARGUMENT-ERROR THROW THEN
  crtc CRTC-CHECK DROP dma DMA-CHECK DROP
  context /TEXT-DMA ERASE TEXT-DMA-MAGIC context TD>MAGIC + !
@@ -48,6 +56,42 @@ $54444D41 CONSTANT TEXT-DMA-MAGIC
  TEXT-DMA-EFFECTIVE-TYPE DUP 0= SWAP 2 = OR 0= IF TEXT-DMA-TRANSFER-ERROR THROW THEN ;
 : TEXT-DMA-UNDERFLOW ( context -- )
  TD>CRTC + @ CRTC-U SWAP CRTC-STATUS-SET ;
+PC88-DMA-TRACE-BUILD [IF]
+: (TD-TRACE-ROW) ( bytes context -- count complete )
+ TEXT-DMA-CHECK { bytes context | crtc dma address transfer terminal performed -- }
+ bytes 0< IF TEXT-DMA-ARGUMENT-ERROR THROW THEN
+ bytes context TD>CAPACITY + @ > IF TEXT-DMA-CAPACITY-ERROR THROW THEN
+ context TD>CRTC + @ CRTC-CHECK TO crtc context TD>DMA + @ DMA-CHECK TO dma
+ \ Reject an initially invalid transfer before changing the old row or devices.
+ bytes 0<> crtc CRTC-STATUS-PEEK CRTC-VE AND 0<> AND 2 dma DMA-ENABLED? AND IF
+  dma TEXT-DMA-TYPE-CHECK
+ THEN
+ 0 context TD>SIZE + ! bytes context TD>REQUESTED + !
+ TD-COMPLETE context TD>REASON + ! FALSE context TD>TC-SEEN + !
+ bytes 0= IF 0 TRUE EXIT THEN
+ crtc CRTC-STATUS-PEEK CRTC-VE AND 0= IF
+  TD-DISPLAY-OFF context TD>REASON + ! 0 FALSE EXIT
+ THEN
+ BEGIN context TD>SIZE + @ bytes < WHILE
+  2 dma DMA-ENABLED? 0= IF
+   TD-DMA-DISABLED context TD>REASON + ! context TEXT-DMA-UNDERFLOW
+   context TD>SIZE + @ FALSE EXIT
+  THEN
+  dma TEXT-DMA-EFFECTIVE-TYPE DUP 0= SWAP 2 = OR 0= IF
+   TD-BAD-TRANSFER context TD>REASON + ! context TEXT-DMA-UNDERFLOW TEXT-DMA-TRANSFER-ERROR THROW
+  THEN
+  2 dma DMA-STEP TO performed TO terminal TO transfer TO address
+  address TEXT-DMA-READ context TD>BUFFER + @ context TD>SIZE + @ + C!
+  1 context TD>SIZE + +!
+  terminal IF TRUE context TD>TC-SEEN + ! THEN
+  address transfer terminal HIGH-MEMORY @ address $F000 >= AND 0<> 1 AND context TD-BYTE-OBSERVER
+ REPEAT
+ context TD>SIZE + @ TRUE ;
+ : TEXT-DMA-ROW { bytes context | error -- count complete }
+ TD-TRACE-BUSY @ IF -9343 THROW THEN TRUE TD-TRACE-BUSY !
+ bytes context ['] (TD-TRACE-ROW) CATCH DUP IF >R 2DROP R> THEN TO error
+ FALSE TD-TRACE-BUSY ! error THROW ;
+[ELSE]
 : TEXT-DMA-ROW ( bytes context -- count complete )
  TEXT-DMA-CHECK { bytes context | crtc dma address transfer terminal performed -- }
  bytes 0< IF TEXT-DMA-ARGUMENT-ERROR THROW THEN
@@ -77,5 +121,6 @@ $54444D41 CONSTANT TEXT-DMA-MAGIC
   terminal IF TRUE context TD>TC-SEEN + ! THEN
  REPEAT
  context TD>SIZE + @ TRUE ;
+[THEN]
 PREVIOUS PREVIOUS PREVIOUS PREVIOUS PREVIOUS DEFINITIONS
 BASE !

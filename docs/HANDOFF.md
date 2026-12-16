@@ -27,6 +27,8 @@
 
 2713は `src/z80/bus-trace.fs`、`tests/z80/bus-trace.fs`、`docs/BUS_TRACE.md` を追加。メインレビューで別active領域へのPOP出力の変更前拒否を補強し、110 checks両cwd、observer168、通常/debug core各2802をメインで成功確認した。満杯は先頭を保持し欠落数を飽和加算する。CPU本体/ABI/vendor変更なし。2714 DMA markerと2715結合は未実施。
 
+2713は `010097a` でpush/remote一致後にtque完了。2714は調査で30分超と判明し、2720手動traceと2721 frame-end batch接続へ分割。2721は2720完了に依存。2720はCPUと独立したcompiletime opt-inを追加し、通常ROWをverbatim保持。新規57 checks両cwd、既存DMA1791/CRTC DMA125/TEXT3152794/frame188（後ろ3本は通常/debug両方）をメインで成功確認。frame batch時刻・2715 CPU/DMA結合は未実施。
+
 以下は2026-12-15時点の引継ぎ記録であり、上の更新と区別する。
 
 ---
