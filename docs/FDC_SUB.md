@@ -157,3 +157,16 @@ ATTACH/DETACH/POLL START/STOP/RECOVERの全5lifetime APIは、実scheduler obser
 ## 2702：容量・段階別例外の統合受け入れ
 
 2026-12-16、Windowsメインが2710・2711の差分と所有・取消・例外処理を照合し、固定Sigmaで全FDC13本662724 checksをリポジトリ直下と `tests/` の両cwdから再実行した。全て終了コード0・0 failures、未知ワード・再定義警告なし。2710の容量/serial/order/cancelと2711の段階別throwの受け入れを満たす。コミットは2710 `2ed0c7a`、2711 `20ee734`。runtime追加変更は不要だった。親2696の停止/reset/2context/整数上限は2703で検証するため、2696とその上位はまだ完了にしない。
+
+## 2703：停止・global reset・時刻上限
+
+`tests/disk/fdc-sub-lifecycle.fs` の200 checksで既存runtimeのlifecycleを検証した。新しいmachine reset helperや自動復旧APIは追加していない。
+
+- `SCHED-STOP`中のSTEP/RUNは両CPU、FDC/Sense/IRQ、全queue byte、保存ID/期限/serialを保持する。CONTINUE後も元の100us→1124us位相から一度だけ配送する。FDCの直後の同時刻eventが停止した場合、後続foreign eventはpayloadを保持したまま再開後に一度だけ配送される。
+- 2組のFDC/IRQ/SenseをSTOP→DETACH→ATTACHで切り替え、unit0/unit1のreasonとreleaseに基づく期限が混在しない。最初のcontextへ戻したときもその保存済みfuture phaseを使う。
+- FDC pollと実OPN controlのraw予約を同じqueueへ置く。global reset前にFDC STOP、OC-CANCEL、FDC DETACHをそれぞれ実行すると、両ownerが保留なしのままCPUの新epochへ移行する。serialは戻らず、旧callbackは配送されない。initializer例外でも解除済み状態と元errorを保持し、READY=falseからCONTINUEだけでは復帰しない。
+- 逆にownerを解除せずglobal resetすると、queueだけが空になり保存IDは残る。FDC RECOVERが旧ID/期限を返してもOC全byteと使用slotは保持される。これは他ownerの復旧まで完了した状態ではない。試験末尾では旧OCの診断領域を保持し、processを終了する。
+- 通常CPU進行100msで98回のpollと次期限100452000nsを確認した。別の人工fixtureではSUB時刻を10^18nsへ注入し、lazy portの位相計算と後続1件だけの予約を確認した。整数上限より約10us前の、SUBで表現可能な時刻へ両CPUとIRQ時刻を注入したfixtureでは実scheduler POP後にNEXT=-1、ID0、active/disarmedとなる。overflowする後続eventや負時刻を作らない。これは自然時間で巨大な期間を実行した測定ではない。
+- CPUより未来のRESET/READY、負時刻のRESETは旧ID取消前に拒否し、全snapshotを保持する。
+
+Windows PowerShell、固定Sigma0.15.3（前記SHA256）でFDC全14本**662924 checks**、scheduler control80、OPN control244・境界1010、計664258 checksをリポジトリ直下と `tests/` の各cwdで実行した。全て終了コード0・0 failures、未知ワード・再定義警告なし、data stack空。`git diff --check`も成功。実ROM、seek/media、F8 motor/TC、他の全機器を含む完成machineのresetは検証範囲に含めない。
