@@ -25,6 +25,21 @@ try {
         throw "Headless runner tests failed or did not complete (exit $headlessExit)."
     }
 
+    $runOutput = & $sigmaExecutable 'tests/cli/run.fs' 2>&1
+    $runExit = $LASTEXITCODE
+    $runOutput | ForEach-Object { Write-Host $_ }
+    if ($runExit -ne 0 -or -not ($runOutput -match '^\d+ checks, 0 failures\s*$')) {
+        throw "CLI headless diagnostics tests failed or did not complete (exit $runExit)."
+    }
+    $runText = $runOutput -join [Environment]::NewLine
+    foreach ($diagnostic in @(
+        'ERROR code=-4567\s+CPU=MAIN PC=6\s+CYCLES=29\s+TIME_NS=\d+',
+        'IO CPU=MAIN PC=2\s+CYCLES=7\s+IN PORT=65312\s+VALUE=165',
+        'IO CPU=MAIN PC=4\s+CYCLES=18\s+OUT PORT=42273\s+VALUE=165'
+    )) {
+        if ($runText -notmatch $diagnostic) { throw "Headless diagnostics output is missing pattern: $diagnostic" }
+    }
+
     $helpOutput = & $sigmaExecutable 'tests/cli/argv-probe.fs' '--help' 2>&1
     $helpExit = $LASTEXITCODE
     $helpOutput | ForEach-Object { Write-Host $_ }
