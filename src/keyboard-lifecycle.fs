@@ -17,7 +17,8 @@ ALSO PC88-HOST-WINDOW ALSO PC88-KEYBOARD-LIFECYCLE DEFINITIONS
 6 CELLS CONSTANT KL>PUMP 7 CELLS CONSTANT KL>IO 8 CELLS CONSTANT KL>WINDOW
 9 CELLS CONSTANT KL>GENERATION 10 CELLS CONSTANT KL>STAGE
 11 CELLS CONSTANT KL>BUSY 12 CELLS CONSTANT KL>ERROR
-13 CELLS CONSTANT /KEYBOARD-LIFECYCLE
+13 CELLS CONSTANT KL>OLD-SINK
+14 CELLS CONSTANT /KEYBOARD-LIFECYCLE
 /KEYBOARD-LIFECYCLE CONSTANT /KL
 : KL-CHECK ( lifecycle -- lifecycle ) DUP 0= IF KL-STATE-ERROR THROW THEN
  DUP KL>MARK + @ OVER <> IF KL-STATE-ERROR THROW THEN ;
@@ -69,6 +70,8 @@ ALSO PC88-HOST-WINDOW ALSO PC88-KEYBOARD-LIFECYCLE DEFINITIONS
  input KI>FRONT + @ lifecycle KL>FRONT + ! input KI>BACKEND + @ lifecycle KL>BACKEND + !
  host lifecycle KL>HOST + ! native lifecycle KL>NATIVE + ! pump lifecycle KL>PUMP + !
  binding lifecycle KL>IO + ! window lifecycle KL>WINDOW + ! input KI>GENERATION + @ lifecycle KL>GENERATION + !
+ input KI>HOST + @ host = KI-BINDING @ input = AND host KH>SINK + @ ['] KI-SINK = AND
+ IF input KI>OLD-SINK + @ ELSE host KH>SINK + @ THEN lifecycle KL>OLD-SINK + !
  lifecycle KL-LINKS 1 lifecycle KL>STAGE + ! ;
 : KL-SLOT-PROOF { slot input | record -- }
  slot KS>OWNER + @ input <> slot KS>GENERATION + @ input KI>GENERATION + @ <> OR
@@ -95,4 +98,51 @@ ALSO PC88-HOST-WINDOW ALSO PC88-KEYBOARD-LIFECYCLE DEFINITIONS
  lifecycle KL-LINKS lifecycle KL-PENDING-PROOF
  TRUE lifecycle KL>BUSY + ! lifecycle ['] (KL-DEARM) CATCH DUP IF NIP THEN TO error
  FALSE lifecycle KL>BUSY + ! error IF lifecycle KL>ERROR + @ 0= IF error lifecycle KL>ERROR + ! THEN error THROW THEN ;
+-9355 CONSTANT KL-ABANDONED
+: KL-CACHED-CHECK { lifecycle | input host native pump -- }
+ lifecycle KL-CHECK DROP lifecycle KL>INPUT + @ KI-CHECK TO input
+ lifecycle KL>HOST + @ KH-CHECK TO host lifecycle KL>NATIVE + @ KN-CHECK TO native
+ lifecycle KL>PUMP + @ KIP-CHECK TO pump lifecycle KL>IO + @ KIO-CHECK DROP
+ lifecycle KL>WINDOW + @ HW-CHECK DROP lifecycle KL>FRONT + @ KB-CHECK DROP lifecycle KL>BACKEND + @ KB-CHECK DROP
+ input KI>BUSY + @ host KH>BUSY + @ OR native KN>BUSY + @ OR pump KIP>BUSY + @ OR
+ IF KL-REENTRY-ERROR THROW THEN ;
+: KL-CACHED-DETACH { lifecycle | input host -- }
+ lifecycle KL>INPUT + @ TO input lifecycle KL>HOST + @ TO host
+ 0 lifecycle KL>PUMP + @ KIP>MODE + ! lifecycle KL>IO + @ KIO-DETACH
+ KI-BINDING @ input = IF
+  host KH>SINK + @ ['] KI-SINK = IF lifecycle KL>OLD-SINK + @ host KH>SINK + ! THEN
+  0 KI-BINDING !
+ THEN 0 input KI>HOST + ! FALSE input KI>READY + ! ;
+: (KL-ABANDON) { lifecycle | input -- }
+ lifecycle KL-CACHED-DETACH
+ lifecycle KL>INPUT + @ TO input
+ input KI>SLOTS + KI-CAPACITY /KEY-NOTIFICATION * ERASE 0 input KI>COUNT + !
+ TRUE input KI>FAILED + ! input KI>LAST-ERROR + @ 0= IF KL-ABANDONED input KI>LAST-ERROR + ! THEN
+ lifecycle KL>ERROR + @ 0= IF input KI>LAST-ERROR + @ lifecycle KL>ERROR + ! THEN
+ 2 lifecycle KL>STAGE + ! ;
+: KL-ABANDON { lifecycle | error -- }
+ SCHED-IDLE lifecycle KL-CHECK DROP lifecycle KL>BUSY + @ IF KL-REENTRY-ERROR THROW THEN
+ SCHED-STOPPED @ 0= E-COUNT @ OR IF KL-PROOF-ERROR THROW THEN lifecycle KL-CACHED-CHECK
+ TRUE lifecycle KL>BUSY + ! lifecycle ['] (KL-ABANDON) CATCH DUP IF NIP THEN TO error
+ FALSE lifecycle KL>BUSY + ! error IF lifecycle KL>ERROR + @ 0= IF error lifecycle KL>ERROR + ! THEN error THROW THEN ;
+: KL-COLD-CHECK { lifecycle | host window -- }
+ lifecycle KL-CACHED-CHECK lifecycle KL>HOST + @ TO host lifecycle KL>WINDOW + @ TO window
+ host KH>SINK + @ IF KL-OWNER-ERROR THROW THEN
+ KI-BINDING @ KIO-BINDING @ OR IF KL-OWNER-ERROR THROW THEN
+ HW-OWNER @ DUP 0<> SWAP window <> AND IF KL-OWNER-ERROR THROW THEN
+ window HW>OPEN + @ HW-OWNER @ window <> AND IF KL-OWNER-ERROR THROW THEN ;
+: (KL-CLOSE) { lifecycle | host native -- }
+ SCHED-STOP
+ lifecycle KL>STAGE + @ 3 < IF
+  lifecycle KL>FRONT + @ KB-RELEASE-ALL lifecycle KL>BACKEND + @ KB-RELEASE-ALL
+  lifecycle KL>HOST + @ TO host host KH>HELD + 32 ERASE host KH>COUNTS + KB-ID-LIMIT CELLS ERASE
+  lifecycle KL>NATIVE + @ TO native native KN>SNAPSHOT + 32 ERASE native KN>OLD + KB-ROWS ERASE
+  3 lifecycle KL>STAGE + !
+ THEN lifecycle KL>WINDOW + @ HW-CLOSE 4 lifecycle KL>STAGE + ! ;
+: KL-CLOSE { lifecycle | error -- }
+ SCHED-IDLE lifecycle KL-CHECK DROP lifecycle KL>BUSY + @ IF KL-REENTRY-ERROR THROW THEN
+ lifecycle KL>STAGE + @ 2 < IF lifecycle KL-DEARM THEN
+ lifecycle KL-COLD-CHECK TRUE lifecycle KL>BUSY + !
+ lifecycle ['] (KL-CLOSE) CATCH DUP IF NIP THEN TO error FALSE lifecycle KL>BUSY + !
+ error IF lifecycle KL>ERROR + @ 0= IF error lifecycle KL>ERROR + ! THEN error THROW THEN ;
 SET-ORDER SET-CURRENT BASE !

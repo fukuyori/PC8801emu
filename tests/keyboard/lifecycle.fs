@@ -92,5 +92,62 @@ CREATE LIFE-SAVED /KL ALLOT VARIABLE OWN-ID VARIABLE FOREIGN-ID
   ['] DEARM CATCH KL-OWNER-ERROR S" corrupted live link rejected using cached references" CHECK SAME-ALL
   original address ! DEARM
  LOOP ;
-TEST-DEARM TEST-FAILED TEST-TAMPER TEST-FOREIGN-HOOKS TEST-GUARDS TEST-FOREIGN-BINDING TEST-INIT-AND-IDLE TEST-CACHED-LINKS TEST-LOST
+VARIABLE CLOSE-CALLS VARIABLE CLOSE-ERROR
+: MOCK-CLOSE ( -- ) 1 CLOSE-CALLS +! CLOSE-ERROR @ THROW ;
+: WINDOW-FIXTURE ( -- )
+ 0 CLOSE-CALLS ! 0 CLOSE-ERROR ! ['] MOCK-CLOSE IS HW-NATIVE-CLOSE
+ WINDOW HW-OWNER ! TRUE WINDOW HW>OPEN + ! FALSE WINDOW HW>CLOSED + ! ;
+: CLOSE-LIFE ( -- ) LIFE KL-CLOSE ;
+: ABANDON-LIFE ( -- ) LIFE KL-ABANDON ;
+: TEST-COLD-CLOSE ( -- )
+ FRESH WINDOW-FIXTURE ADD-KEY KB-KANA FRONT KB-PRESS KB-CAPS BACKEND KB-PRESS
+ 1 HOST KH>HELD + C! 7 HOST KH>COUNTS + KB-A CELLS + ! TRUE HOST KH>FAILED + ! -7788 HOST KH>LAST-ERROR + !
+ CLOSE-LIFE LIFE KL-STAGE@ 4 S" cold close completes" CHECK CLOSE-CALLS @ 1 S" native close exactly once" CHECK
+ HW-OWNER @ 0 S" successful close releases owner" CHECK WINDOW HW>OPEN + @ FALSE S" window marked closed" CHECK
+ 16 0 DO I FRONT KB-ROW@ 255 S" cold front OFF" CHECK I BACKEND KB-ROW@ 255 S" cold backend OFF" CHECK LOOP
+ HOST KH>HELD + C@ 0 S" host held cleared" CHECK HOST KH>COUNTS + KB-A CELLS + @ 0 S" host counts cleared" CHECK
+ HOST KH>LAST-ERROR + @ -7788 S" failed host original diagnostic retained" CHECK
+ CLOSE-LIFE CLOSE-CALLS @ 1 S" repeated close does not repeat native close" CHECK ;
+: TEST-CLOSE-RETRY ( -- )
+ FRESH WINDOW-FIXTURE ADD-KEY -7786 CLOSE-ERROR !
+ ['] CLOSE-LIFE CATCH -7786 S" close original error propagated" CHECK
+ LIFE KL-STAGE@ 3 S" close failure retains cold OFF stage" CHECK LIFE KL-ERROR@ -7786 S" initial close error recorded" CHECK
+ HW-OWNER @ WINDOW S" failed close retains owner" CHECK WINDOW HW>OPEN + @ TRUE S" failed close keeps explicit retry resource" CHECK
+ LIFE KL>BUSY + @ 0 S" failed close cleans guard" CHECK LINPUT KI-PENDING 0 S" failed close does not replay canceled pending" CHECK
+ -7787 CLOSE-ERROR ! ['] CLOSE-LIFE CATCH -7787 S" explicit second close error reported" CHECK
+ LIFE KL-ERROR@ -7786 S" later error does not replace first error" CHECK
+ 0 CLOSE-ERROR ! CLOSE-LIFE CLOSE-CALLS @ 3 S" successful explicit third attempt" CHECK
+ LIFE KL-ERROR@ -7786 S" past close error remains pure diagnostic after success" CHECK HW-OWNER @ 0 S" retry success releases owner" CHECK ;
+: TEST-COLD-FOREIGN ( -- )
+ FRESH WINDOW-FIXTURE ADD-KEY ['] FOREIGN-SINK HOST KH>SINK + ! HOST HOST-SAVED /KEYBOARD-HOST MOVE
+ ['] CLOSE-LIFE CATCH KL-OWNER-ERROR S" foreign host sink blocks cold clear and close" CHECK
+ HOST /KEYBOARD-HOST HOST-SAVED /KEYBOARD-HOST COMPARE 0 S" foreign-owned host remains untouched" CHECK
+ KB-A FRONT KB-HELD? TRUE S" foreign-owned front retained" CHECK CLOSE-CALLS @ 0 S" foreign host prevents close" CHECK
+ LIFE KL-STAGE@ 2 S" completed dearm prefix retained" CHECK 0 HOST KH>SINK + ! CLOSE-LIFE
+ FRESH WINDOW-FIXTURE 123 HW-OWNER !
+ ['] CLOSE-LIFE CATCH KL-OWNER-ERROR S" foreign window owner blocks close" CHECK HW-OWNER @ 123 S" foreign window owner preserved" CHECK
+ WINDOW HW-OWNER ! CLOSE-LIFE ;
+: TEST-ABANDON ( -- )
+ FRESH SAVE-ALL ['] ABANDON-LIFE CATCH KL-PROOF-ERROR S" empty queue without STOP is not enough for abandon" CHECK SAME-ALL
+ FRESH WINDOW-FIXTURE ADD-KEY SAVE-ALL ['] ABANDON-LIFE CATCH KL-PROOF-ERROR S" abandon requires STOP and empty queue" CHECK SAME-ALL
+ SCHED-STOP SAVE-ALL ['] ABANDON-LIFE CATCH KL-PROOF-ERROR S" STOP alone does not authorize abandon queued callback" CHECK SAME-ALL
+ E-RESET -1 LINPUT KI>FRONT + ! -1 LINPUT KI>BACKEND + ! -1 LINPUT KI>HOST + !
+ -1 PUMP KIP>INPUT + ! -1 BINDING KIO>INPUT + ! -1 HOST KH>KEYBOARD + ! -1 NATIVE KN>HOST + !
+ ABANDON-LIFE LIFE KL-STAGE@ 2 S" explicit global-queue-empty abandon completes dearm" CHECK
+ LINPUT KI-PENDING 0 S" abandon discards only absent callback metadata" CHECK LIFE KL-ERROR@ KL-ABANDONED S" abandon distinguished from successful cancellation" CHECK
+ LINPUT KI-FAILED? TRUE S" abandoned input remains diagnostic" CHECK
+ CLOSE-LIFE LIFE KL-STAGE@ 4 S" cached references allow cold close despite broken live links" CHECK
+ FRONT LINPUT KI>FRONT + ! BACKEND LINPUT KI>BACKEND + ! LINPUT PUMP KIP>INPUT + !
+ LINPUT BINDING KIO>INPUT + ! FRONT HOST KH>KEYBOARD + ! HOST NATIVE KN>HOST + ! ;
+: TEST-ABANDON-CACHED-SINK ( -- )
+ FRESH WINDOW-FIXTURE ADD-KEY E-RESET SCHED-STOP
+ -1 LINPUT KI>OLD-SINK + ! ABANDON-LIFE HOST KH>SINK + @ 0 S" abandon restores cached sink without trusting damaged input old-sink" CHECK CLOSE-LIFE
+ FRESH WINDOW-FIXTURE ADD-KEY -7790 LINPUT KI-FAULT E-RESET
+ ['] FOREIGN-SINK HOST KH>SINK + ! HOST HOST-SAVED /KEYBOARD-HOST MOVE ABANDON-LIFE
+ LIFE KL-ERROR@ -7790 S" abandon preserves preexisting source error" CHECK
+ HOST /KEYBOARD-HOST HOST-SAVED /KEYBOARD-HOST COMPARE 0 S" abandon preserves foreign host" CHECK
+ ['] CLOSE-LIFE CATCH KL-OWNER-ERROR S" cold close refuses foreign host after abandon" CHECK
+ LIFE KL-ERROR@ -7790 S" ownership refusal preserves original source diagnostic" CHECK
+ 0 HOST KH>SINK + ! CLOSE-LIFE ;
+TEST-DEARM TEST-FAILED TEST-TAMPER TEST-FOREIGN-HOOKS TEST-GUARDS TEST-FOREIGN-BINDING TEST-INIT-AND-IDLE TEST-CACHED-LINKS TEST-COLD-CLOSE TEST-CLOSE-RETRY TEST-COLD-FOREIGN TEST-ABANDON TEST-ABANDON-CACHED-SINK TEST-LOST
 DEPTH 0 S" lifecycle test stack balanced" CHECK TEST-END BYE
