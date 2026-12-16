@@ -1,4 +1,4 @@
-# OPN driver予約基盤（2718・2719、親2706）
+# OPN driver予約とnative配送（2718・2719・2722・2765）
 
 `src/audio/opn-driver.fs` は独自MITのForth glue。設計は [OPN_DRIVER_DESIGN.md](OPN_DRIVER_DESIGN.md)。固定Sigma・vendor原本を変更しない。
 
@@ -10,7 +10,7 @@
 
 moduleはロード前の検索順・CURRENT・BASEを保存し、正常ロード後に復元する。caller独自vocabularyとHEXのロード試験を行う。
 
-live driverは内部連結registryへ登録する。driver同士の領域重複、同じOC/OBを二つのdriverへ貸すことと、登録中contextの再INITを拒否する。callerは登録中の領域を解放・上書きしてはいけない。pending generationは負値と上限の両方を変更前に拒否する。CANCEL成功時だけregistryから外し、失敗時は残す。callbackは入力payloadをdereferenceせず、registry内driverの固定4bankアドレスとの一致でownerを見つける。
+live driverは内部連結registryへ登録する。driver同士の領域重複、同じOC/OBを二つのdriverへ貸すことと、登録中contextの再INITを拒否する。callerは登録中の領域を解放・上書きしてはいけない。pending generationは負値と上限の両方を変更前に拒否する。通常はCANCEL成功時にregistryから外し、失敗時は残す。global reset後の明示放棄には後述のOD-ABANDONを使う。callbackは入力payloadをdereferenceせず、registry内driverの固定4bankアドレスとの一致でownerを見つける。
 
 `OD-START ( driver -- )` はnative CLK0/stamp0をclass2/device0に1件だけ予約する。容量・serial・scheduler順序・pending generation上限を変更前に検査する。payloadはowner、driver/OC/backend identity、kind、pending generation、元CLK、stamp、event ID、state、期待indexを保持する。E-ADD成功後にQUEUEDを公開する。
 
@@ -18,11 +18,11 @@ live driverは内部連結registryへ登録する。driver同士の領域重複�
 
 `OD-DAC@`、`OD-POISONED?`、`OD-ERROR@`、`OD-ERROR-CLOCK@`、`OD-ERROR-ID@` はpure診断。`OD-NEXT-TIMER@` はtimer停止時−1、`OD-NEXT-NATIVE@` は予約proof付きの元CLKを返す。
 
-## 未接続callback
+## callback接続状況
 
-2707までFM callbackは未接続。実POP proof成功後は **−9329 OD-NOT-CONNECTED-ERROR** でpoison/STOPし、POPPED bankを診断用に保持する。FM/OPT/OPHを進めず、後継eventを創作しない。direct callbackは全保持で拒否する。source identity故障を実POP後に検出した場合も予約を黙って失わず、元errorとIDを保持して停止する。known-POPPED bankは明示CANCELで解放できるが、source identity不整合の自動修復はしない。
+2765でnative callbackを接続した。timer callbackはまだ **−9329 OD-NOT-CONNECTED-ERROR** でpoison/STOPし、POPPED bankを診断用に保持する。未接続timerではFM/OPT/OPHを進めず、後継eventを創作しない。direct callbackは全保持で拒否する。source identity故障を実POP後に検出した場合も予約を黙って失わず、元errorとIDを保持して停止する。known-POPPED bankは明示CANCELで解放できるが、source identity不整合の自動修復はしない。
 
-この中間driverをOCの自動hookへbindしない。raw配送・timer/native clock・host PCMの実装済みという意味ではない。
+この中間driverをOCの自動hookへbindしない。OC raw交換統合・timer clock・host PCMの実装済みという意味ではない。native自動配送だけを接続済みとする。
 
 ## 検証
 
@@ -64,7 +64,7 @@ header17/18CELLが候補pointer、19が計画flags（bit0 timer変更、bit1 nat
 
 PLAN/COMMITはSCHED-READYも確認する。not-readyへ変わったCOMMITでは旧取消前に停止し、候補と旧予約を残す。ABORTは予約を追加しないためnot-readyでも未公開候補だけを清掃できる。
 
-COMMITはsource/全旧予約/候補のidentity・pending generation・元CLK/stamp・order・net容量・exact serialを再確認する。全取消が成功するまで旧bankを再利用せず、全新E-ADDが成功するまでactive pointerを切り替えない。途中失敗で旧新bank・候補・IDを消さず、poison/STOPし、guardを清掃する。後続エラーで初発errorを置き換えない。予約交換の対象はQUEUED旧bankに限り、known-POPPEDの後継予約は2707で追加する。
+COMMITはsource/全旧予約/候補のidentity・pending generation・元CLK/stamp・order・net容量・exact serialを再確認する。全取消が成功するまで旧bankを再利用せず、全新E-ADDが成功するまでactive pointerを切り替えない。途中失敗で旧新bank・候補・IDを消さず、poison/STOPし、guardを清掃する。後続エラーで初発errorを置き換えない。外部OD-PLANの予約交換対象はQUEUED旧bankに限る。2765で正規OD-FIRE内だけのknown-POPPED後継予約を追加した。
 
 PLANが残っている状態のCANCELは変更前にOD-STATE-ERRORで拒否する。callerが明示OD-ABORTした後でCANCELする。ABORTは同kindの固定bank・未公開state3・ID0・非activeを先に確認し、公開済みeventを消すcleanupとしては使わない。予期しない途中追加失敗でcandidateがQUEUEDになった場合、勝手にFREEにせず診断用に保持する。source破損やglobal reset後のregistry解放には、後述のOD-ABANDONを使用する。
 
@@ -90,3 +90,19 @@ OC/OB/source pointerを一切dereferenceせず、driver自身の固定4bank・OP
 専用試験 `tests/audio/opn-driver-lifecycle.fs` は2280 checks、0 failures。reset成功/initializer失敗NOTREADY、STOP/queue空/guard/self/registry条件、全固定bank/scratch清掃、known-POPPED・未知ID・plan/candidate放棄、sourceとactive/candidate pointer−1を辿らない解除、初発error保持、全borrowed byte不変、foreign eventの拒否、foreign registry保持、新cold epoch再構築と旧ID非再利用を検証する。試験のglobal resetとsource再構築は人工fixtureであり、実GUIやhost音声の再起動を確認した結果ではない。
 
 メインも2280 checksをroot/tests両cwd、予約905/OB5436/OC244/境界1010を再実行して0 failures、未知語・再定義警告なしを確認した。独立レビューでも事前検査・固定領域のみの清掃・診断保持・registry解放の整合を確認した。
+
+## 2765：実POP後のnative配送
+
+header21CELLをprivateなPOP bank能力として使用し、22CELLは後続OC接点用に留保する。/OD624を維持する。正規OD-FIREはregistryと実E-POPPED/serial/class/device/queue消失を確認した後だけOD guardを保持し、旧bankをSTATE2としてprivate pipelineへ渡す。public OD-PLAN/COMMITはguard中へ再入できず、外部からPOPPED bankを使えない。
+
+nativeの元CLKまでdriver専用OPH scratchをBEFOREして期待INDEXを照合する。現在のbackend INDEXを直接比較しない。たとえばnative0後のbackend INDEXは1だが、native72直前の期待INDEXは18である。scratch SAMPLE後にNEXT-NATIVEと次の期待INDEXを予測し、全旧proof・容量・serial・generation・範囲・順序をbackend処理前に検査する。old timer pointerはrange/実予約proof確認後にだけ参照し、OPTの将来期限と一致することを確認する。期限<=native元CLKが未処理ならtimer配送を飛ばして計数せず拒否する。
+
+実POP済み旧bankは取消数へ数えず、E-CANCELも呼ばない。新たに取り消すQUEUED bankだけをnet容量へ算入する。実POP証明の済んだbankの反対側へ候補を作り、OB-NATIVE-STEPを元CLKで一度呼ぶ。実後phaseと予測scratchの全bodyを比較し、成功時だけ後継予約をCOMMITする。backendがFMをclockする本体を再実装せず、既存FM-CHIP-STEP/CLOCK→DAC→CAPTUREを使う。
+
+成功・失敗の両方でguard/POP能力/scratchを清掃する。副作用前の予測失敗ではbackend全byteを保持する。実FMの途中例外ではOB-DIVERGEDと既commit phase/元errorを保持し、driverもpoison/STOP、元CLKと実POP IDを保存する。未公開候補を勝手にFREEにせず、再配送・自動再試行しない。復旧はmachineの全queue清掃とOD-ABANDONを含む明示cold再構築による。
+
+専用 `tests/audio/opn-driver-delivery.fs` は8066 checks、0 failures。128回の実native配送を独立direct FM-CHIP-STEPの整数DACと全FM byteで照合し、native0/72以降の期待INDEX・CLK→ns floor・1kind1件・held DACを確認した。満杯queueでは実POPが空けた1枠で後継を予約し、全127foreign payloadを独立照合した。serial/phase ticks/pending generation上限拒否でbackend不変、timer pointer−1のproof拒否、FM途中例外のphase commit保持・初発error保持・guard清掃も検証する。late NOW100000nsから6件の実native POPを進め、元CLK360まで一度ずつ処理し、次CLK432を保持することも確認した。
+
+旧予約試験の「native未接続停止」fixtureは後継serial枯渇に置き換えた。実POP済みbankを保持して停止し、backend不変・明示取消/放棄できるという受け入れの意味は維持する。timer未接続試験は引き続き−9329で停止する。timer/scalar reloadは2766、timer→raw→nativeの総合境界は2767、OC自動交換は2708に残る。実ROM・host音声・独立ymfm oracle比較は未実施。
+
+メインでdelivery8066/予約905/lifecycle2280をroot/tests両cwd、OB5436/OC244/境界1010/OPH29017をrootから再実行し全て0 failures、未知語・再定義警告なし。独立レビューでも正規POP能力、処理前検査、native一回実行、実phase照合、失敗時の初発診断とguard/scratch清掃を確認した。全prescaleとuint32 wrapの総合受け入れは2767に残す。

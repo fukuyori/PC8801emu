@@ -1,5 +1,11 @@
 # PC8801emu 引き継ぎ
 
+## 2026-12-16：2765 native配送の統合
+
+header21の実POP能力とprivate guard下で、元CLKのscratch BEFORE→SAMPLE→後継予測と全事前検査→OB-NATIVE-STEP一回→実phase一致→後継COMMITを接続。/OD624維持。POPPEDを取消数へ数えず、未知timer pointerは参照前に全proofで拒否する。失敗後はguard/能力/scratchを清掃し、backend成功prefixと元error/CLK/実POP IDを保持してSTOPする。
+
+メインdelivery8066/予約905/lifecycle2280両cwd、OB5436/OC244/境界1010/OPH29017成功。独立レビューでも重大不整合なし。通常scale6で128 nativeを独立direct FMの全byteとDACで比較し非0音のheld、fullqueue127foreign、late6実POPも確認した。timer配送2766/全scale・wrap等の総合2767、OC自動交換2708は未着手。詳細 [OPN_DRIVER.md](audio/OPN_DRIVER.md)。
+
 ## 2026-12-16：2764 VRAM wait根拠の調査
 
 2764は [VRAM_WAIT_FINDINGS.md](VRAM_WAIT_FINDINGS.md) に固定MAME/QUASI88と補助記事の事実・未確定・機種差・接続点・追加測定案を記録。メインも原本とローカルsourceを再確認した。指定2参照からSRの正確なVRAM wait値/位相は確定できず、QUASIのfetch近似をVRAM全accessへ拡張する根拠もない。親2465のruntimeは変更せず未完了。近似を採用するなら忠実性方針としてレモンの判断が必要。資料が揃うまで実wait導入を保留することを推奨する。

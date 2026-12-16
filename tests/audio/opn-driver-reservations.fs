@@ -62,13 +62,13 @@ VARIABLE OLD-SERIAL VARIABLE OLD-COUNT VARIABLE FOREIGN-ID VARIABLE PAYLOAD
  FRESH 10 E-SAMPLE 99 ['] DUMMY 123 SCHED-EVENT FOREIGN-ID ! START CANCEL
  E-COUNT @ 1 S" foreign event preserved" CHECK 0 E-ENTRY E-SERIAL + @ FOREIGN-ID @ S" foreign ID preserved" CHECK
  0 E-ENTRY E-PAYLOAD + @ 123 S" foreign payload preserved" CHECK ;
-: TEST-POP ( -- ) FRESH START BACKEND BACKEND-SAVED /OB MOVE
- ['] RUN-ZERO CATCH OD-NOT-CONNECTED-ERROR S" real POP explicitly stops at unconnected callback" CHECK
+: TEST-POP ( -- ) FRESH START BACKEND BACKEND-SAVED /OB MOVE E-LAST-SERIAL @ OLD-SERIAL ! TIME-MAX E-LAST-SERIAL !
+ ['] RUN-ZERO CATCH E-SERIAL-ERROR S" real POP stops before backend on successor serial exhaustion" CHECK
  DRIVER OD-POISONED? TRUE S" fail closed poison" CHECK SCHED-STOPPED @ TRUE S" fail closed stop" CHECK
- DRIVER OD-ERROR@ OD-NOT-CONNECTED-ERROR S" original diagnostic" CHECK
+ DRIVER OD-ERROR@ E-SERIAL-ERROR S" original diagnostic" CHECK
  DRIVER OD>NATIVE + @ ODP>STATE + @ 2 S" known POP retained" CHECK
  E-COUNT @ 0 S" no successor fabricated" CHECK BACKEND /OB BACKEND-SAVED /OB COMPARE 0 S" callback does not advance backend" CHECK
- CANCEL DRIVER OD>NATIVE + @ 0 S" explicit cancel releases known POP metadata" CHECK ;
+ CANCEL DRIVER OD>NATIVE + @ 0 S" explicit cancel releases known POP metadata" CHECK OLD-SERIAL @ E-LAST-SERIAL ! ;
 : INIT-AGAIN ( -- ) CONTROL DRIVER OD-INIT ;
 : INIT-ALIAS ( -- ) CONTROL BACKEND OD-INIT ;
 : INIT-SECOND ( -- ) CONTROL SECOND-DRIVER OD-INIT ;

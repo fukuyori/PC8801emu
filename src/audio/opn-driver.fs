@@ -33,6 +33,7 @@ ALSO PC88-OPN-TIMED-BUS ALSO PC88-OPN-BACKEND ALSO PC88-OPN-CONTROL ALSO PC88-OP
 18 CELLS CONSTANT OD>PLAN-NATIVE
 19 CELLS CONSTANT OD>PLAN-FLAGS
 20 CELLS CONSTANT OD>PLAN-ADDS
+21 CELLS CONSTANT OD>POP-BANK
 23 CELLS CONSTANT OD>LINK
 VARIABLE OD-REGISTRY 0 OD-REGISTRY !
 24 CELLS CONSTANT OD>SCRATCH
@@ -152,9 +153,19 @@ DEFER OD-FIRE
 : OD-ACTIVE-ADDR ( kind od -- address ) OD>TIMER + SWAP CELLS + ;
 : OD-PLAN-ADDR ( kind od -- address ) OD>PLAN-TIMER + SWAP CELLS + ;
 : OD-GEN-ADDR ( kind od -- address ) OD>TGEN + SWAP CELLS + ;
+: OD-POPPED-CHECK { bank od | kind -- }
+ od OD>GUARD + @ 0= od OD>POP-BANK + @ bank <> OR SCHED-RUNNING @ 0= OR CPU-RUNNING @ OR
+ IF OD-PROOF-ERROR THROW THEN bank od OD-PAYLOAD-CHECK bank ODP>KIND + @ TO kind
+ bank ODP>STATE + @ 2 <> bank kind od OD-ACTIVE-ADDR @ <> OR
+ bank ODP>ID + @ SCHED-LAST-ID @ <> OR bank ODP>STAMP + @ SCHED-LAST-AT @ <> OR
+ SCHED-LAST-CLASS @ kind IF E-SAMPLE ELSE E-DEVICE-DUE THEN <> OR
+ SCHED-LAST-DEVICE @ kind IF 0 ELSE 4 THEN <> OR IF OD-PROOF-ERROR THROW THEN
+ E-POPPED bank OD-RECORD-CHECK
+ E-COUNT @ 0 ?DO I E-ENTRY E-SERIAL + @ bank ODP>ID + @ = IF OD-PROOF-ERROR THROW THEN LOOP ;
+: OD-CANCEL-NUM ( bank-or0 -- n ) DUP IF ODP>STATE + @ 1 = 1 AND THEN ;
 : OD-KIND-OLD-CHECK { kind od | old -- }
  kind od OD-ACTIVE-ADDR @ TO old old IF
-  old od OD-QUEUED-CHECK old ODP>KIND + @ kind <> IF OD-PROOF-ERROR THROW THEN THEN ;
+  old od OD-BANK-CHECK old ODP>STATE + @ 2 = IF old od OD-POPPED-CHECK ELSE old od OD-QUEUED-CHECK THEN old ODP>KIND + @ kind <> IF OD-PROOF-ERROR THROW THEN THEN ;
 : OD-ALL-OLD-CHECK { od | bank record -- }
  2 0 DO I od OD-KIND-OLD-CHECK LOOP
  4 0 DO od OD>BANKS + I /OD-PAYLOAD * + TO bank bank ODP>STATE + @ IF
@@ -202,7 +213,8 @@ DEFER OD-FIRE
  0 timer-at 0 od OD-PLAN-ENTRY TO change-t TO timer
  1 native-at index od OD-PLAN-ENTRY TO change-n TO native
  change-t timer 0<> AND 1 AND change-n native 0<> AND 1 AND + TO adds
- change-t od OD>TIMER + @ 0<> AND 1 AND change-n od OD>NATIVE + @ 0<> AND 1 AND + TO cancels
+ change-t IF od OD>TIMER + @ OD-CANCEL-NUM ELSE 0 THEN
+ change-n IF od OD>NATIVE + @ OD-CANCEL-NUM ELSE 0 THEN + TO cancels
  adds cancels od OD-PLAN-LIMITS
  4 TO flags change-t IF flags 1 OR TO flags timer IF 0 timer-at timer-stamp 0 timer od OD-CANDIDATE! THEN THEN
  change-n IF flags 2 OR TO flags native IF 1 native-at native-stamp index native od OD-CANDIDATE! THEN THEN
@@ -242,7 +254,7 @@ DEFER OD-FIRE
  od OD-ALL-OLD-CHECK 0 TO adds 0 TO cancels
  2 0 DO flags 1 I LSHIFT AND IF
   I od OD-CANDIDATE-CHECK I od OD-PLAN-ADDR @ TO bank bank IF adds 1+ TO adds THEN
-  I od OD-ACTIVE-ADDR @ IF cancels 1+ TO cancels THEN
+  I od OD-ACTIVE-ADDR @ OD-CANCEL-NUM cancels + TO cancels
  ELSE I od OD-PLAN-ADDR @ I od OD-ACTIVE-ADDR @ <> IF OD-PROOF-ERROR THROW THEN
   I od OD-ACTIVE-ADDR @ TO bank bank IF bank ODP>STAMP + @
    I IF E-SAMPLE 0 ELSE E-DEVICE-DUE 4 THEN SCHED-ORDER-CHECK THEN THEN LOOP
@@ -251,7 +263,8 @@ DEFER OD-FIRE
  od OD-COMMIT-CHECK
  \ No bank reuse or active-pointer publication until every cancellation succeeds.
  2 0 DO od OD>PLAN-FLAGS + @ 1 I LSHIFT AND IF I od OD-ACTIVE-ADDR @ TO old
-  old IF old ODP>ID + @ E-CANCEL 0= IF OD-PROOF-ERROR THROW THEN 2 old ODP>STATE + ! THEN THEN LOOP
+  old IF old ODP>STATE + @ 1 = IF old ODP>ID + @ E-CANCEL 0= IF OD-PROOF-ERROR THROW THEN 2 old ODP>STATE + !
+   ELSE old od OD-POPPED-CHECK THEN THEN THEN LOOP
  2 0 DO od OD>PLAN-FLAGS + @ 1 I LSHIFT AND IF I od OD-PLAN-ADDR @ TO bank
   bank IF bank ODP>STAMP + @ I IF E-SAMPLE 0 ELSE E-DEVICE-DUE 4 THEN ['] OD-FIRE bank SCHED-EVENT bank ODP>ID + !
    1 bank ODP>STATE + ! THEN THEN LOOP
@@ -298,8 +311,31 @@ DEFER OD-FIRE
  payload od OD-PAYLOAD-CHECK E-POPPED payload OD-RECORD-CHECK
  E-COUNT @ 0 ?DO I E-ENTRY E-SERIAL + @ payload ODP>ID + @ = IF OD-PROOF-ERROR THROW THEN LOOP
  od OD-SOURCE
- kind IF payload ODP>INDEX + @ od OD-BACKEND@ OB-PHASE@ OPH-INDEX@ <>
- payload ODP>CLOCK + @ od OD-BACKEND@ OB-PHASE@ OPH-NEXT-NATIVE@ <> OR IF OD-PROOF-ERROR THROW THEN THEN ;
+  kind IF
+  payload ODP>CLOCK + @ od OD-BACKEND@ OB-PHASE@ OPH-NEXT-NATIVE@ <> IF OD-PROOF-ERROR THROW THEN
+  od OD-BACKEND@ OB-PHASE@ od OD>SCRATCH + /OPH MOVE od OD>SCRATCH + DUP OPH>MARK + !
+  payload ODP>CLOCK + @ od OD>SCRATCH + OPH-BEFORE
+  payload ODP>INDEX + @ od OD>SCRATCH + OPH-INDEX@ <> IF OD-PROOF-ERROR THROW THEN
+ THEN ;
+: (OD-NATIVE-DELIVER) { bank od | at next index timer scratch old-timer -- }
+ od OD-OLD-PREFLIGHT
+ bank ODP>CLOCK + @ TO at od OD>SCRATCH + TO scratch
+ at scratch OPH-SAMPLE 0= IF OD-PROOF-ERROR THROW THEN
+ scratch OPH-NEXT-NATIVE@ TO next
+ scratch OPH-INDEX@ next scratch OPH-NEXT-SAMPLE@ - 4 / + OPH-INDEX-MASK AND TO index
+ od OD-BACKEND@ OB-TIMER@ OPT-NEXT-DUE TO timer od OD>TIMER + @ TO old-timer
+ timer 0< IF old-timer IF OD-PROOF-ERROR THROW THEN
+ ELSE timer at <= old-timer 0= OR IF OD-PROOF-ERROR THROW THEN
+  old-timer ODP>CLOCK + @ timer <> IF OD-PROOF-ERROR THROW THEN
+ THEN
+ timer next index od (OD-PLAN)
+ at od OD-BACKEND@ OB-NATIVE-STEP DROP
+ od OD-BACKEND@ OB-PHASE@ CELL+ /OPH CELL- scratch CELL+ /OPH CELL- COMPARE
+ IF OD-PROOF-ERROR THROW THEN
+ od (OD-COMMIT) ;
+: (OD-DELIVER-BODY) { bank od -- }
+ 1 od OD>GUARD + ! bank od OD>POP-BANK + ! 2 bank ODP>STATE + !
+ bank ODP>KIND + @ IF bank od (OD-NATIVE-DELIVER) ELSE OD-NOT-CONNECTED-ERROR THROW THEN ;
 : OD-FIND-ID { id | cursor bank -- od bank-or0 }
  OD-REGISTRY @ TO cursor BEGIN cursor WHILE
  4 0 DO cursor OD>BANKS + I /OD-PAYLOAD * + TO bank
@@ -308,7 +344,7 @@ DEFER OD-FIRE
 : OD-BANK-STILL-QUEUED? { bank -- flag }
  E-COUNT @ 0 ?DO I E-ENTRY DUP E-XT + @ ['] OD-FIRE = SWAP E-PAYLOAD + @ bank = AND
  IF TRUE UNLOOP EXIT THEN LOOP FALSE ;
-: (OD-FIRE) { at payload | od bank error own-pop first-error -- }
+: (OD-FIRE) { at payload | od bank error own-pop first-error clock original-id -- }
  SCHED-RUNNING @ 0= CPU-RUNNING @ OR IF OD-PROOF-ERROR THROW THEN
  payload OD-FIND-OWNER TO od payload TO bank
  E-POPPED E-XT + @ ['] OD-FIRE = E-POPPED E-SERIAL + @ SCHED-LAST-ID @ = AND
@@ -319,10 +355,13 @@ DEFER OD-FIRE
  od 0= IF OD-PROOF-ERROR THROW THEN od OD-CHECK DROP
  bank OD-BANK-STILL-QUEUED? IF FALSE TO own-pop THEN
  own-pop 0= IF OD-PROOF-ERROR THROW THEN
+ bank ODP>CLOCK + @ TO clock SCHED-LAST-ID @ TO original-id
  at bank od ['] (OD-DELIVER-CHECK) CATCH DUP IF >R DROP 2DROP R> THEN TO error
- error IF od OD-POISONED? 0= TO first-error 2 bank ODP>STATE + ! error bank od OD-FAULT
-  first-error IF SCHED-LAST-ID @ od OD>ERROR-ID + ! THEN error THROW THEN
- 2 bank ODP>STATE + ! OD-NOT-CONNECTED-ERROR bank od OD-FAULT OD-NOT-CONNECTED-ERROR THROW ;
+ error 0= IF bank od ['] (OD-DELIVER-BODY) CATCH DUP IF >R 2DROP R> THEN TO error THEN
+ 0 od OD>GUARD + ! 0 od OD>POP-BANK + ! od OD>SCRATCH + /OPH ERASE
+ error IF od OD>ERROR + @ 0= TO first-error
+  2 bank ODP>STATE + ! error bank od OD-FAULT
+  first-error IF clock od OD>ERROR-CLOCK + ! original-id od OD>ERROR-ID + ! THEN error THROW THEN ;
 ' (OD-FIRE) IS OD-FIRE
 \ Explicit owner-side abandonment only after the machine queue is known empty.
 -9325 CONSTANT OD-ABANDONED
@@ -332,6 +371,6 @@ DEFER OD-FIRE
  SCHED-STOPPED @ SCHED-READY @ 0= OR 0= E-COUNT @ 0<> OR IF OD-PROOF-ERROR THROW THEN
  od OD>ERROR + @ 0= IF OD-ABANDONED od OD>ERROR + ! -1 od OD>ERROR-CLOCK + ! 0 od OD>ERROR-ID + ! THEN
  od OD>BANKS + 4 /OD-PAYLOAD * ERASE od OD>SCRATCH + /OPH ERASE
- 0 od OD>TIMER + ! 0 od OD>NATIVE + ! od OD-PLAN-CLEAR
+ 0 od OD>TIMER + ! 0 od OD>NATIVE + ! 0 od OD>POP-BANK + ! od OD-PLAN-CLEAR
  0 od OD>READY + ! TRUE od OD>POISON + ! od OD-UNREGISTER SCHED-STOP ;
 SET-ORDER SET-CURRENT BASE !
