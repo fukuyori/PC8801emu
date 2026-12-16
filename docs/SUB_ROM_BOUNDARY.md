@@ -81,3 +81,15 @@ testは全stageをassertし、SUBがPAから0をちょうど1回読み、SUBの�
 この結果から、未改変ROMの初期化入口以後を確認するには少なくとも未実装のFDC motor/control側の接続が必要と分かる。FA/FBのμPD765アクセスやTC readへ到達したとはしていない。FDC control未実装のまま、親2431のboot通信・IRQ検証を完了にしない。
 
 タスク依存ではFDC実装を、実SUB ROMのFDC境界以後の検証より先に置く必要がある。FDC側が8255親の全完了を待ち、その親が実ROM/FDC通信完了を含む構成は循環するため、PPI人工検証済み部分とFDC依存の実ROM検証を分ける案をメインへ報告した。ここではtqueを変更していない。ROM byte/opcode断片を共有文書へ転載せず、実ROMbootやIRQ成功も主張しない。
+
+## 2834：F8 board実装後の未改変SUB ROM再実行
+
+```powershell
+./scripts/test-sub-rom-boundary.ps1 -CommandProbe
+```
+
+command0診断harnessでF8をtrapせず、`src/fdc-board.fs`のF8 motor/TC adapterと初期化済みFDCへ接続した。FA/FBだけを未実装アクセスtrapとして残し、250000 scheduler境界まで実SUBを実行した。固定Sigma 0.15.3で49 checks、失敗0。PowerShell runnerで既存初期待ち68 checksも再確認し、両方の実行前後でROM SHA256不変、harness内ROM buffer全byte不変を確認した。詳細ログは `.work/sub-rom-boundary/command-boundary.log` にのみ置く。
+
+人工MAINがcommand0を1byte送り、SUBがPAから1byte読むhandshakeは完了してMAINがHALTした。実SUBのOUT F8H値05Hはboard adapterに受理され、motor latchはdrive0のみON。250000境界でFA/FBアクセスは0件、TC low、TC eventなし。SUBはPC 02BEH、620144Tでsampleを終え、IM0・IFF1/2=0・HALTED=0。SUB PPIはmode 91H、read/writeは7/5回。IRQ ACKは0で、FDC IRQ sourceも接続していない。CPU/scheduler/origin guardは0へ戻った。
+
+確認できたのは、F8 motor writeがboard adapterを通過し、command0 handshakeの後も250000 scheduler境界までFA/FBへ到達しなかったことまで。待機の原因はこのログだけでは特定できず、READY待ち・追加host command・特定FDC状態のいずれとも断定しない。FDC status/dataアクセス、実ROM boot完了、IRQ応答は未確認で、親2431/#2633を完了にはしない。ROM自体、逆アセンブル、private logはGitへ含めない。

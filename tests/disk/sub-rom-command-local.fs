@@ -1,12 +1,14 @@
 \ Local-only command0 boundary diagnostic, independently authored Forth.
 \ Protocol facts: fixed MAME PC80S31 flags and RPi_PC-80S31 0751dd0f.
 \ No ROM bytes, disassembly, or source implementation is copied into fixtures.
+INCLUDE ./../support/assert.fs
 INCLUDE ./../../src/disk-ppi-main.fs
 INCLUDE ./../../src/sub-memory.fs
-INCLUDE ./../support/assert.fs
-ALSO Z80 ALSO PC88-CPU ALSO PC88-ROMS ALSO PC88-PPI ALSO PC88-IO ALSO PC88-TIME ALSO PC88-EVENTS ALSO PC88-SCHED ALSO PC88-DISK-PPI-LINK ALSO PC88-DISK-PPI-IO ALSO PC88-SUB-MEMORY ALSO PC88-TEST DEFINITIONS DECIMAL
+INCLUDE ./../../src/fdc-board.fs
+ONLY FORTH ALSO Z80 ALSO PC88-CPU ALSO PC88-ROMS ALSO PC88-PPI ALSO PC88-IO ALSO PC88-TIME ALSO PC88-SCHED ALSO PC88-DISK-PPI-LINK ALSO PC88-DISK-PPI-IO ALSO PC88-SUB-MEMORY ALSO PC88-FDC ALSO PC88-FDC-BOARD ALSO PC88-TEST DEFINITIONS DECIMAL
 CREATE MAIN-PPI /PPI ALLOT CREATE SUB-PPI /PPI ALLOT CREATE LINK /DISK-PPI-LINK ALLOT
 CREATE ORIGINAL SUB-ROM-BYTES ALLOT
+CREATE CORE /FDC ALLOT
 VARIABLE BOUNDARY-PORT VARIABLE BOUNDARY-DIRECTION VARIABLE BOUNDARY-VALUE
 VARIABLE BOUNDARY-PC VARIABLE BOUNDARY-T VARIABLE BOUNDARY-COUNT
 VARIABLE PPI-READS VARIABLE PPI-WRITES VARIABLE IRQ-ACKS VARIABLE STEPS
@@ -83,10 +85,10 @@ VARIABLE EMIT-POS
  HOST-PROGRAM
  MAIN-RAM MAIN-CPU CPU-INIT SUB-MEMORY-INIT
  ['] ACK INT-ACK-XT ! CPU-FLUSH IO-RESET MAIN-IO-ATTACH SUB-IO-ATTACH
+ FDC-BOARD-INIT CORE FDC-INIT CORE FDC-BOARD-FDC! FDC-BOARD-ATTACH
  MAIN-PPI PPI-INIT SUB-PPI PPI-INIT MAIN-PPI SUB-PPI LINK DISK-PPI-LINK-INIT LINK DISK-PPI-ATTACH
  4 0 DO ['] PPI-IN $FC I + SUB-IN! ['] PPI-OUT $FC I + SUB-OUT! LOOP
  4 0 DO ['] HOST-IN $FC I + MAIN-IN! ['] HOST-OUT $FC I + MAIN-OUT! LOOP
- ['] FDC-IN $F8 SUB-IN! ['] FDC-OUT $F8 SUB-OUT!
  ['] FDC-IN $FA SUB-IN! ['] FDC-OUT $FA SUB-OUT!
  ['] FDC-IN $FB SUB-IN! ['] FDC-OUT $FB SUB-OUT!
  0 BOUNDARY-COUNT ! 0 PPI-READS ! 0 PPI-WRITES ! 0 IRQ-ACKS ! 0 STEPS !
@@ -104,30 +106,34 @@ VARIABLE EMIT-POS
  ." PPI reads " PPI-READS @ . ." writes " PPI-WRITES @ . ." control " SUB-PPI PPI-CONTROL@ . CR
  ." MAIN PPI control " MAIN-PPI PPI-CONTROL@ . ." C latch " 2 MAIN-PPI PPI-OUTPUT@ .
  ." mailbox mask/value " 2 0 LINK DISK-PPI-MAILBOX@ . . CR
+ ." F8 motor latch " FDC-BOARD-MOTOR@ . ." TC high " CORE FDC-TC-HIGH? . CR
  MAIN-CPU CPU-SELECT ." MAIN pc " R.PC @ . ." cycles " CYCLES @ . CR
  ." guards CPU " CPU-RUNNING @ . ." scheduler " SCHED-RUNNING @ . ." origin " LINK DPL>ORIGIN + @ . CR ;
 ." command probe start" CR
 S" roms" ROM-SUB ROM-LOAD-ONE ROM-SUB ROM-BUFFER ORIGINAL SUB-ROM-BYTES MOVE
 ' MACHINE SCHED-RESET
-' PROBE CATCH DUP REPORT FDC-BOUNDARY S" stops before accepting unimplemented FDC access" CHECK
+' PROBE CATCH DUP REPORT 0 S" bounded command0 probe completes without an unhandled port exception" CHECK
 ROM-SUB ROM-BUFFER SUB-ROM-BYTES ORIGINAL SUB-ROM-BYTES COMPARE 0 S" local ROM buffer remains byte-exact and unpatched" CHECK
-BOUNDARY-COUNT @ 1 S" first FDC access only" CHECK
-BOUNDARY-PORT @ $05F8 S" first access is full-port motor control OUT05F8" CHECK
-BOUNDARY-DIRECTION @ IO-OUT S" boundary is a write, no synthetic status was returned" CHECK
-BOUNDARY-VALUE @ 5 S" observed first motor control value" CHECK
-BOUNDARY-PC @ $FB S" observed handler PC at FDC control boundary" CHECK
-BOUNDARY-T @ 1037 S" observed SUB T marker before unimplemented control write" CHECK
+BOUNDARY-COUNT @ 0 S" no unimplemented FA/FB port access within the bounded sample" CHECK
+FDC-BOARD-MOTOR@ 1 S" real SUB F8 OUT enables drive0 motor latch" CHECK
+CORE FDC-TC-HIGH? FALSE S" no synthetic terminal count assertion occurs while waiting" CHECK
+FDC-BOARD-TC-EVENT@ 0 S" no terminal count event is pending at the sample boundary" CHECK
 HOST-STAGE @ 8 S" host observed DAC release, completing transfer handshake" CHECK
 HOST-DATA-WRITES @ 1 S" exactly one command byte sent before FDC boundary" CHECK
 SUB-DATA-READS @ 1 S" real ROM consumed exactly one PA byte before FDC boundary" CHECK
 SUB-LAST-DATA @ 0 S" real ROM consumed command0" CHECK
 HOST-DONE-T @ 0> TRUE S" host ending handshake timestamp captured" CHECK
-HOST-DONE-T @ MAIN-HZ T>NS BOUNDARY-T @ SUB-HZ T>NS < TRUE S" host transfer completes before FDC access" CHECK
+HOST-DONE-T @ MAIN-HZ T>NS SUB-CPU CPU-SELECT CYCLES @ SUB-HZ T>NS < TRUE S" host handshake completes before bounded SUB sample ends" CHECK
 MAIN-CPU CPU-SELECT HALTED @ 1 S" artificial MAIN sender completed and HALTed" CHECK
 SUB-CPU CPU-SELECT R.IM @ 0 S" observed pre-FDC IM0" CHECK
 IFF1 @ 0 S" observed pre-FDC IFF1 disabled" CHECK IFF2 @ 0 S" observed pre-FDC IFF2 disabled" CHECK
 IRQ-ACKS @ 0 S" no IRQ was fabricated to pass initialization" CHECK
-STEPS @ 250000 < TRUE S" actual FDC boundary reached before instruction budget" CHECK
+STEPS @ 250000 S" bounded diagnostic reaches its instruction sample limit" CHECK
+SUB-CPU CPU-SELECT R.PC @ 702 S" bounded SUB endpoint is reproducible" CHECK
+CYCLES @ 620144 S" bounded SUB cycle endpoint is reproducible" CHECK
+PPI-READS @ 7 S" bounded sample retains the observed SUB PPI read count" CHECK
+PPI-WRITES @ 5 S" bounded sample retains the observed SUB PPI write count" CHECK
+SUB-PPI PPI-CONTROL@ $91 S" SUB retains standard PPI mode 91 during the wait" CHECK
 CPU-RUNNING @ 0 S" diagnostic boundary releases CPU guard" CHECK
 SCHED-RUNNING @ 0 S" diagnostic boundary releases scheduler guard" CHECK
 LINK DPL>ORIGIN + @ 0 S" diagnostic boundary releases source scope" CHECK
