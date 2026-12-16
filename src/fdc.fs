@@ -197,11 +197,20 @@ $7FFFFFFFFFFFFFFF CONSTANT FDC-SEEK-GENERATION-MAX
  0 fdc FDC>RESULT-POS + ! length fdc FDC>RESULT-COUNT + !
  0 fdc FDC>TRANSFER-ACTIVE + ! 0 fdc FDC>TRANSFER-REQUEST + !
  FDC-PHASE-RESULT fdc FDC>PHASE + ! ;
+: (FDC-TC-RESULT-CHRN!) { fdc | command c h r n eot -- }
+ fdc FDC>COMMAND + TO command
+ command 2 + C@ TO c command 3 + C@ TO h
+ command 4 + C@ TO r command 5 + C@ TO n command 6 + C@ TO eot
+ r eot = IF c 1+ 255 AND TO c 1 TO r ELSE r 1+ 255 AND TO r THEN
+ command 1+ C@ 7 AND fdc FDC>READ-RESULT + C!
+ 0 fdc FDC>READ-RESULT + 1+ C! 0 fdc FDC>READ-RESULT + 2 + C!
+ c fdc FDC>READ-RESULT + 3 + C! h fdc FDC>READ-RESULT + 4 + C!
+ r fdc FDC>READ-RESULT + 5 + C! n fdc FDC>READ-RESULT + 6 + C! ;
 : FDC-TC! { high fdc | direction remaining address -- }
  \ NEC uPD765A TC truncates host transfer. MAME 922fe763 uses tc_done and
  \ continues the selected data field; this byte backend collapses that media
  \ completion into this call. READ stops output; WRITE zero-fills the field tail.
- \ With this backend's EOT=R single-sector commands, MAME returns C+1,R=1.
+ \ MAME's TC result is R+1 within EOT, or C+1/R=1 at EOT (MT is unsupported).
  fdc FDC-MUTATE-CHECK
  high 0<> IF
   fdc FDC-TC-HIGH? IF EXIT THEN
@@ -209,8 +218,7 @@ $7FFFFFFFFFFFFFFF CONSTANT FDC-SEEK-GENERATION-MAX
   fdc FDC-PHASE@ FDC-PHASE-EXECUTION = IF
    fdc FDC-COMMAND-ID@ CASE
     FDC-CMD-READ-DATA OF
-     fdc FDC>COMMAND + 2 + C@ 1+ 255 AND fdc FDC>READ-RESULT + 3 + C!
-     1 fdc FDC>READ-RESULT + 5 + C!
+     fdc (FDC-TC-RESULT-CHRN!)
      fdc FDC>READ-RESULT + 7 fdc FDC-PUBLISH-RESULT
     ENDOF
     FDC-CMD-WRITE-DATA OF
@@ -220,8 +228,7 @@ $7FFFFFFFFFFFFFFF CONSTANT FDC-SEEK-GENERATION-MAX
      remaining 0 DO 0 address I + C! LOOP
      address remaining + fdc FDC>READ-DATA + !
      0 fdc FDC>READ-REMAINING + !
-     fdc FDC>COMMAND + 2 + C@ 1+ 255 AND fdc FDC>READ-RESULT + 3 + C!
-     1 fdc FDC>READ-RESULT + 5 + C!
+     fdc (FDC-TC-RESULT-CHRN!)
      fdc FDC>READ-RESULT + 7 fdc FDC-PUBLISH-RESULT
     ENDOF
    ENDCASE
