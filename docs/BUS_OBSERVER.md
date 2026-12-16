@@ -71,3 +71,5 @@ pwsh -File scripts/test-core.ps1 -Sigma .\.work\sigma-fixed\bin\sigma.exe
 - OFF primitive/HALT枝を変更前HEADから取得した定義と文字列比較し、verbatim一致を確認。
 
 各試験processのexitと`N checks, 0 failures`完了行を確認した。ROM byte・実命令列のログ保存、DMA timestamp、ring、実機競合、VRAM wait、raster画像、機械入力の不具合原因は、この計測基盤の確認範囲に含めない。
+
+2713で完了busを記録するcaller-owned ring adapterを追加した。API、欠落数、MAIN/SUBのns時刻と追加delayの扱いは [BUS_TRACE.md](BUS_TRACE.md) を参照する。CPU primitiveとABIは変更していない。

@@ -1,0 +1,82 @@
+\ Caller-owned bounded CPU bus trace adapter. Independent MIT code.
+[UNDEFINED] Z80 [IF] INCLUDE ./trace-loader.fs [THEN]
+PC88-Z80-TRACE-BUILD 0= [IF] -9331 THROW [THEN]
+[UNDEFINED] PC88-CPU [IF] INCLUDE ./context.fs [THEN]
+[UNDEFINED] PC88-TIME [IF] INCLUDE ./../time.fs [THEN]
+BASE @ DECIMAL
+VOCABULARY PC88-BUS-TRACE
+ALSO Z80 ALSO PC88-CPU ALSO PC88-TIME ALSO PC88-BUS-TRACE DEFINITIONS
+-9331 CONSTANT BT-STATE-ERROR -9332 CONSTANT BT-ARGUMENT-ERROR
+-9333 CONSTANT BT-OWNER-ERROR -9334 CONSTANT BT-REENTRY-ERROR
+0 CONSTANT BT>MARK 1 CELLS CONSTANT BT>DATA 2 CELLS CONSTANT BT>CAPACITY
+3 CELLS CONSTANT BT>HEAD 4 CELLS CONSTANT BT>COUNT 5 CELLS CONSTANT BT>DROPPED
+6 CELLS CONSTANT /BT
+0 CONSTANT BTR>CPU 1 CELLS CONSTANT BTR>KIND 2 CELLS CONSTANT BTR>ADDRESS
+3 CELLS CONSTANT BTR>BASE 4 CELLS CONSTANT BTR>START 5 CELLS CONSTANT BTR>END
+6 CELLS CONSTANT BTR>ADDED 7 CELLS CONSTANT BTR>START-NS 8 CELLS CONSTANT BTR>END-NS
+9 CELLS CONSTANT /BT-RECORD
+VARIABLE BT-ACTIVE 0 BT-ACTIVE !
+: BT-CHECK ( trace -- trace ) DUP 0= IF BT-STATE-ERROR THROW THEN
+ DUP BT>MARK + @ OVER <> IF BT-STATE-ERROR THROW THEN ;
+: BT-IDLE ( -- ) CPU-RUNNING @ Z80-TRACE-BUSY @ OR IF BT-REENTRY-ERROR THROW THEN ;
+: BT-OVERLAP? { a na b nb -- flag }
+ a b U< IF b a - na U< ELSE a b - nb U< THEN ;
+: BT-INIT { data capacity trace -- }
+ BT-IDLE trace 0= data 0= OR capacity 1 4097 WITHIN 0= OR IF BT-ARGUMENT-ERROR THROW THEN
+ trace BT-ACTIVE @ = IF BT-OWNER-ERROR THROW THEN
+
+ data capacity /BT-RECORD * trace /BT BT-OVERLAP? IF BT-ARGUMENT-ERROR THROW THEN
+ BT-ACTIVE @ ?DUP IF { active -- }
+  data capacity /BT-RECORD * active /BT BT-OVERLAP?
+  trace /BT active /BT BT-OVERLAP? OR
+  data capacity /BT-RECORD * active BT>DATA + @ active BT>CAPACITY + @ /BT-RECORD * BT-OVERLAP? OR
+  trace /BT active BT>DATA + @ active BT>CAPACITY + @ /BT-RECORD * BT-OVERLAP? OR
+  IF BT-OWNER-ERROR THROW THEN
+ THEN
+ trace /BT ERASE trace trace BT>MARK + ! data trace BT>DATA + ! capacity trace BT>CAPACITY + ! ;
+: BT-COUNT@ ( trace -- count ) BT-CHECK BT>COUNT + @ ;
+: BT-DROPPED@ ( trace -- count ) BT-CHECK BT>DROPPED + @ ;
+: BT-CLEAR { trace -- } BT-IDLE trace BT-CHECK DROP
+ 0 trace BT>HEAD + ! 0 trace BT>COUNT + ! 0 trace BT>DROPPED + ! ;
+: BT-ENTRY { index trace -- record } trace BT>DATA + @ index /BT-RECORD * + ;
+: BT-RECORD { kind address base-t start-t end-t | trace cpu hz start-ns end-ns entry -- }
+ BT-ACTIVE @ BT-CHECK TO trace
+ ACTIVE-CPU @ DUP MAIN-CPU = IF DROP 0 TO cpu MAIN-HZ TO hz
+ ELSE SUB-CPU = IF 1 TO cpu SUB-HZ TO hz ELSE BT-STATE-ERROR THROW THEN THEN
+ kind 0 5 WITHIN 0= address 0 65536 WITHIN 0= OR base-t 0<= OR
+ start-t 0< OR end-t start-t < OR IF BT-ARGUMENT-ERROR THROW THEN
+ end-t start-t - base-t < IF BT-ARGUMENT-ERROR THROW THEN
+ start-t hz T>NS TO start-ns end-t hz T>NS TO end-ns
+ trace BT-COUNT@ trace BT>CAPACITY + @ = IF
+  trace BT-DROPPED@ TIME-MAX < IF 1 trace BT>DROPPED + +! THEN EXIT THEN
+ trace BT>HEAD + @ trace BT-COUNT@ + trace BT>CAPACITY + @ MOD trace BT-ENTRY TO entry
+ cpu entry BTR>CPU + ! kind entry BTR>KIND + ! address entry BTR>ADDRESS + !
+ base-t entry BTR>BASE + ! start-t entry BTR>START + ! end-t entry BTR>END + !
+ end-t start-t - base-t - entry BTR>ADDED + !
+ start-ns entry BTR>START-NS + ! end-ns entry BTR>END-NS + ! 1 trace BT>COUNT + +! ;
+: BT-ATTACH { trace -- }
+ BT-IDLE trace BT-CHECK DROP BT-ACTIVE @ IF BT-OWNER-ERROR THROW THEN
+ ['] Z80-BUS-OBSERVER DEFER@ ['] (NO-Z80-BUS-OBSERVER) <> IF BT-OWNER-ERROR THROW THEN
+ trace BT-ACTIVE ! ['] BT-RECORD IS Z80-BUS-OBSERVER ;
+: BT-DETACH { trace -- }
+ BT-IDLE trace BT-CHECK DROP trace BT-ACTIVE @ <>
+ ['] Z80-BUS-OBSERVER DEFER@ ['] BT-RECORD <> OR IF BT-OWNER-ERROR THROW THEN
+ ['] (NO-Z80-BUS-OBSERVER) IS Z80-BUS-OBSERVER 0 BT-ACTIVE ! ;
+: BT-POP { destination trace | source -- flag }
+ BT-IDLE trace BT-CHECK DROP destination 0= IF BT-ARGUMENT-ERROR THROW THEN
+ destination /BT-RECORD trace /BT BT-OVERLAP?
+ destination /BT-RECORD trace BT>DATA + @ trace BT>CAPACITY + @ /BT-RECORD * BT-OVERLAP? OR
+ IF BT-ARGUMENT-ERROR THROW THEN
+ BT-ACTIVE @ ?DUP IF { active -- }
+  destination /BT-RECORD active /BT BT-OVERLAP?
+  destination /BT-RECORD active BT>DATA + @ active BT>CAPACITY + @ /BT-RECORD * BT-OVERLAP? OR
+  IF BT-OWNER-ERROR THROW THEN
+ THEN
+ trace BT-COUNT@ 0= IF FALSE EXIT THEN
+ trace BT>HEAD + @ trace BT-ENTRY TO source source destination /BT-RECORD MOVE
+ trace BT>HEAD + @ 1+ trace BT>CAPACITY + @ MOD trace BT>HEAD + ! -1 trace BT>COUNT + +! TRUE ;
+PREVIOUS PREVIOUS PREVIOUS PREVIOUS DEFINITIONS
+BASE !
+
+
+
