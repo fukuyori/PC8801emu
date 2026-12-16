@@ -8,6 +8,9 @@ INCLUDE ./../../src/fdc-seek.fs
 INCLUDE ./../../src/fdc-sub.fs
 INCLUDE ./../../src/fdc-board.fs
 ALSO PC88-TEST DEFINITIONS
+ALSO Z80 ALSO PC88-TIME
+: SUB-CURRENT-NS CYCLES @ SUB-HZ T>NS ;
+PREVIOUS PREVIOUS
 ALSO PC88-ROMS
 ALSO PC88-SUB-MEMORY
 CREATE ORIGINAL SUB-ROM-BYTES ALLOT
@@ -117,6 +120,10 @@ VARIABLE EMIT-POS
   SCHED-STEP 1 STEPS +!
   STEPS @ 10000 MOD 0= IF STEPS @ PRIVATE-SAMPLE THEN
  REPEAT ;
+: COMPLETE-RECALIBRATE ( -- )
+ 0 0 0 CORE FDC-SEEK-GENERATION@ SUB-CURRENT-NS IRQ CORE FDC-SEEK-COMPLETE! ;
+: IRQ-PROBE ( -- )
+ 100000 0 DO SCHED-STEP 1 STEPS +! LOOP ;
 : PRINT-FDC-TRACE { | entry port -- }
  IO-TRACE-COUNT @ 0 DO
   I IO-TRACE@ TO entry
@@ -197,4 +204,31 @@ SUB-PPI PPI-CONTROL@ $91 S" SUB retains standard PPI mode 91 after initializatio
 CPU-RUNNING @ 0 S" bounded run releases CPU guard" CHECK
 SCHED-RUNNING @ 0 S" bounded run releases scheduler guard" CHECK
 LINK DPL>ORIGIN + @ 0 S" bounded run releases source scope" CHECK
+COMPLETE-RECALIBRATE
+." synthetic recalibrate completion pending " IRQ FDC-IRQ-PENDING@ . ." line " IRQ FDC-IRQ-LEVEL@ . ." SUB int-from " INT-FROM @ . ." int-until " INT-UNTIL @ . CR
+' IRQ-PROBE CATCH DUP REPORT 0 S" SUB runs after a synthetic recalibrate completion" CHECK
+." post-completion FDC phase " CORE FDC-PHASE@ . ." command " CORE FDC-COMMAND-ID@ . ." busy " CORE FDC>DRIVE-BUSY + @ . ." IRQ pending " IRQ FDC-IRQ-PENDING@ . ." line " IRQ FDC-IRQ-LEVEL@ . CR
+." post-completion SUB pc " SUB-CPU CPU-SELECT R.PC @ . ." IFF1 " IFF1 @ . ." IFF2 " IFF2 @ . ." halted " HALTED @ . CR
+PRINT-FDC-TRACE
+10 $FA IO-IN $80 FDC-TRACE-MATCH? TRUE S" completed recalibrate raises a fresh SUB status read" CHECK
+11 $FB IO-OUT 8 FDC-TRACE-MATCH? TRUE S" ROM issues SENSE INTERRUPT STATUS after the completion IRQ" CHECK
+12 $FA IO-IN $D0 FDC-TRACE-MATCH? TRUE S" SIS enters its result phase" CHECK
+13 $FB IO-IN $20 FDC-TRACE-MATCH? TRUE S" SIS returns the recalibrate completion ST0" CHECK
+14 $FA IO-IN $D0 FDC-TRACE-MATCH? TRUE S" SIS keeps result phase for PCN" CHECK
+15 $FB IO-IN 0 FDC-TRACE-MATCH? TRUE S" SIS returns recalibrated PCN zero" CHECK
+16 $FA IO-IN $80 FDC-TRACE-MATCH? TRUE S" FDC returns to command-ready after SIS drain" CHECK
+17 $FB IO-OUT $0F FDC-TRACE-MATCH? TRUE S" ROM starts SEEK after recalibrate status is consumed" CHECK
+18 $FA IO-IN $90 FDC-TRACE-MATCH? TRUE S" SEEK requests its unit parameter" CHECK
+19 $FB IO-OUT 0 FDC-TRACE-MATCH? TRUE S" ROM selects drive zero for SEEK" CHECK
+20 $FA IO-IN $90 FDC-TRACE-MATCH? TRUE S" SEEK requests its target cylinder" CHECK
+21 $FB IO-OUT 10 FDC-TRACE-MATCH? TRUE S" ROM seeks to cylinder ten after recalibration" CHECK
+FDC-TRACE-COUNT 22 S" trace contains the completion response and next SEEK sequence" CHECK
+CORE FDC-PHASE@ FDC-PHASE-COMMAND S" next asynchronous SEEK returns FDC to command phase" CHECK
+CORE FDC>DRIVE-BUSY + @ 1 S" next SEEK remains busy pending its own completion" CHECK
+IRQ FDC-IRQ-PENDING@ 0 S" SIS consumed the recalibrate IRQ reason" CHECK
+IRQ FDC-IRQ-LEVEL@ FALSE S" completion IRQ line is deasserted after SIS" CHECK
+SUB-CPU CPU-SELECT R.PC @ 462 S" SUB returns to observed HALT after issuing the next seek" CHECK
+HALTED @ 1 S" SUB halts while the next seek is incomplete" CHECK
+IFF1 @ 1 S" SUB reenables maskable interrupts before waiting for next seek" CHECK
+IFF2 @ 1 S" SUB preserves IFF2 before waiting for next seek" CHECK
 TEST-END BYE
