@@ -40,6 +40,7 @@ Sound Board II、後継機種、拡張RAM、プリンタ、RS-232C、テープ�
 | 下線カーソル | 2026-12-15の利用者選択1。指定ローカルQUASI88（Git `19898729564def241def40c663c4d78759dad203`）のLOWER toggleと最下font行を参考に、カーソル対象セルだけ200行で1走査線・400行で2走査線へ適用する。対象外の上下線装飾はMAME由来の現状を維持する混成方針。既存LOWERを打ち消す場合は元glyphを復元する。実機仕様の確定とはしない。詳細は [資料照合](CURSOR_REFERENCES.md) |
 | ホストキー配列 | 利用者回答US、方式の選択1によりPC88の物理位置を優先。文字優先のShift強制変換は行わない。起動側でUS physical profileを明示する。Sigma Windowsが受け取れないgrave位置に代わりInsertをYen、Deleteをunderscore位置へ割り当て、BackspaceはPC88 DEL/INSを維持する。左右Ctrlは修飾用に残す。Shift接続と実US操作の検証は別タスク。[調査と対応表](KEYBOARD_US_DECISION.md) |
 | 音声 | レジスタ書き込みを仮想時刻順に処理し、Forthで生成したPCMをSigmaへ送る。SSG/FM/タイマーとホスト出力を分離する |
+| reset後のキー状態 | 2026-12-16の利用者指示。かな/CapsはOFFにし、通常キーは現在のphysical snapshotから再構築する。押し続けているキーの押し直しは不要。focus喪失時のtoggle保持とは区別する。[採用方針](KEYBOARD_RESET_DECISION.md) |
 | ディスク保護 | 既定は読み取り専用。`--write` で許可する。検証には原本から作った使い捨てコピーを使う |
 | ZIP | 読み込み用。複数候補は明示選択する。変更した内容はD88へ明示保存し、ZIPを自動上書きしない |
 | 自作バイナリ | アドレスを明示してRAMへ読み込む。長さ・範囲を検査し、意図しないROM領域への書き込みやアドレスの周回を拒否する |

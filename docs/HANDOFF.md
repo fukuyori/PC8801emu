@@ -1,5 +1,11 @@
 # PC8801emu 引き継ぎ
 
+## 2026-12-16 11:21 JST：入力reset方針の確定と作業再開
+
+レモンが「reset時かな/Caps OFF、通常キーはクリア後の現在状態を反映」を採用し、「すすめて」と指示した。以前の保持/全解除の二択と確認待ちは解消した。[KEYBOARD_RESET_DECISION.md](KEYBOARD_RESET_DECISION.md) とDECISIONS.mdへ反映。native RESYNCのatomic bitmap copy/旧queue ACKをreset境界とし旧eventを新epochへ再生しない。保持中toggle sourceもheld/countに記録し、release後の新pressまでOFFを維持する。
+
+2418を2723 focus試験、2724入力終了、2725reset再構築、2726結合試験へ分割。2724は編集前調査で30分超と判明し、2727dearm/proofと2728cold終了/abandonへ再分割。2725は2727に依存、2726は2723/2724/2725に依存する。2723と2727は専用ファイルを分けて分担中。runtimeはまだ統合前であり完了扱いにしない。
+
 ## 2026-12-16：2705・2711のメインレビューと再検証
 
 - ローカルHEADとGitHubのmainは `2ed0c7a71fd236b22ee0ceced824b5acf52ed9b6` で一致することを本日確認した。既存5ファイルの変更を保持してレビューし、追加修正を要する問題は見つからなかった。下記の旧「統合レビュー未実施」は、この2タスクのレビューについては本節で更新する。
