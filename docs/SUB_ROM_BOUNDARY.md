@@ -88,7 +88,7 @@ testは全stageをassertし、SUBがPAから0をちょうど1回読み、SUBの�
 ./scripts/test-sub-rom-boundary.ps1 -CommandProbe
 ```
 
-command0診断harnessでF8をtrapせず、`src/fdc-board.fs`のF8 motor/TC adapter、`src/fdc-sub.fs`のFA/FB adapter、seek・sense初期化済みFDCへ接続した。3000000 scheduler境界まで実SUBを実行し、10,000 stepごとのPC/register/cycle/PPI状態とFA/FBアクセスをprivate logへ記録する。RECALIBRATE、cylinder 10 SEEK、track-zero RECALIBRATEへ順に人工時刻を与え、各completion後に100000 steps実行する。固定Sigma 0.15.3でcommand probeは126 checks、初期待ちrunnerは68 checks、ともに失敗0。ROM SHA256とharness内ROM buffer全byteの不変を確認した。詳細ログは `.work/sub-rom-boundary/command-boundary.log` にのみ置き、Gitには含めない。
+command0診断harnessでF8をtrapせず、`src/fdc-board.fs`のF8 motor/TC adapter、`src/fdc-sub.fs`のFA/FB adapter、seek・sense初期化済みFDCへ接続した。3000000 scheduler境界まで実SUBを実行し、10,000 stepごとのPC/register/cycle/PPI状態とFA/FBアクセスをprivate logへ記録する。drive0のRECALIBRATE→SEEK 10→RECALIBRATE、drive1のRECALIBRATE→SEEK 10へ順に人工時刻を与え、各completion後に100000 steps実行する。各段階でI/O trace ringをclearして該当区間を個別に検査する。固定Sigma 0.15.3でcommand probeは149 checks、初期待ちrunnerは68 checks、ともに失敗0。ROM SHA256とharness内ROM buffer全byteの不変を確認した。詳細ログは `.work/sub-rom-boundary/command-boundary.log` にのみ置き、Gitには含めない。
 
 人工MAINがcommand0を1byte送り、SUBがPAから1byte読むhandshakeは完了してMAINがHALTした。10,000 stepごとのsampleではSUB PCが699–702を反復し、HLはstep 10,000の64606からstep 2,750,000の8へ減少した。snapshotのPPI pinsはFF/FF/FF、mailbox Cはmask 15/value 0で、追加PPI read/writeは発生しない。これは観測上のregister・I/O変化であり、ROM内処理の目的までは特定していない。
 
@@ -98,6 +98,8 @@ step 2,750,151の初FDCアクセスはSUBのIN、full port 03FAH（FA status ali
 
 #2843ではこのcylinder 10 SEEKも人工completionした。ROMは再度SENSE INTERRUPT STATUS (`08`) を発行し、ST0=`20H`・PCN=`0AH`を読み切った後、RECALIBRATE (`07 00`) を始めた。
 
-#2844ではtrack-zero RECALIBRATEも人工completionした。ROMはSIS (`08`) からST0=`20H`・PCN=`00H`を読み切って、RECALIBRATE (`07 01`) をdrive 1へ発行した。終端はdrive busy mask=2、pending IRQ=0、IRQ line=0、SUB PC=462/HALTED=1/IFF1/2=1。三回のSIS result drainと、completion後にROMが次の非同期動作へ進むことを確認した。ディスクREAD/WRITE commandはまだ観測していない。
+#2844ではtrack-zero RECALIBRATEも人工completionした。ROMはSIS (`08`) からST0=`20H`・PCN=`00H`を読み切って、RECALIBRATE (`07 01`) をdrive 1へ発行した。
+
+#2845ではdrive 1のRECALIBRATEを人工completionした。ROMはSIS (`08`) からST0=`21H`・PCN=`00H`を読み切り、SEEK (`0F 01 0A`) でdrive 1をcylinder 10へ動かし始めた。終端はdrive busy mask=2、pending IRQ=0、IRQ line=0、SUB PC=462/HALTED=1/IFF1/2=1。四回のSIS result drainと、各completion後にROMが次の非同期動作へ進むことを確認した。ディスクREAD/WRITE commandはまだ観測していない。
 
 以上で実FDC-SUB port、人工completion条件下の三度のIRQ→SIS経路と次動作を確認した。自動seek completion timer、実ディスク動作、実ROM boot完了、実機と同じ時間でのIRQ応答は未確認である。ROM本体、逆アセンブル、private logはGitへ含めない。

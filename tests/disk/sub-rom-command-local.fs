@@ -124,6 +124,8 @@ VARIABLE EMIT-POS
  0 0 0 CORE FDC-SEEK-GENERATION@ SUB-CURRENT-NS IRQ CORE FDC-SEEK-COMPLETE! ;
 : COMPLETE-SEEK-TEN ( -- )
  10 0 0 CORE FDC-SEEK-GENERATION@ SUB-CURRENT-NS IRQ CORE FDC-SEEK-COMPLETE! ;
+: COMPLETE-DRIVE1-RECALIBRATE ( -- )
+ 0 1 1 CORE FDC-SEEK-GENERATION@ SUB-CURRENT-NS IRQ CORE FDC-SEEK-COMPLETE! ;
 : IRQ-PROBE ( -- )
  100000 0 DO SCHED-STEP 1 STEPS +! LOOP ;
 : PRINT-FDC-TRACE { | entry port -- }
@@ -206,25 +208,26 @@ SUB-PPI PPI-CONTROL@ $91 S" SUB retains standard PPI mode 91 after initializatio
 CPU-RUNNING @ 0 S" bounded run releases CPU guard" CHECK
 SCHED-RUNNING @ 0 S" bounded run releases scheduler guard" CHECK
 LINK DPL>ORIGIN + @ 0 S" bounded run releases source scope" CHECK
+IO-TRACE-CLEAR
 COMPLETE-RECALIBRATE
 ." synthetic recalibrate completion pending " IRQ FDC-IRQ-PENDING@ . ." line " IRQ FDC-IRQ-LEVEL@ . ." SUB int-from " INT-FROM @ . ." int-until " INT-UNTIL @ . CR
 ' IRQ-PROBE CATCH DUP REPORT 0 S" SUB runs after a synthetic recalibrate completion" CHECK
 ." post-completion FDC phase " CORE FDC-PHASE@ . ." command " CORE FDC-COMMAND-ID@ . ." busy " CORE FDC>DRIVE-BUSY + @ . ." IRQ pending " IRQ FDC-IRQ-PENDING@ . ." line " IRQ FDC-IRQ-LEVEL@ . CR
 ." post-completion SUB pc " SUB-CPU CPU-SELECT R.PC @ . ." IFF1 " IFF1 @ . ." IFF2 " IFF2 @ . ." halted " HALTED @ . CR
 PRINT-FDC-TRACE
-10 $FA IO-IN $80 FDC-TRACE-MATCH? TRUE S" completed recalibrate raises a fresh SUB status read" CHECK
-11 $FB IO-OUT 8 FDC-TRACE-MATCH? TRUE S" ROM issues SENSE INTERRUPT STATUS after the completion IRQ" CHECK
-12 $FA IO-IN $D0 FDC-TRACE-MATCH? TRUE S" SIS enters its result phase" CHECK
-13 $FB IO-IN $20 FDC-TRACE-MATCH? TRUE S" SIS returns the recalibrate completion ST0" CHECK
-14 $FA IO-IN $D0 FDC-TRACE-MATCH? TRUE S" SIS keeps result phase for PCN" CHECK
-15 $FB IO-IN 0 FDC-TRACE-MATCH? TRUE S" SIS returns recalibrated PCN zero" CHECK
-16 $FA IO-IN $80 FDC-TRACE-MATCH? TRUE S" FDC returns to command-ready after SIS drain" CHECK
-17 $FB IO-OUT $0F FDC-TRACE-MATCH? TRUE S" ROM starts SEEK after recalibrate status is consumed" CHECK
-18 $FA IO-IN $90 FDC-TRACE-MATCH? TRUE S" SEEK requests its unit parameter" CHECK
-19 $FB IO-OUT 0 FDC-TRACE-MATCH? TRUE S" ROM selects drive zero for SEEK" CHECK
-20 $FA IO-IN $90 FDC-TRACE-MATCH? TRUE S" SEEK requests its target cylinder" CHECK
-21 $FB IO-OUT 10 FDC-TRACE-MATCH? TRUE S" ROM seeks to cylinder ten after recalibration" CHECK
-FDC-TRACE-COUNT 22 S" trace contains the completion response and next SEEK sequence" CHECK
+0 $FA IO-IN $80 FDC-TRACE-MATCH? TRUE S" completed recalibrate raises a fresh SUB status read" CHECK
+1 $FB IO-OUT 8 FDC-TRACE-MATCH? TRUE S" ROM issues SENSE INTERRUPT STATUS after the completion IRQ" CHECK
+2 $FA IO-IN $D0 FDC-TRACE-MATCH? TRUE S" SIS enters its result phase" CHECK
+3 $FB IO-IN $20 FDC-TRACE-MATCH? TRUE S" SIS returns the recalibrate completion ST0" CHECK
+4 $FA IO-IN $D0 FDC-TRACE-MATCH? TRUE S" SIS keeps result phase for PCN" CHECK
+5 $FB IO-IN 0 FDC-TRACE-MATCH? TRUE S" SIS returns recalibrated PCN zero" CHECK
+6 $FA IO-IN $80 FDC-TRACE-MATCH? TRUE S" FDC returns to command-ready after SIS drain" CHECK
+7 $FB IO-OUT $0F FDC-TRACE-MATCH? TRUE S" ROM starts SEEK after recalibrate status is consumed" CHECK
+8 $FA IO-IN $90 FDC-TRACE-MATCH? TRUE S" SEEK requests its unit parameter" CHECK
+9 $FB IO-OUT 0 FDC-TRACE-MATCH? TRUE S" ROM selects drive zero for SEEK" CHECK
+10 $FA IO-IN $90 FDC-TRACE-MATCH? TRUE S" SEEK requests its target cylinder" CHECK
+11 $FB IO-OUT 10 FDC-TRACE-MATCH? TRUE S" ROM seeks to cylinder ten after recalibration" CHECK
+FDC-TRACE-COUNT 12 S" trace contains the completion response and next SEEK sequence" CHECK
 CORE FDC-PHASE@ FDC-PHASE-COMMAND S" next asynchronous SEEK returns FDC to command phase" CHECK
 CORE FDC>DRIVE-BUSY + @ 1 S" next SEEK remains busy pending its own completion" CHECK
 IRQ FDC-IRQ-PENDING@ 0 S" SIS consumed the recalibrate IRQ reason" CHECK
@@ -233,23 +236,24 @@ SUB-CPU CPU-SELECT R.PC @ 462 S" SUB returns to observed HALT after issuing the 
 HALTED @ 1 S" SUB halts while the next seek is incomplete" CHECK
 IFF1 @ 1 S" SUB reenables maskable interrupts before waiting for next seek" CHECK
 IFF2 @ 1 S" SUB preserves IFF2 before waiting for next seek" CHECK
+IO-TRACE-CLEAR
 COMPLETE-SEEK-TEN
 ." synthetic seek-ten completion pending " IRQ FDC-IRQ-PENDING@ . ." line " IRQ FDC-IRQ-LEVEL@ . ." SUB int-from " INT-FROM @ . CR
 ' IRQ-PROBE CATCH DUP REPORT 0 S" SUB runs after the synthetic cylinder-ten completion" CHECK
 ." after seek-ten completion FDC phase " CORE FDC-PHASE@ . ." command " CORE FDC-COMMAND-ID@ . ." busy " CORE FDC>DRIVE-BUSY + @ . ." pending " IRQ FDC-IRQ-PENDING@ . ." line " IRQ FDC-IRQ-LEVEL@ . CR
 ." after seek-ten completion SUB pc " SUB-CPU CPU-SELECT R.PC @ . ." IFF1 " IFF1 @ . ." IFF2 " IFF2 @ . ." halted " HALTED @ . CR
 PRINT-FDC-TRACE
-22 $FA IO-IN $80 FDC-TRACE-MATCH? TRUE S" completed cylinder-ten seek raises the next status read" CHECK
-23 $FB IO-OUT 8 FDC-TRACE-MATCH? TRUE S" ROM issues SENSE INTERRUPT STATUS for cylinder-ten completion" CHECK
-24 $FA IO-IN $D0 FDC-TRACE-MATCH? TRUE S" cylinder-ten SIS enters result phase" CHECK
-25 $FB IO-IN $20 FDC-TRACE-MATCH? TRUE S" cylinder-ten SIS returns completion ST0" CHECK
-26 $FA IO-IN $D0 FDC-TRACE-MATCH? TRUE S" cylinder-ten SIS keeps result phase for PCN" CHECK
-27 $FB IO-IN 10 FDC-TRACE-MATCH? TRUE S" cylinder-ten SIS returns PCN ten" CHECK
-28 $FA IO-IN $80 FDC-TRACE-MATCH? TRUE S" FDC returns to command-ready after cylinder-ten SIS" CHECK
-29 $FB IO-OUT 7 FDC-TRACE-MATCH? TRUE S" ROM starts another RECALIBRATE after cylinder-ten completion" CHECK
-30 $FA IO-IN $90 FDC-TRACE-MATCH? TRUE S" controller requests the second RECALIBRATE unit" CHECK
-31 $FB IO-OUT 0 FDC-TRACE-MATCH? TRUE S" ROM again selects drive zero for RECALIBRATE" CHECK
-FDC-TRACE-COUNT 32 S" second completion trace ends after the new RECALIBRATE starts" CHECK
+0 $FA IO-IN $80 FDC-TRACE-MATCH? TRUE S" completed cylinder-ten seek raises the next status read" CHECK
+1 $FB IO-OUT 8 FDC-TRACE-MATCH? TRUE S" ROM issues SENSE INTERRUPT STATUS for cylinder-ten completion" CHECK
+2 $FA IO-IN $D0 FDC-TRACE-MATCH? TRUE S" cylinder-ten SIS enters result phase" CHECK
+3 $FB IO-IN $20 FDC-TRACE-MATCH? TRUE S" cylinder-ten SIS returns completion ST0" CHECK
+4 $FA IO-IN $D0 FDC-TRACE-MATCH? TRUE S" cylinder-ten SIS keeps result phase for PCN" CHECK
+5 $FB IO-IN 10 FDC-TRACE-MATCH? TRUE S" cylinder-ten SIS returns PCN ten" CHECK
+6 $FA IO-IN $80 FDC-TRACE-MATCH? TRUE S" FDC returns to command-ready after cylinder-ten SIS" CHECK
+7 $FB IO-OUT 7 FDC-TRACE-MATCH? TRUE S" ROM starts another RECALIBRATE after cylinder-ten completion" CHECK
+8 $FA IO-IN $90 FDC-TRACE-MATCH? TRUE S" controller requests the second RECALIBRATE unit" CHECK
+9 $FB IO-OUT 0 FDC-TRACE-MATCH? TRUE S" ROM again selects drive zero for RECALIBRATE" CHECK
+FDC-TRACE-COUNT 10 S" second completion trace ends after the new RECALIBRATE starts" CHECK
 CORE FDC-PHASE@ FDC-PHASE-COMMAND S" second RECALIBRATE awaits asynchronous completion" CHECK
 CORE FDC>DRIVE-BUSY + @ 1 S" drive remains busy for the second RECALIBRATE" CHECK
 IRQ FDC-IRQ-PENDING@ 0 S" second completion SIS reason was consumed" CHECK
@@ -259,23 +263,24 @@ SUB-CPU CPU-SELECT R.PC @ 462 S" SUB returns to HALT after starting second RECAL
 HALTED @ 1 S" SUB waits halted during second RECALIBRATE" CHECK
 IFF1 @ 1 S" SUB reenables interrupts while waiting for second RECALIBRATE" CHECK
 IFF2 @ 1 S" SUB preserves IFF2 while waiting for second RECALIBRATE" CHECK
+IO-TRACE-CLEAR
 COMPLETE-RECALIBRATE
 ." synthetic second recalibrate completion pending " IRQ FDC-IRQ-PENDING@ . ." line " IRQ FDC-IRQ-LEVEL@ . ." SUB int-from " INT-FROM @ . CR
 ' IRQ-PROBE CATCH DUP REPORT 0 S" SUB runs after the second synthetic recalibrate completion" CHECK
 ." after second recalibrate completion FDC phase " CORE FDC-PHASE@ . ." command " CORE FDC-COMMAND-ID@ . ." busy " CORE FDC>DRIVE-BUSY + @ . ." pending " IRQ FDC-IRQ-PENDING@ . ." line " IRQ FDC-IRQ-LEVEL@ . CR
 ." after second recalibrate completion SUB pc " SUB-CPU CPU-SELECT R.PC @ . ." IFF1 " IFF1 @ . ." IFF2 " IFF2 @ . ." halted " HALTED @ . CR
 PRINT-FDC-TRACE
-32 $FA IO-IN $80 FDC-TRACE-MATCH? TRUE S" second drive completion raises another status read" CHECK
-33 $FB IO-OUT 8 FDC-TRACE-MATCH? TRUE S" ROM issues SIS for the second drive completion" CHECK
-34 $FA IO-IN $D0 FDC-TRACE-MATCH? TRUE S" second drive SIS enters result phase" CHECK
-35 $FB IO-IN $20 FDC-TRACE-MATCH? TRUE S" second drive SIS returns completion ST0" CHECK
-36 $FA IO-IN $D0 FDC-TRACE-MATCH? TRUE S" second drive SIS keeps result phase for PCN" CHECK
-37 $FB IO-IN 0 FDC-TRACE-MATCH? TRUE S" second drive recalibrate returns PCN zero" CHECK
-38 $FA IO-IN $80 FDC-TRACE-MATCH? TRUE S" second drive SIS returns to command-ready" CHECK
-39 $FB IO-OUT 7 FDC-TRACE-MATCH? TRUE S" ROM begins recalibration of drive one" CHECK
-40 $FA IO-IN $90 FDC-TRACE-MATCH? TRUE S" controller requests drive-one recalibrate unit" CHECK
-41 $FB IO-OUT 1 FDC-TRACE-MATCH? TRUE S" ROM selects drive one for recalibration" CHECK
-FDC-TRACE-COUNT 42 S" trace reaches drive-one recalibrate after three completions" CHECK
+0 $FA IO-IN $80 FDC-TRACE-MATCH? TRUE S" second drive completion raises another status read" CHECK
+1 $FB IO-OUT 8 FDC-TRACE-MATCH? TRUE S" ROM issues SIS for the second drive completion" CHECK
+2 $FA IO-IN $D0 FDC-TRACE-MATCH? TRUE S" second drive SIS enters result phase" CHECK
+3 $FB IO-IN $20 FDC-TRACE-MATCH? TRUE S" second drive SIS returns completion ST0" CHECK
+4 $FA IO-IN $D0 FDC-TRACE-MATCH? TRUE S" second drive SIS keeps result phase for PCN" CHECK
+5 $FB IO-IN 0 FDC-TRACE-MATCH? TRUE S" second drive recalibrate returns PCN zero" CHECK
+6 $FA IO-IN $80 FDC-TRACE-MATCH? TRUE S" second drive SIS returns to command-ready" CHECK
+7 $FB IO-OUT 7 FDC-TRACE-MATCH? TRUE S" ROM begins recalibration of drive one" CHECK
+8 $FA IO-IN $90 FDC-TRACE-MATCH? TRUE S" controller requests drive-one recalibrate unit" CHECK
+9 $FB IO-OUT 1 FDC-TRACE-MATCH? TRUE S" ROM selects drive one for recalibration" CHECK
+FDC-TRACE-COUNT 10 S" trace reaches drive-one recalibrate after three completions" CHECK
 CORE FDC-PHASE@ FDC-PHASE-COMMAND S" drive-one recalibrate awaits completion" CHECK
 CORE FDC>DRIVE-BUSY + @ 2 S" only drive one remains busy" CHECK
 IRQ FDC-IRQ-PENDING@ 0 S" second-drive completion SIS reason is consumed" CHECK
@@ -285,4 +290,33 @@ SUB-CPU CPU-SELECT R.PC @ 462 S" SUB returns to HALT during drive-one recalibrat
 HALTED @ 1 S" SUB halts while drive-one recalibration is incomplete" CHECK
 IFF1 @ 1 S" SUB reenables interrupts before drive-one completion" CHECK
 IFF2 @ 1 S" SUB preserves IFF2 before drive-one completion" CHECK
+IO-TRACE-CLEAR
+COMPLETE-DRIVE1-RECALIBRATE
+." synthetic drive-one recalibrate completion pending " IRQ FDC-IRQ-PENDING@ . ." line " IRQ FDC-IRQ-LEVEL@ . ." SUB int-from " INT-FROM @ . CR
+' IRQ-PROBE CATCH DUP REPORT 0 S" SUB runs after drive-one recalibrate completion" CHECK
+." after drive-one completion FDC phase " CORE FDC-PHASE@ . ." command " CORE FDC-COMMAND-ID@ . ." busy " CORE FDC>DRIVE-BUSY + @ . ." pending " IRQ FDC-IRQ-PENDING@ . ." line " IRQ FDC-IRQ-LEVEL@ . CR
+." after drive-one completion SUB pc " SUB-CPU CPU-SELECT R.PC @ . ." IFF1 " IFF1 @ . ." IFF2 " IFF2 @ . ." halted " HALTED @ . CR
+PRINT-FDC-TRACE
+0 $FA IO-IN $80 FDC-TRACE-MATCH? TRUE S" drive-one completion raises its status read" CHECK
+1 $FB IO-OUT 8 FDC-TRACE-MATCH? TRUE S" ROM requests drive-one completion SIS" CHECK
+2 $FA IO-IN $D0 FDC-TRACE-MATCH? TRUE S" drive-one SIS enters result phase" CHECK
+3 $FB IO-IN $21 FDC-TRACE-MATCH? TRUE S" drive-one SIS returns ST0 with unit bit set" CHECK
+4 $FA IO-IN $D0 FDC-TRACE-MATCH? TRUE S" drive-one SIS keeps result phase for PCN" CHECK
+5 $FB IO-IN 0 FDC-TRACE-MATCH? TRUE S" drive-one SIS returns PCN zero" CHECK
+6 $FA IO-IN $80 FDC-TRACE-MATCH? TRUE S" drive-one SIS returns to command-ready" CHECK
+7 $FB IO-OUT $0F FDC-TRACE-MATCH? TRUE S" ROM begins SEEK on drive one" CHECK
+8 $FA IO-IN $90 FDC-TRACE-MATCH? TRUE S" drive-one SEEK requests its unit parameter" CHECK
+9 $FB IO-OUT 1 FDC-TRACE-MATCH? TRUE S" ROM selects drive one for SEEK" CHECK
+10 $FA IO-IN $90 FDC-TRACE-MATCH? TRUE S" drive-one SEEK requests cylinder target" CHECK
+11 $FB IO-OUT 10 FDC-TRACE-MATCH? TRUE S" drive-one SEEK target is cylinder ten" CHECK
+FDC-TRACE-COUNT 12 S" drive-one completion trace ends after its cylinder-ten SEEK" CHECK
+CORE FDC-PHASE@ FDC-PHASE-COMMAND S" drive-one seek awaits asynchronous completion" CHECK
+CORE FDC>DRIVE-BUSY + @ 2 S" drive one remains busy after its seek starts" CHECK
+IRQ FDC-IRQ-PENDING@ 0 S" drive-one completion SIS reason is consumed" CHECK
+IRQ FDC-IRQ-LEVEL@ FALSE S" drive-one completion IRQ line is deasserted" CHECK
+CORE FDC-MSR@ $82 S" FDC MSR reports drive-one seek busy" CHECK
+SUB-CPU CPU-SELECT R.PC @ 462 S" SUB returns to HALT during drive-one seek" CHECK
+HALTED @ 1 S" SUB waits halted while drive-one seek is incomplete" CHECK
+IFF1 @ 1 S" SUB reenables interrupts before drive-one seek completion" CHECK
+IFF2 @ 1 S" SUB preserves IFF2 before drive-one seek completion" CHECK
 TEST-END BYE
