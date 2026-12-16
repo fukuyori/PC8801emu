@@ -49,7 +49,9 @@ VARIABLE DT-ACTIVE 0 DT-ACTIVE !
  trace DT>HEAD + @ trace DT-COUNT@ + trace DT>CAPACITY + @ MOD trace DT-ENTRY TO entry
  row entry DTR>ROW + ! address entry DTR>ADDRESS + ! transfer entry DTR>TRANSFER + !
  terminal entry DTR>TERMINAL + ! source entry DTR>SOURCE + !
- 0 entry DTR>MARKER + ! -1 entry DTR>AT + ! -1 entry DTR>APPLIED + !
+ row TD-SCOPE-ROW @ = IF
+  1 entry DTR>MARKER + ! TD-SCOPE-AT @ entry DTR>AT + ! TD-SCOPE-APPLIED @ entry DTR>APPLIED + !
+ ELSE 0 entry DTR>MARKER + ! -1 entry DTR>AT + ! -1 entry DTR>APPLIED + ! THEN
  1 trace DT>COUNT + +! ;
 : DT-ATTACH { trace -- }
  DT-IDLE trace DT-CHECK DROP DT-ACTIVE @ IF DT-OWNER-ERROR THROW THEN

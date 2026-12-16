@@ -54,6 +54,16 @@ VARIABLE MAIN-VIDEO-FRAME 0 MAIN-VIDEO-FRAME !
 : VF-RESULT@ ( frame -- palette bytes mask bytes complete )
  VF-CHECK DUP VF>RESULT-READY + @ 0= IF DROP VF-STATE-ERROR THROW THEN
  DUP VF>TEXT + @ TEXT-FRAME@ ROT DUP VF>TEXT + @ TEXT-MASK@ ROT VF>COMPLETE + @ ;
+PC88-DMA-TRACE-BUILD [IF]
+ALSO PC88-TEXT-DMA
+: (VF-TRACE-TEXT) { at text | old-row old-at old-applied error -- complete }
+ TD-SCOPE-ROW @ TO old-row TD-SCOPE-AT @ TO old-at TD-SCOPE-APPLIED @ TO old-applied
+ text TEXT>ROW-DMA + TD-SCOPE-ROW ! at TD-SCOPE-AT ! SCHED-NOW @ TD-SCOPE-APPLIED !
+ text ['] TEXT-DRAW CATCH DUP IF NIP THEN TO error
+ old-row TD-SCOPE-ROW ! old-at TD-SCOPE-AT ! old-applied TD-SCOPE-APPLIED !
+ error THROW ;
+PREVIOUS
+[THEN]
 : (VF-DRAW) { at frame | clock text state crtc columns height rowbytes rows sink -- }
  frame VF-LINKS frame VF>CLOCK + @ TO clock frame VF>TEXT + @ TO text
  frame VF>BACKEND + @ TO state state VBK-CRTC@ TO crtc
@@ -70,7 +80,11 @@ VARIABLE MAIN-VIDEO-FRAME 0 MAIN-VIDEO-FRAME !
  columns height rowbytes text TEXT-MODE-CHECK
  columns height rowbytes text TEXT-MODE!
  FALSE frame VF>COMPLETE + !
+ [ PC88-DMA-TRACE-BUILD ] [IF]
+ at text (VF-TRACE-TEXT) frame VF>COMPLETE + ! TRUE frame VF>RESULT-READY + !
+ [ELSE]
  text TEXT-DRAW frame VF>COMPLETE + ! TRUE frame VF>RESULT-READY + !
+ [THEN]
  frame VF>FRAMES + VC-INCREMENT DROP
  frame VF>SINK + @ TO sink sink IF at frame sink EXECUTE THEN ;
 : VF-DISPATCH { at clock | frame error -- }

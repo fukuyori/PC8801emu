@@ -1,5 +1,11 @@
 # PC8801emu 引き継ぎ
 
+## 2026-12-16：2721 frame-end DMA traceの統合
+
+実画面の確認を保留して独立作業を継続した。2721はdebug限定のTEXT-DRAW scopeへ実VF occurrence/SCHED-NOWを接続。recordは対象ROWだけmarker1、scope外/別ROWはmanual0/−1/−1。例外後も前scope・foreign observerを保持し、成功byte prefixを戻さない。メインの新規18040 checks両cwd、既存manual57/register1791/通常debug DMA125・TEXT3152794・frame188は全て成功。通常ROWと通常video-frameは基点93de2c3とverbatim一致。詳細 [DMA_TRACE.md](DMA_TRACE.md)。2715 CPU/DMA結合はまだ未実施。
+
+2719 OPN2bank交換は別担当が実装中。callback実処理2707、OC接続2708はまだ未接続。2726の実画面キー/focus/通常closeは、利用者許可取得後もツールが拒否したため未検証のまま。
+
 ## 2026-12-16 11:54 JST：入力reset実装と自動結合確認、実画面操作のツール制約
 
 採用方針は「resetでかな/Caps OFF、通常キーは現在のphysical snapshotを反映」。2723 focusは `5d4b0ba`、2727 dearmは `44cbe40`、2728 cold close/abandonは `f301233`、2725 reset再構築は `7dcc208` として検証・push・remote照合・tque完了済み。親2724も完了。旧節の「未統合」「方針未選択」は解消した。
