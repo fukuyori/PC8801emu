@@ -170,3 +170,9 @@ ATTACH/DETACH/POLL START/STOP/RECOVERの全5lifetime APIは、実scheduler obser
 - CPUより未来のRESET/READY、負時刻のRESETは旧ID取消前に拒否し、全snapshotを保持する。
 
 Windows PowerShell、固定Sigma0.15.3（前記SHA256）でFDC全14本**662924 checks**、scheduler control80、OPN control244・境界1010、計664258 checksをリポジトリ直下と `tests/` の各cwdで実行した。全て終了コード0・0 failures、未知ワード・再定義警告なし、data stack空。`git diff --check`も成功。実ROM、seek/media、F8 motor/TC、他の全機器を含む完成machineのresetは検証範囲に含めない。
+
+## PC80S31 F8 motor latch
+
+`src/fdc-board.fs`は標準PC80S31のF8 OUT bit0/bit1を2つのmotor latchへ接続する独自MIT adapter。根拠は固定MAME `922fe7634458e210f17941c021cf597fa391323e` の `pc80s31k.cpp` にある標準`pc80s31_device` port動作。派生機K/VA固有の処理は含めない。`tests/disk/fdc-board-motor.fs` は実Z80の`OUT (n),A`も通して検証する。
+
+固定Sigma 0.15.3で19 checks、失敗0。bitごとのON/OFF、上位bit無視、full-port alias、MAIN port非干渉、既存handler拒否と置換後の保全、`IO-RESET`後の再attachを確認した。motor latchからREADYを生成しない。F8 INのTC pulseは別作業であり、この試験や実ROM bootでは未検証。
