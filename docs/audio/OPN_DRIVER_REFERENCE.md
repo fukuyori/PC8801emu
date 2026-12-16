@@ -46,4 +46,10 @@ checkerはreference suite/case hash、原本revision、oracle/Forth executable h
 
 同一scheduler上の2context比較は `opn-driver-two-context-reference.fs` と `check-opn-driver-reference.py --two-context` で行う。異なるFNUMの2 driverを同時にSTARTし、同じraw時刻列を交互に各frontへ入れ、別々に生成したymfm列へ照合する。**7,282行（各3,641）、0 mismatch**。両backendのraw sequence22とForth stack cleanも確認した。これはdriver owner間のnative FM state/DAC分離を示す。
 
-**CPU I/O前後の実cyclesをdriverのCLK/stampへ結び付ける原本比較**は未実施で2786へ分離した。単純record timestamp試験だけで実CPU経過を確認済みとはしない。
+## 2786：実CPU I/O時刻
+
+`opn-driver-cpu-clock-reference.fs` は実Z80のOUT命令をMAIN I/O dispatcherへ通し、そのhandlerからfront OTB/OC/ODへ接続する。IO traceとjournal payloadでaddress OUT開始CLK7/18/29、data OUT開始CLK40を照合し、CPU命令完了後のcycle44とも区別する。journalのCLK/stampはそれぞれ7/1752ns、18/4507ns、29/7261ns、40/10016ns。driver backend/front NOWは40、raw sequenceは4。
+
+fixed YMFM fixture `opn_driver_cpu_out_clock` はCLK40のregister48=value48を書き、原本event logのwrite時刻・値と照合する。72 output framesはForth側の未KEY-ON DACとともに全て無音。固定Sigma0.15.3/Zig0.17.1で29 checks、0 failures。CPU code pathは人工register列でありROMから実行したものではない。
+
+原本rendererは4clock境界外eventを拒否する。したがってCLK7/18/29のaddress-only frontend journalは実CPU/Forth側でCLK/stampまで検証し、C++ oracleではdata writeとoutputを表現可能なCLK40に限定して照合した。address-latch履歴全体がYMFM logと一致するとまでは主張しない。これは単純record注入ではなく実CPU命令の時刻測定である。

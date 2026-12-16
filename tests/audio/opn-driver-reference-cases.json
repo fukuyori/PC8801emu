@@ -58,6 +58,24 @@
         "constant_windows": [{"output": "fm", "from": 0, "until": 72, "value": 0}],
         "nonzero_windows": [{"output": "fm", "from": 4096, "until": 131072}]
       }
+    },
+    {
+      "id": "opn_driver_cpu_out_clock",
+      "duration_clocks": 288,
+      "sources": ["opn_registers", "cpu_io_cycle", "driver_raw_journal"],
+      "events": [
+        {"t": 40, "op": "write_register", "register": 48, "value": 48}
+      ],
+      "expect": {
+        "silent_outputs": ["fm", "ssg_a", "ssg_b", "ssg_c"],
+        "comparison_goals": ["Compare the actual CPU OUT callback CLK with the YMFM raw-write event clock."],
+        "constant_windows": [
+          {"output": "fm", "from": 0, "until": 288, "value": 0},
+          {"output": "ssg_a", "from": 0, "until": 288, "value": 0},
+          {"output": "ssg_b", "from": 0, "until": 288, "value": 0},
+          {"output": "ssg_c", "from": 0, "until": 288, "value": 0}
+        ]
+      }
     }
   ]
 }

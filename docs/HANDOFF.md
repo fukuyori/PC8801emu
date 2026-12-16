@@ -1,5 +1,13 @@
 # PC8801emu 引き継ぎ
 
+## 2026-12-16：2665 OPN driverと固定ymfmの結合比較
+
+固定ymfm `7c14828549bcfc0fde5347aa32518eb25386d68b` と、実OTB/OC/OD rawからheld DACまでを比較。短64 native prefixと262,144 CLK長列の3,641点は完全一致、0 mismatch。2つの独立driverを同一schedulerで交互動作させた列も各3,641点、計7,282点exact。固定Sigma0.15.3/Zig0.17.1。
+
+実CPU OUTの開始CLK7/18/29/40、命令終了cycle44、driver journal CLKとfloor stamp 1752/4507/7261/10016nsを確認。YMFMのdata write log CLK40とも一致。raw順序違反・過去時刻拒否とdriver boundary/delivery/replay試験、独立OPN phase/timer/timed-bus/FM原本比較を再実行し成功。詳細とrendererの4clock境界制限は[audio/OPN_DRIVER_REFERENCE.md](audio/OPN_DRIVER_REFERENCE.md)。
+
+**制限**: CPU fixtureはROMではなく人工OUT命令列。原本rendererが4clock境界外イベントを拒否するため、非整列CLK7/18/29のaddress-only履歴はForth journal検査のみ。原本log/outputは整列CLK40のdata writeと無音72frameで照合した。実ROM、host PCM、実機音声、SSG resampling、PIC gateは対象外。
+
 ## 2026-12-16：2709 OPN driverのprescale・warm・例外境界
 
 2709の受け入れとして、`opn-driver-boundaries.fs`（1992）、`opn-driver-delivery.fs`（8615）、`opn-driver-reservations.fs`（899）、`opn-driver-raw-plan.fs`（112）、`opn-driver-raw-replay.fs`（81）を固定Sigma 0.15.3でPowerShellからtests/audio cwdにて実行。合計11,699 checks、全て0 failures。未知ワード・再定義warningなし。
