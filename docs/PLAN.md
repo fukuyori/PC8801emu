@@ -19,9 +19,11 @@ PC-8801mkIISRの標準構成をForth Sigmaで再現し、BASIC、ゲーム、自
 | `--disk1 PATH` / `--disk2 PATH` | D88またはZIP内のD88を装着 |
 | `--disk1-entry NAME` / `--disk2-entry NAME` | ZIP内の対象ファイルを選択 |
 | `--write` | ディスク書き込みを許可 |
-| `--load-bin PATH --load-address ADDRESS` | 自作バイナリを指定RAMアドレスへロード |
+| `--load-bin PATH --load-address ADDRESS` | 自作バイナリを指定RAMアドレスへロード。ADDRESSは10進、`$`付き16進、`0x`付き16進 |
 | `--headless` | ホスト画面・音声デバイスなしで動作 |
 | `--help` | 実装済み機能と必須引数を表示 |
+
+引数の検査単体試験と、実プロセスでの `--help`・不正引数の終了状態は `scripts/test-cli.ps1 -Sigma <Sigma実行ファイル>` で確認する。起動入口と機器接続は後続のCLI作業で段階的に加える。
 
 人工試験では仮想時刻の上限を指定できるForth APIを使い、無期限の対話起動を自動試験に持ち込まない。CLIへの追加が必要な場合はAPIと合わせて文書化する。
 
