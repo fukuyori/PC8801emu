@@ -153,3 +153,7 @@ old pollでthrowする5経路（FA、FB read/write、RESET、READY）では、10
 ATTACH/DETACH/POLL START/STOP/RECOVERの全5lifetime APIは、実scheduler observer中と実CPU FIFO observer中の両方で再入を拒否する。前者はadapter再入error、後者は従来のCPU-active −8803を保持する。nested拒否前後のcomponent/CPU/table/queue/予約情報は全byte不変で、正規の外側poll/CPU readは一度だけ完了して正常稼働を続ける。CORE EXECUTING下のbackend通知でも標準observerのreadonly同期は合法なままである。
 
 固定Sigma版/hashは前記と同じ。全13本は既存656974＋poll255＋time125＋boundary5370＝662724 checks、両cwdで失敗0・再定義警告なし。runtime変更は不要だった。停止/reset・2context・時刻上限の統合は2703、F8・seek/media・実ROMは後続へ残す。
+
+## 2702：容量・段階別例外の統合受け入れ
+
+2026-12-16、Windowsメインが2710・2711の差分と所有・取消・例外処理を照合し、固定Sigmaで全FDC13本662724 checksをリポジトリ直下と `tests/` の両cwdから再実行した。全て終了コード0・0 failures、未知ワード・再定義警告なし。2710の容量/serial/order/cancelと2711の段階別throwの受け入れを満たす。コミットは2710 `2ed0c7a`、2711 `20ee734`。runtime追加変更は不要だった。親2696の停止/reset/2context/整数上限は2703で検証するため、2696とその上位はまだ完了にしない。

@@ -1,0 +1,201 @@
+# PC8801emu 引き継ぎ
+
+## 2026-12-16：2705・2711のメインレビューと再検証
+
+- ローカルHEADとGitHubのmainは `2ed0c7a71fd236b22ee0ceced824b5acf52ed9b6` で一致することを本日確認した。既存5ファイルの変更を保持してレビューし、追加修正を要する問題は見つからなかった。下記の旧「統合レビュー未実施」は、この2タスクのレビューについては本節で更新する。
+- 2705：OB-MUTABLE/TIME-CHECK/WORK事前計画、guard下のOPT更新、成功後のphase/NOW commit、例外時の元error・成功済みexpiry・status保持とWORK清掃を、OB/OPT/OPHの実装と追加試験で照合した。
+- 2711：old poll、FIFO入口、最終result、transfer後SYNC、backendの例外順序、実POPと偽FIREの区別、CPU実行中とscheduler observer中のlifetime拒否を、adapterと試験の期待値で照合した。runtimeの追加修正は不要だった。
+- 固定Sigma実行版のSHA256は上記既存値と一致した。Windows PowerShellでリポジトリ直下と `tests/` の両cwdから各19本を実行し、全て終了コード0かつ `N checks, 0 failures`、未知ワード・再定義警告なしを確認した。
+
+| 試験群 | 本数 | 各cwdのchecks |
+| --- | --- | --- |
+| audio：opn-backend/control/control-boundaries/timed-bus/timer/phase | 6 | 37,657 |
+| disk：fdc-*.fs全件 | 13 | 662,724 |
+| 合計 | 19 | 700,381 |
+
+再実行は `.work/sigma-fixed/bin/sigma.exe` へ各試験のパスを渡す。`tests/` cwdでは実行ファイルの絶対パスと `audio/...` / `disk/...` を使う。`rg --files` のWindows形式のパスをそのまま渡すとSigmaの相対INCLUDEが失敗したため、試験引数を `/` 区切りへ正規化して全件実行し直した。`git diff --check` も指摘なし。
+
+2705は `d8af4821c9d84f147d01b9676b90ef61b46a97e6`、2711は `20ee7345c63fd5ed0938c7aa3ee51da50a49c958` としてそれぞれコミット・プッシュし、各時点のHEADとリモートの一致を確認してからtqueへ証拠を記録し完了にした。2026-12-16の利用者指示10・11により、検証後のタスク単位のコミット・プッシュと、利用者確認が必要な事項までの継続作業は許可済み。タグ・リリース公開は含まない。次は親2702の受け入れと2703の停止/reset/時刻上限検証を進める。
+
+現在のtqueクライアントは1.0.0。サーバー方式で参照できる。更新直後に終了コードを確認し、3（結果不明）なら同じ更新を再実行せず要求IDを `tque request` で照会する。4は未送信なので再実行できる。番号は削除後に再利用されないがrenumberは残るため、更新前のタイトル・親の照合を続ける。
+
+以下は2026-12-15時点の引継ぎ記録であり、上の更新と区別する。
+
+---
+
+更新: 2026-12-15 22:16 JST。引き継ぎ作成のため状態を再確認した。今回、実装の追加、Gitコミット・プッシュ、tque更新は行っていない。
+
+## 次の担当が最初に読むこと
+
+- アシスタントはロク、利用者はレモン。リポジトリは `D:\home\source\forth\PC8801emu`、Windows PowerShellを使う。
+- 利用者の最新依頼は「引き継ぎを作成して」。この文書を作成した時点では、実装の再開を依頼された扱いにしない。
+- 利用者がチャットに示した最新のAGENTS.md指示を優先する。コミット・タグ・プッシュはその依頼で明示された場合のみ。リポジトリ内AGENTS.mdには以前の継続作業・自動コミット許可が残っているが、最新の利用者指示と区別する。
+- 質問にはまず回答し、修正を勝手に始めない。重要な仕様不明点は先に確認する。未実施・仮説・担当報告・メインの確認結果を区別する。
+- tqueの番号は振り直され得る。操作前にタイトルと親を再照合する。tque更新はWindows側メインだけ、他OSとサブエージェントは参照のみ。
+- 作業開始時にタスク番号・名前・終了予定時刻（JST）を表示する。30分以上なら着手前に子タスクへ分割する。`[P]` は依存完了後に並行分担できる意味。
+- 本体はForth Sigmaのみ。Python/C++は検証補助に限る。固定Sigma本体・vendor原本を変更しない。プロジェクト内Z80派生ソースの変更には出典・MIT表示と検証を残す。
+- リポジトリ外・外部アクセスは最新の利用者のアクセス規則に従う。既に許可された範囲はリポジトリ内AGENTS.mdに記録されている。Queued follow-up inputsは使わない。
+
+## 現在のGitと未統合成果物
+
+ローカルHEADと `git ls-remote origin refs/heads/main` はともに以下で一致した。
+
+```text
+2ed0c7a71fd236b22ee0ceced824b5acf52ed9b6
+Verify FDC poll capacity serial and cancellation boundaries
+```
+
+引き継ぎファイルを追加する前の未コミット変更は次の5ファイル。ステージ済み変更はなかった。
+
+| タスク | ファイル | 状態 |
+| --- | --- | --- |
+| 2705 OPN backendのtimer-only時刻更新 | `src/audio/opn-backend.fs`、`tests/audio/opn-backend.fs`、`docs/audio/OPN_BACKEND.md` | 担当の実装・検証報告済み。メインで主要試験を再実行済み。統合レビュー・Git/tque完了処理は未実施 |
+| 2711 FDC通知とbackendの段階別例外 | `tests/disk/fdc-sub-boundaries.fs`、`docs/FDC_SUB.md` | 担当の検証報告済み。runtime変更なし。メインで境界試験を再実行済み。Git/tque完了処理は未実施 |
+
+この文書自身 `docs/HANDOFF.md` も未コミットの成果物。既存5ファイルの変更を破棄しない。
+
+直近の完了コミット:
+
+| 短縮SHA | 内容 |
+| --- | --- |
+| 2ed0c7a | 2710 FDC容量・serial・取消境界 |
+| 6c8b965 | 2712 opt-in Z80 bus observer |
+| 40be07c | 2704 OPN driverの設計 |
+| 1e280a2 | 左右Ctrlの実操作記録、2417関連の完了 |
+| 5a46122 | Shift・かな・Caps・特殊キー実操作記録 |
+| 29faab8 | 2463 CRTC周期算出の受け入れ |
+| 5fd3991 | 2701 FDC lost IDの明示復旧 |
+| 737dba2 | F8 GRAPHの実操作記録 |
+
+## 実行環境と今回の再検証
+
+固定実行ファイルは `.work/sigma-fixed/bin/sigma.exe`、Sigma 0.15.3。
+
+```text
+SHA256 46f3a203f252163f7cc81562cc7e7cca529bb10a5241c2b5246f39a2d5f16c82
+Sigma参照リビジョン 1ebef4af1f6ae4713af9ce15a7d7a2860543969a
+```
+
+上記参照リビジョンは既存のSPEC.md・VALIDATION.mdと照合した。実行ファイルのSHA256は今回再確認した。外部の別Sigma実行ファイルと混同しない。
+
+今回、リポジトリルートから次を再実行し、表示を確認した。
+
+```powershell
+& .\.work\sigma-fixed\bin\sigma.exe tests/audio/opn-backend.fs
+# 5436 checks, 0 failures
+& .\.work\sigma-fixed\bin\sigma.exe tests/audio/opn-control.fs
+# 244 checks, 0 failures
+& .\.work\sigma-fixed\bin\sigma.exe tests/disk/fdc-sub-boundaries.fs
+# 5370 checks, 0 failures
+git diff --check
+# 指摘なし
+```
+
+終了コード0だけではForthの未知ワード等を見逃し得るため、必ずchecks/failuresの出力も確認する。Forthは大文字小文字を区別しないので、ローカル名が既存ワードを隠さないよう注意する。
+
+## キーボード: 実操作の確認は完了
+
+詳細は [KEYBOARD_DEMO.md](KEYBOARD_DEMO.md)、[KEYBOARD_US_DECISION.md](KEYBOARD_US_DECISION.md)、[KEYBOARD_SPECIAL_DESIGN.md](KEYBOARD_SPECIAL_DESIGN.md)。
+
+- US物理配置。93 scan mapping、90 virtual targets。
+- GRAPHはF8。左右Altは割り当てない。ChatGPT等に奪われるAltの代替として利用者が了承済み。
+- F6=かな、F7=Capsはトグル。Shift/Ctrl/GRAPHは押している間だけ有効。
+- F1～5はPC-88 f1～5、F11=STOP、F12=COPY、End=HELP、PageUp=ROLL DOWN、PageDown=ROLL UP。
+- F8単独とF8+A、左右Shift単独と同時保持、かな/Caps、上記特殊キーは利用者ログで確認し記録済み。
+
+最新Ctrlログ（2026-12-15 UTC12:13:45）では、左 `scan=224` 単独、右 `scan=228` 単独、右down→左down→左up→右upを確認した。
+
+```text
+KEY TARGET id=71 press=3 release=3 held=0
+KEY SUMMARY raw=8 aggregate=6 ctrl-max-sources=2 failed=0
+KEY CLEANUP owner=0 binding=0 open=0 cleanup-error=0 last-error=0
+RUNNER EXIT code=0
+```
+
+左を離しても右が押されていればCTRLは解除されず、最後の右解放で解除された。左右入力と二source集約は受け入れ済み。再度同じCtrlテストを要求しない。ただし当初の「右だけ反応する」という表示の原因や、個別の色の視認まで解決したとは主張しない。runtimeの修正は行っていない。
+
+`physical-key-input=not-verified` はrunner単体で物理入力を自動判定しないという表示。利用者ログによる受け入れ結果とは別。
+
+`.work` のログは同じLogPathで上書きされる。Shift等の以前のログは後続実行で上書きされたため、文書ではチャットに提示されたログを根拠と明記済み。
+
+## 2418 focus/reset/終了: 調査のみ、実装前
+
+2418「[P] フォーカス喪失とリセット・終了を実装」はtodo。担当 `/root/core_design_review` は読み取り調査のみで、変更していない。2713のCPU ringも未着手。
+
+担当調査による重要点:
+
+1. 固定Sigmaの通常focus lossは `WM_KILLFOCUS → Tracker.releaseAll()` の合成release（kind2）。履歴欠落・overflow時だけkind3 snapshotとなる。既存KHは両経路でmomentary解除とかな/Caps保持に対応する。
+2. window close後はavailable=falseになり、KIPのguardで残releaseをdrainできない。終了前に入力を停止・解除・自分のpendingを取り消す必要がある。
+3. kind3 snapshotの多数差分はKIの16slotを超える可能性がある。現契約はfront全commit・成功prefix保持・FAILED/STOP。全同時押しを必ず解放配送できる保証はない。
+4. warm resetでは既知のphysical held/countとかな/Capsを保ち、native queueを捨てず、新backendへfrontをcloneする案。固定MAMEのSR keyboard resetが空実装であることが根拠。これは互換方針の提案で、実機測定済み仕様ではない。
+5. KI再初期化で世代が変わる一方、通常 `KIP-SOURCE!` はall-upを要求する。通常のsource切替条件を緩めず、reset専用rearm入口を設ける案が必要。FAILED入力をwarm保持だけで復旧扱いにしない。
+
+参照: [固定MAME pc88_kbd.h](https://github.com/mamedev/mame/blob/922fe7634458e210f17941c021cf597fa391323e/src/mame/nec/pc88_kbd.h#L22)。次の担当は実装前に上記方針と受け入れ範囲を確定すること。利用者了承済みの仕様として扱わない。
+
+30分を超えるため、再開時は次の案を各約20分の子タスクとして登録してから実装する。現時点では未登録。
+
+- focus release/resyncの受け入れ試験: 通常release、snapshot、短打prefix、トグル保持、16slot超の失敗停止。
+- input dearm・cold終了helper: STOP、自KIO/KIP解除、自KI pending取消し、cold入力OFF、HW-CLOSE。foreign event/hook保持、close失敗時owner保持と明示再試行。
+- warm checkpoint・専用rearm: global RESET前の全owner解除と後の再構築を分け、世代・同一借用先・backend基準を検査して既知入力を維持。
+- focus/reset/終了の結合試験: 実IN、別機器event保持、prefix失敗、新旧世代、warm/cold差、close失敗復旧。
+
+実GUIでのfocus試験は未実施。Computer Useのnative pipeが `os error 2` で利用できなかった。別手段でGUI操作済みと報告しない。利用者へ実操作を依頼する場合は、コマンドと順番を通常のチャット本文に書く。
+
+## 音源: 次は2705のレビューと統合
+
+設計は [audio/OPN_DRIVER_DESIGN.md](audio/OPN_DRIVER_DESIGN.md)、現状は [audio/OPN_BACKEND.md](audio/OPN_BACKEND.md)。
+
+2705の担当 `/root/hardware_references` は編集を終了し、所有権を返している。`OB-ADVANCE-TO` を追加し、未処理native<Tを拒否、native==Tは消費せず、timer-only時刻更新を行う。/OB=2408Bを維持。FM全体の進行・held DAC・SEQを勝手に更新しないが、timer経由のCSM作用は生じる。
+
+担当報告: backend5436 checksを2回、OC244、OC境界1010、OTB1701、OPT249、OPH29017 checks成功。メインによる今回の再実行範囲は前掲のbackendとOCのみ。
+
+| 次の番号 | 内容・依存 |
+| --- | --- |
+| 2706 | immutable予約・取消。2705完了後 |
+| 2707 | timer/native配送。2706完了後 |
+| 2708 | OC journal replayと予約交換。2707完了後 |
+| 2709 | prescale/warm/例外境界。2708完了後 |
+| 2665 | 全体を独立ymfm原本と比較。driver完了後 |
+
+設計上timerはclass0/device4、rawはclass1/device0、nativeはclass2/device0。元CLKを保持し、各timer/native最早1件だけ予約する。timer予測でOPT全体をコピーして実行すると共有FMを変更し得るため、read-only scalar予測とOPH scratchだけを使う。
+
+2708では/OCを2816→2848Bへ変更する設計。旧live contextの流用をしない。error9320～9329はdriver用予約。自動driver、MAIN PIC接続、host PCM出力は未完了。
+
+## FDC: 次は2711のレビューと統合
+
+現状は [FDC_SUB.md](FDC_SUB.md)。2711の担当 `/root/rom_module` は編集終了済み。
+
+- 今回追加は段階別observer/backend例外、実POPとfake FIREの区別、guard・元error・commit保持、lifetime再入の検証。runtime変更なし。
+- 担当報告ではFDC全13本662724 checksがリポジトリルートと別cwdの両方で成功。今回メインは境界5370 checksを再実行した。
+- 2711はtque上todo。完了処理後、2710と合わせ親2702の受け入れを照合する。その後2703「停止・reset・時刻上限」を開始する。
+- 2703のSTOP/CONTINUE、全controller整合を保つglobal RESET前解除、2context、整数上限・長時間は未着手。
+- 親2696→2687→2649→2438は受け入れを確認してから閉じる。seek/recal、media読書き、F8 motor/TC、実ROMのディスク起動は別途残る。
+
+RECOVERは停止・idle・global queue空を確認して保存ID/期限だけを解除する診断API。FDCやCPUを進めず、自動CONTINUEしない。global RESET後は他controllerの保存IDも整合させてから再開する。
+
+## CPU/DMA・描画
+
+- 2463 CRTC周期算出は既存実装と試験で受け入れ済み。geometry epochと整数ns算出はあるが、実VRAM waitやline内DMA bus時間の保証ではない。
+- 2712 debug bus observerはコミット済み。ロード前 `PC88-Z80-TRACE-BUILD` によるopt-in、通常OFF枝は従来primitiveを保持、/CPU=4664B。詳細は [BUS_OBSERVER.md](BUS_OBSERVER.md)。
+- 2713 bounded CPU trace ring、2714 TEXT DMA実転送とbatch marker、2715両traceの結合はtodo。順に依存する。
+- CPU記録はkind/address/base/start/end/addedTと時刻、MAIN/SUB識別を対象とし、ROM byte/opcode値を出力しない。
+- 現DMAはframe-end batchを含む。markerを明記し、line内の未観測bus時刻を捏造しない。実wait lawは後続2465。
+- GVRAM・palette・ALUの部品試験は完了。ROMによる全画面描画、raster、実待ち時間の完成を意味しない。
+
+## 目標と未完了の大枠
+
+PC-8801mkIISR標準、2×2D、YM2203、漢字第1水準、N/V1S/V1H/V2（既定V2）。詳細は [DECISIONS.md](DECISIONS.md)、全体計画は [PLAN.md](PLAN.md)。
+
+CLI・BASIC結合、DISK-BASIC、host音声、代表作の実動作、3OSのGUI/音、性能、単独配布は完了扱いにしない。過去のCPU測定は実時間に対し約5.486倍遅く、性能課題が残る。今回の再測定値ではない。
+
+ROMは `roms/`、Git対象外。私有ROM・D88・T88をGitや配布物へ追加しない。私有データ共有は Windows `C:\Users\n_fuk\Dropbox\.agent` と相手側 `~/Dropbox/.agent`。
+
+Linuxは `fuk@192.168.12.12`、macOSは `fuk@192.168.12.16`、両方のrepoは `~/source/forth/PC8801emu`。WSLを使わない。SSH/Codex起動の確認と、現時点の到達性・GUI/音の検証は別。
+
+## 再開時の順番
+
+1. 最新の利用者依頼・Git規則を読み、`git status`、HEAD、tqueタイトル/依存を再確認する。この文書の番号を固定値と考えない。
+2. 実装再開の依頼があれば、既存5ファイルを保持したまま2705と2711をレビューし、必要な回帰試験を行う。Git操作は最新依頼の許可範囲で行う。
+3. 2418のwarm/cold方針と失敗停止の範囲を確定し、子タスクを登録する。確定前に推測でhelperを実装しない。
+4. 依存完了後、2706音源、2703 FDC、2713 CPU計測を担当ファイルを分けて進められる。共有schedulerや所有権APIの変更はメインで調整する。
+5. ルーチン試験の完了と、利用者しか確認できないGUI/音・仕様判断を分けて報告する。Ctrl入力は再び確認待ちへ戻さない。
