@@ -1,5 +1,11 @@
 # PC8801emu 引き継ぎ
 
+## 2026-12-16：2768 M88 wait候補の追加調査
+
+固定M88 `1c48d83070202eef43ab00db757131d0cc4768cc` に具体的なmode/表示/bank/port40別wait tableがある。メインも表selectorとCPU消費経路を照合した。4MHz通常経路の数値は内部T加算として解釈できるが、FASTFETCHのinline即値byteなどで加算が異なり、全M1/RD/WRへ同じ値を加えるとM88とも一致しない。表30対comment42の由来とSR実機測定根拠は未確定。原本は独自再利用条件でありコード/tableを転写せず調査のみ。詳細 [VRAM_WAIT_M88.md](VRAM_WAIT_M88.md)。
+
+2465はruntime未変更・未完了。実機仕様を優先して追加根拠まで保留する案を推奨する。M88を参考に近似設計を先行するなら、実機保証との違い・加算範囲・権利条件を先に整理する必要がある。
+
 ## 2026-12-16：2765 native配送の統合
 
 header21の実POP能力とprivate guard下で、元CLKのscratch BEFORE→SAMPLE→後継予測と全事前検査→OB-NATIVE-STEP一回→実phase一致→後継COMMITを接続。/OD624維持。POPPEDを取消数へ数えず、未知timer pointerは参照前に全proofで拒否する。失敗後はguard/能力/scratchを清掃し、backend成功prefixと元error/CLK/実POP IDを保持してSTOPする。
