@@ -24,7 +24,7 @@ Wはopcodeを含むcommand総byte数、Rは直接result数。`U`はunit/head byt
 | Specify | 03 | FF | FF | 3 / S, L | 0 | frontendで実設定を保存 |
 | Sense Drive Status | 04 | FF | FF | 2 / U | 1 ST3 | drive signal後続 |
 | Write Data | 05 | 3F | 1F | 9 / U, CHRN, EOT, GPL, DTL | 7 | write後続 |
-| Read Data | 06 | 1F | 1F | 9 / U, CHRN, EOT, GPL, DTL | 7 | 2440以降 |
+| Read Data | 06 | 1F | 1F | 9 / U, CHRN, EOT, GPL, DTL | 7 | 2440単一sector |
 | Recalibrate | 07 | FF | FF | 2 / U | 0 | 2439＋SIS/IRQ |
 | Sense Interrupt Status | 08 | FF | FF | 1 | 1〜2 ST0[, PCN] | 2438/2439 |
 | Write Deleted Data | 09 | 3F | 1F | 9 / U, CHRN, EOT, GPL, DTL | 7 | write後続 |
@@ -69,11 +69,11 @@ byte入力の正規化に対し、metadata IDは正規化せず、−1/16等を�
 
 ## command収集とresult drain（2635）
 
-callerが`/FDC` bytesを確保し、`FDC-INIT`する。固定Sigmaの8byte cellで60cells=480bytes。0〜15cellはphase/position/Specify等、16cellからcommand用16bytes（最大9）、18cellからresult用16bytes（最大7）、20cellから16command handler用cellを予約する。40cell以降はunitごとのcylinder/seek target/start PCN/head/generationを保持する。32bit pointer配置を前提にした構造ではなく、領域の寿命・非重複はcallerの責任とする。
+callerが`/FDC` bytesを確保し、`FDC-INIT`する。固定Sigmaの8byte cellで74cells=592bytes。0〜15cellはphase/position/Specify等、16cellからcommand用16bytes（最大9）、18cellからresult用16bytes（最大7）、20cellから16command handler用cellを予約する。40cell以降はunitごとのcylinder/seek target/start PCN/head/generation、60cell以降は4unit分のD88参照とREAD DATAの転送状態/result bufferを保持する。32bit pointer配置を前提にした構造ではなく、領域の寿命・非重複はcallerの責任とする。
 
 | API | スタック・現段階の契約 |
 | --- | --- |
-| `FDC-INIT` | `( fdc -- )`、全480bytesをcold構築。Specifyも0。IRQ/drive resetを実施したとの意味ではない |
+| `FDC-INIT` | `( fdc -- )`、全592bytesをcold構築。Specifyも0。IRQ/drive resetを実施したとの意味ではない |
 | `FDC-FRONTEND-RESET` | `( fdc -- )`、collector/result/byte requestを診断用に清掃。Specify・予約backend binding・drive metadataを保持 |
 | `FDC-PHASE@` | `( fdc -- phase )`、COMMAND=0、EXECUTION=1、RESULT=2 |
 | `FDC-COMMAND-ID@` | `( fdc -- id )`、現在のcollector/EXEC/resultに対応するID |
@@ -155,7 +155,7 @@ callbackがthrowすると元errorを伝え、guardを必ず解除する。callba
 
 固定Sigma0.15.3で802 checks、0 failures。独立16値のexecution表×drive mask全16値、command空/partial/result、TRUE flag正規化、callback転送・wrong direction・requestなし・missing backendを確認。PUBLISH後throw→RESULT保持、DONE後throw→COMMAND/busy保持、byte callbackのcommit保持、invalid publishの局所原子性、全callback guard cleanup、同context再入拒否・別context許可も検査した。metadata392＋frontend3278と計4472 checksで、repository直下と`tests`から実行した。
 
-CPU port/glue、ns時刻でのseek完了timer、TC/motor、D88 media readは今回のcommand frontendと分離する。reset IRQ、4unit reason、seek/PCN、SIS完了経路は人工backendとの統合まで実装した。人工backend hookはtestで与えるdataを返すもので、未実装実機機能を固定成功値で動かすstubではない。
+CPU port/glue、ns時刻でのseek完了timer、TC/motor、write/format等のmedia commandは今回の範囲外。reset IRQ、4unit reason、seek/PCN、SIS完了、検証済みD88を読む単一sector READ DATAは人工データで統合した。人工試験を実機ROM・物理drive動作の確認とは扱わない。
 
 ## 30分以内の子タスク案
 
@@ -165,4 +165,14 @@ CPU port/glue、ns時刻でのseek完了timer、TC/motor、D88 media readは今�
 2. **2635 context・収集・result drain**：実装と3278 checks済み。未実装valid commandはEXEC pendingのまま保持し、false successを作らない。
 3. **2636 MSR・実行handler境界**：実装と802 checks済み。MSR組合せ、実行xt、人工byte backend、未接続/throw/不正publish・状態保持を確認。
 
-採用maskとphase/backend契約はメイン承認済み。reset/IRQは2438、seek/recalibrateとSIS完了は2439、readは2440以後へ依存分離する。FDC関連15試験は固定Sigma 0.15.3で全件0 failures。seekは人工completion呼出しで検証しており、timerによる実時間完了、media command execution、実ROM/disk転送を実行したとはしない。
+採用maskとphase/backend契約はメイン承認済み。reset/IRQは2438、seek/recalibrateとSIS完了は2439、単一sector READ DATAは2440で人工D88へ接続した。FDC+D88関連20試験は固定Sigma 0.15.3で全件0 failures。自動seek timer、READ TRACK、MT/SK/deleted-mark/EOT跨ぎ、MFM bitcell・density適合、実ROM/disk転送は未検証。
+
+## Single-sector READ DATA（2440）
+
+`src/fdc-read.fs`の`FDC-READ-BIND ( core -- )`でREAD DATA handlerとread callbackを登録し、`FDC-READ-MOUNT! ( d88-context unit core -- )`で検証済みD88 contextを借用登録する。D88 image/contextはcaller所有で、mount中は生存させ構造を変更しない。1コアの4unitそれぞれに個別のcontextを保持できる。
+
+実装は`current PCN * 2 + head`のtrack内で完全CHRNを検索する。成功時はD88に保存された実byte長・順序で転送し、最後のdata byteを読んだ後に7byteのST0/ST1/ST2/C/H/R/N resultへ移る。未装着はST0=48H、ST1/ST2=0。CHRN不在はST0=40H、ST1=05H、ST2=0とし、要求CHRNを返す。MFM bitは受け入れるが、D88 byte viewではbitcell encodingやdensity適合を検査しない。
+
+この単位は単一sectorまで。MT、SK、deleted mark、EOTが要求Rを超える指定は`FDC-READ-UNSUPPORTED`をthrowする。READ TRACKは別command/state machineとして未実装。TC、複数sector、timerによるbyte request、実disk・実ROMでの読込も未検証。
+
+固定Sigma 0.15.3の`tests/disk/fdc-read.fs`は317 checks、0 failures。FDC 16本+D88 4本の合計665567 checks、全件0 failures。人工fixtureはCHRN検索、転送順、7byte result、未装着、sector不在、unit独立、MFM flagを受けたbyte-level read、未検証D88のmount拒否、範囲外commandの拒否を確認する。

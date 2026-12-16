@@ -72,7 +72,7 @@ dev未接続ならTS/T0/WPは0、RYは別に保持するlastReadyに従う。col
 
 layoutは11個の8byte cell、`/FDC-SENSE=88`。cell0 magic、1 core、2 IRQ、3〜6drive mask、7 own guard、8 bound SIS xt、9所有result scratch（SISの2byteまで）、10 bound SDS xt。2671で未使用cell10をSDS bindingへ割り当て、サイズと既存offsetを維持した。`PC88-FDC-SENSE` vocabularyを使用する。
 
-既存coreの予約cell15を`FDC>OWNER`（Sense context pointer）として公開し、handler `( fdc -- )`から正規に所有contextを取得する。1coreに1Sense contextとし、`/FDC=320`と既存offsetを維持する。owner getter/setterはborrowed coreのvalid/guardを検査し、foreign ownerを黙って置換しない。setterはcore backend実行中の再bindを拒否する。Sense bindはownerとSIS/SDS handlerの既存値を**すべて事前検査**し、freeまたは同じbindingだけを許す。他command handlerは変更しない。
+既存coreの予約cell15を`FDC>OWNER`（Sense context pointer）として公開し、handler `( fdc -- )`から正規に所有contextを取得する。Sense自体は1coreに1context。Sense追加時の領域サイズは320bytesだったが、後続のseek/read state追加で現在の`/FDC`は592bytes。owner getter/setterはborrowed coreのvalid/guardを検査し、foreign ownerを黙って置換しない。setterはcore backend実行中の再bindを拒否する。Sense bindはownerとSIS/SDS handlerの既存値を**すべて事前検査**し、freeまたは同じbindingだけを許す。他command handlerは変更しない。
 
 | API案 | 契約 |
 | --- | --- |
@@ -89,7 +89,7 @@ SIS handlerはphase EXECとSIS ID、owner、選択pending、result長を先に�
 
 owner binding・Sense contextはcore/IRQより先に破棄しない。bind中の操作は時刻付きSense wrapperを通す。coreの生`FDC-DATA@/!`はfrontend単体診断用で、bind済みchipのIRQ副作用を自動で保証しない。この制限をAPI名と文書に残し、SUB glueは必ずwrapperを選ぶ。FRONTEND-RESETやraw fieldによるheld迂回も禁止する。
 
-`FDC-OWNER@ ( fdc -- owner )`と`FDC-OWNER! ( owner fdc -- )`をcoreへ追加した。setterはfree→ownerまたは同ownerだけを許可し、foreign ownerへの置換と暗黙detachは既存`FDC-ARGUMENT-ERROR`で拒否する。core実行中のsetterは既存`FDC-REENTRY-ERROR`。既存field offsetと`/FDC=320`は変わらない。
+`FDC-OWNER@ ( fdc -- owner )`と`FDC-OWNER! ( owner fdc -- )`をcoreへ追加した。setterはfree→ownerまたは同ownerだけを許可し、foreign ownerへの置換と暗黙detachは既存`FDC-ARGUMENT-ERROR`で拒否する。core実行中のsetterは既存`FDC-REENTRY-ERROR`。Sense実装時の既存field offsetはそのまま維持し、後続seek/read stateはcell 40以降へ追加した。
 
 Sense固有errorはstate −9210、領域aliasなど引数 −9211、owner/handler衝突・stale binding −9212、Sense own guard再入 −9213。bound contextのCHECKはcore ownerとSIS/SDS両handler一致も確認する。生`FDC-INIT`はowner/handlerを消すため既存Sense bindingをstaleにする。旧coreがなおそのSenseをownerとして使っている間の再INITは拒否し、core INITでownerが消えた後に明示Sense INIT→BINDで再構築する。IRQ chip resetはowner/handlerを保持する。借用IRQを別coreへ再構築した場合も相互参照検査で拒否する。
 
