@@ -122,8 +122,13 @@ VARIABLE (SCHED-BATCH) 0 (SCHED-BATCH) !
 \ is below the earliest of: the other CPU's time (+1 ns for MAIN, which wins
 \ ties), the next event and the deadline. RUN stops at the first instruction
 \ boundary where T>NS(cycles) >= that time, i.e. cycles >= NS>T-CEIL(time).
+\ SCHED-QUANTUM-NS lets the batch run that far past the other CPU's time.
+\ 0 keeps the exact single-step order; a larger value trades MAIN/SUB access
+\ ordering for fewer CPU switches.
+VARIABLE SCHED-QUANTUM-NS 0 SCHED-QUANTUM-NS !
 : (SCHED-BATCH-LIMIT) { deadline context -- cycles }
  context MAIN-CPU = IF SCHED-SUB-NS @ 1+ ELSE SCHED-MAIN-NS @ THEN
+ SCHED-QUANTUM-NS @ +
  deadline MIN E-NEXT IF MIN ELSE DROP THEN
  context MAIN-CPU = IF MAIN-HZ ELSE SUB-HZ THEN NS>T-CEIL
  CYCLES @ 1+ MAX NEVER 1- MIN ;
