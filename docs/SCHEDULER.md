@@ -36,6 +36,8 @@ SCHED-RESETは`E-RESET → initializer-xt EXECUTE → 内部SCHED-INIT`の順で
 
 initializerが失敗した場合は、その途中にraw E-ADDで追加されたイベントも含めてqueueを空にし、ready=FALSE、実行中guardを解除して元の例外を返す。CPU・機器の部分的な初期化を巻き戻すものではなく、以後のRUN/STEP/CONTINUEは拒否する。初期化を修正して再度SCHED-RESETする。成功まで古いcallbackは実行しない。イベント連番はRESETでも巻き戻さない。
 
+headlessの入口（`src/headless-run.fs`）はこの順序に合わせて2つの処理を受け取る。`HEADLESS-RUN-STARTED ( initializer starter deadline -- error )` は、initializerをSCHED-RESETの中で実行し、RESET成功後（ready）、最初の命令の前にstarter `( -- )` を1回実行してから期限まで実行する。`VC-START` のようにSCHED-READYを必要とする機器の起動・イベント登録はstarterで行う。starterに0を渡すと何もしない。従来の `HEADLESS-RUN ( initializer deadline -- error )` はstarter=0と同じ。starterの例外も他の失敗と同様に結果へ記録し、元のQへ戻す。
+
 これはRESET失敗に対するready制御であり、一般のCPU/callback例外へ新しいfault latchを追加したものではない。通常例外後の部分命令からの安全な続行は保証しない。
 
 ## 精度の範囲

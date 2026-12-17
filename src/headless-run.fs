@@ -16,11 +16,12 @@ VARIABLE HEADLESS-RESULT-NS
 \ 2026-12-17 for real-machine speed; see docs/PERFORMANCE_PLAN.md 3.3.
 16000 CONSTANT HEADLESS-QUANTUM-NS
 
-: (HEADLESS-EXECUTE) { initializer deadline -- }
- initializer SCHED-RESET deadline SCHED-RUN ;
-: (HEADLESS-QUANTUM-EXECUTE) { initializer deadline | previous -- }
+: (HEADLESS-EXECUTE) { initializer starter deadline -- }
+ \ starter runs after SCHED-RESET: SCHED-EVENT (and VC-START) need SCHED-READY.
+ initializer SCHED-RESET starter ?DUP IF EXECUTE THEN deadline SCHED-RUN ;
+: (HEADLESS-QUANTUM-EXECUTE) { initializer starter deadline | previous -- }
  SCHED-QUANTUM-NS @ TO previous HEADLESS-QUANTUM-NS SCHED-QUANTUM-NS !
- initializer deadline ['] (HEADLESS-EXECUTE) CATCH DUP IF >R 2DROP R> THEN
+ initializer starter deadline ['] (HEADLESS-EXECUTE) CATCH DUP IF >R 2DROP DROP R> THEN
  previous SCHED-QUANTUM-NS ! THROW ;
 
 : HEADLESS-RESULT-CLEAR ( -- )
@@ -39,12 +40,16 @@ VARIABLE HEADLESS-RESULT-NS
   ELSE HEADLESS-CPU-UNKNOWN HEADLESS-RESULT-CPU ! THEN THEN
  ELSE SCHED-NOW @ HEADLESS-RESULT-NS ! THEN ;
 
-: HEADLESS-RUN { initializer deadline -- error }
+\ initializer ( -- ) sets up CPUs and devices before SCHED-RESET finishes.
+\ starter ( -- ) or 0 runs once the scheduler is ready (SCHED-READY), before the
+\ first instruction; use it to register device events such as VC-START.
+: HEADLESS-RUN-STARTED { initializer starter deadline -- error }
  initializer 0= IF HEADLESS-RUN-ARGUMENT-ERROR THROW THEN
  deadline TIME-NONNEGATIVE DROP SCHED-IDLE HEADLESS-RESULT-CLEAR
  HEADLESS-RESET HOST-HEADLESS
- initializer deadline ['] (HEADLESS-QUANTUM-EXECUTE) CATCH
- DUP IF >R 2DROP R> THEN DUP HEADLESS-RESULT-CAPTURE ;
+ initializer starter deadline ['] (HEADLESS-QUANTUM-EXECUTE) CATCH
+ DUP IF >R 2DROP DROP R> THEN DUP HEADLESS-RESULT-CAPTURE ;
+: HEADLESS-RUN ( initializer deadline -- error ) 0 SWAP HEADLESS-RUN-STARTED ;
 
 PREVIOUS PREVIOUS PREVIOUS PREVIOUS PREVIOUS DEFINITIONS
 BASE !
