@@ -78,6 +78,17 @@ CPU-LAYOUT-CHECK
  CPU-SELECT TRUE CPU-RUNNING !
  ['] RUN CATCH DUP IF NIP THEN
  >R 0 CPU-RUNNING ! CPU-FLUSH R> THROW ;
+\ Cycle count that is current whether or not the context is the active one.
+: CPU-CYCLES@ ( context -- cycles )
+ CPU-CHECK DUP ACTIVE-CPU @ = IF DROP CYCLES @ ELSE CTX-BUS + @ THEN ;
+\ Scheduler-internal: like CPU-RUN, but on success leaves the active CPU's
+\ state only in the live globals. The caller must CPU-FLUSH before returning
+\ control to code that reads the saved context.
+: CPU-RUN-LIVE ( deadline context -- )
+ CPU-RUNNING @ IF -8803 THROW THEN
+ CPU-SELECT TRUE CPU-RUNNING !
+ ['] RUN CATCH DUP IF NIP THEN
+ 0 CPU-RUNNING ! DUP IF CPU-FLUSH THEN THROW ;
 
 PREVIOUS PREVIOUS DEFINITIONS
 BASE !
