@@ -23,10 +23,22 @@ VARIABLE SCHED-LAST-APPLIED
 0 SCHED-RUNNING ! 0 SCHED-READY ! 0 SCHED-STOPPED !
 : SCHED-IDLE ( -- )
  SCHED-RUNNING @ CPU-RUNNING @ OR IF SCHED-STATE-ERROR THROW THEN ;
+\ Last cycles->ns conversion per CPU. The result depends only on the cycle
+\ count, so a matching key is always valid and no invalidation is needed.
+VARIABLE (SCHED-MAIN-T) -1 (SCHED-MAIN-T) !
+VARIABLE (SCHED-MAIN-TNS)
+VARIABLE (SCHED-SUB-T) -1 (SCHED-SUB-T) !
+VARIABLE (SCHED-SUB-TNS)
+: (SCHED-MAIN>NS) ( cycles -- ns )
+ DUP (SCHED-MAIN-T) @ = IF DROP (SCHED-MAIN-TNS) @ EXIT THEN
+ DUP MAIN-HZ T>NS DUP (SCHED-MAIN-TNS) ! SWAP (SCHED-MAIN-T) ! ;
+: (SCHED-SUB>NS) ( cycles -- ns )
+ DUP (SCHED-SUB-T) @ = IF DROP (SCHED-SUB-TNS) @ EXIT THEN
+ DUP SUB-HZ T>NS DUP (SCHED-SUB-TNS) ! SWAP (SCHED-SUB-T) ! ;
 : SCHED-TIMES ( -- main-ns sub-ns )
  CPU-FLUSH
- MAIN-CPU CTX-BUS + @ MAIN-HZ T>NS
- SUB-CPU CTX-BUS + @ SUB-HZ T>NS ;
+ MAIN-CPU CTX-BUS + @ (SCHED-MAIN>NS)
+ SUB-CPU CTX-BUS + @ (SCHED-SUB>NS) ;
 : SCHED-PUBLISH { main-ns sub-ns -- }
  main-ns SCHED-MAIN-NS ! sub-ns SCHED-SUB-NS !
  main-ns sub-ns MIN SCHED-NOW ! ;
@@ -58,8 +70,8 @@ VARIABLE SCHED-LAST-APPLIED
 \ Internal path: reads the active CPU's cycles from the live globals and
 \ does not save its context. SCHED-STEP and SCHED-RUN flush before returning.
 : (SCHED-LIVE-TIMES) ( -- main-ns sub-ns )
- MAIN-CPU CPU-CYCLES@ MAIN-HZ T>NS
- SUB-CPU CPU-CYCLES@ SUB-HZ T>NS ;
+ MAIN-CPU CPU-CYCLES@ (SCHED-MAIN>NS)
+ SUB-CPU CPU-CYCLES@ (SCHED-SUB>NS) ;
 : (SCHED-REFRESH-LIVE) ( -- )
  (SCHED-REFRESH-CHECK) (SCHED-LIVE-TIMES) (SCHED-ACCEPT) ;
 : SCHED-ORDER-CHECK { time class device -- }
