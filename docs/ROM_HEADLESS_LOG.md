@@ -10,12 +10,33 @@ does not patch, copy, or include ROM data in Git. Run it from PowerShell:
 The Forth runner loads all eight standard ROM images, selects V2, initializes
 the main and SUB CPUs, attaches the current base I/O dispatch and main IRQ
 controller, then advances the headless scheduler to a one-second virtual
-deadline. It prints each CPU's final PC and cycle count, the scheduler stop
+deadline. Since 2026-12-17 it also assembles the MAIN video and RTC devices
+(src/machine-video.fs, docs/MACHINE_VIDEO.md) in the initializer and starts
+the video clock from the headless starter, so IN 40H returns VRTC. It prints each CPU's final PC and cycle count, the scheduler stop
 time, and the retained I/O trace. The wrapper writes the output and SHA-256
 manifest under .work/rom-headless/ and verifies that all ROM hashes are
 unchanged. That directory is Git-ignored.
 
 ## Current observed run
+
+On 2026-12-17 (HEAD with tque 2931) with the local roms/ set and FORTH Sigma
+0.15.3, video devices connected:
+
+- RESULT=0 at virtual time 1,000,002,000 ns. Three runs through the wrapper
+  took 0.476 / 0.410 / 0.415 s of wall time (including ROM hashing).
+- The ROM no longer stops at the VRTC poll. It programs the CRTC twice: at
+  MAIN T=114006 and T=548185 it writes RESET (51H<-00H), parameters
+  CE/98/67/DE/13 to 50H, then 43H and 20H to 51H. The final CRTC format is
+  CE 98 67 DE 13 (80x25, 8 lines per row, 15 kHz, 200 of 256 lines).
+  The video clock delivered 63 vertical blanks and 60 frames.
+- MAIN stopped at PC $382B, 3,993,609 cycles, after repeated reads at PC $37DE
+  of full port $06FE (low byte $FE, the MAIN side of the disk 8255).
+- SUB stopped at PC $00B7, 4,000,008 cycles, reading its own port $FE.
+- Both reads are unhandled and return $FF: the disk 8255 link between MAIN and
+  SUB is not connected in this runner. That is the next polling point. No
+  BASIC prompt has been reached.
+
+## Run before video devices were connected
 
 On 2026-12-16 with the local roms/ set and FORTH Sigma 0.15.3:
 

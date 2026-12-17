@@ -33,10 +33,11 @@ CREATE MV-TIMING /VIDEO-TIME ALLOT MV-TIMING /VIDEO-TIME ERASE
 CREATE MV-CLOCK /VIDEO-CLOCK ALLOT MV-CLOCK /VIDEO-CLOCK ERASE
 CREATE MV-CONTROL /VIDEO-CONTROL ALLOT MV-CONTROL /VIDEO-CONTROL ERASE
 
-\ Provisional power-on CRTC RESET parameters: 80 columns with DMA character
-\ mode, 25 rows, 8 scanlines, 7 vertical blank rows, 32 horizontal blank
-\ columns. Replaced as soon as the ROM programs the CRTC.
-CREATE MV-POWER-ON-FORMAT $CE C, $98 C, $07 C, $DE C, $13 C,
+\ Provisional power-on CRTC RESET parameters, equal to the first RESET the
+\ mk2SR ROM writes (CE 98 67 DE 13: 80 columns with DMA character mode, 25
+\ rows, 8 scanlines, 7 vertical blank rows, 32 horizontal blank columns), so
+\ the ROM's own RESET keeps the same frame period.
+CREATE MV-POWER-ON-FORMAT $CE C, $98 C, $67 C, $DE C, $13 C,
 
 : MV-STOP ( -- )
  \ Stop an earlier run's clock and control pool. Usable inside SCHED-RESET;

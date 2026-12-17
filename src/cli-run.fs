@@ -39,12 +39,14 @@ VARIABLE CLI-RUN-INITIALIZER
  BEGIN index IO-TRACE-COUNT @ < WHILE index CLI-PRINT-IO 1 +TO index REPEAT
  R> BASE ! ;
 
-: CLI-EXECUTE { initializer deadline -- error }
+\ starter ( -- ) or 0: see HEADLESS-RUN-STARTED; runs once the scheduler is ready.
+: CLI-EXECUTE-STARTED { initializer starter deadline -- error }
  CLI-HEADLESS? @ 0= IF CLI-HEADLESS-REQUIRED THROW THEN
  SCHED-IDLE initializer CLI-RUN-INITIALIZER !
- ['] (CLI-RUN-INIT) deadline HEADLESS-RUN { error -- }
+ ['] (CLI-RUN-INIT) starter deadline HEADLESS-RUN-STARTED { error -- }
  FALSE IO-TRACE!
  error IF error CLI-DIAGNOSTIC THEN error ;
+: CLI-EXECUTE ( initializer deadline -- error ) 0 SWAP CLI-EXECUTE-STARTED ;
 
 PREVIOUS PREVIOUS PREVIOUS PREVIOUS PREVIOUS PREVIOUS PREVIOUS PREVIOUS DEFINITIONS
 BASE !

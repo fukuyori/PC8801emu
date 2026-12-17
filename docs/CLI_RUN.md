@@ -5,6 +5,7 @@ src/cli-run.fs は、引数解析後のヘッドレス起動を受け持つ。�
 | API | 内容 |
 | --- | --- |
 | CLI-EXECUTE ( initializer deadline-ns -- error ) | --headless が指定された状態で初期化wordを実行し、仮想時刻の期限まで走らせる。成功は0、初期化またはCPU/機器callbackの失敗は元のthrow codeを返す |
+| CLI-EXECUTE-STARTED ( initializer starter deadline-ns -- error ) | CLI-EXECUTEと同じ。schedulerの準備後・最初の命令の前にstarter（0なら何もしない）を1回実行する。機器の起動（例：`MACHINE-VIDEO-START`）に使う。CLI-EXECUTEはstarter=0と同じ |
 
 期限はホスト時計ではなく、SCHED-RESETで始まる仮想時刻のnsで指定する。自動試験では有限の値を渡し、対話起動を無期限に走らせない。実行前に画面・音声hookをheadless実装へ差し替える。
 
