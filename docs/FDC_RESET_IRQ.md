@@ -126,3 +126,15 @@ completion前に時刻付きIRQの旧pollを先に処理する。そこでobserv
 
 NEC μPD765Aデータシートでの確認は未実施（参照URLが自動取得に403を返した）。データシートの値との一致は未確認とする。以上はMAMEの振る舞いであり、実機の測定ではない。
 
+### 自動完了の実装（#2939）
+
+`src/fdc-seek-timer.fs` の `FDC-SEEK-TIMER-BIND ( irq core -- )` が、`FDC-SEEK-BIND` のSEEK/RECALIBRATE handlerを置き換える。commandを受けると、SUBの現在時刻に上表の時間を足した時刻にscheduler event（device 6）を予約し、その時刻に `FDC-SEEK-COMPLETE!` または異常終了ST0を通知する。
+
+- 1ステップ時間は `FDC-SEEK-STEP-NS`＝(16−SRT)×2 ms＋2.5 µs（rate 250000 bps固定）。
+- READYは `FDC-IRQ-READY!` のmaskで判定する。not-readyは時間0でST0＝68H＋unit。
+- RECALIBRATEはdriveの位置を持たないため、現在PCNのステップ数でtrack 0に達するとみなす。PCNが77を超えるときだけ77ステップ後にST0＝70H＋unitで失敗する。
+- chip resetや同じunitへの新しいcommandで世代が変わったeventは、何もせず捨てる。
+- bindはscheduler queueが空かresetされた後（machine initializer内）で呼ぶ。
+- 試験 `tests/disk/fdc-seek-timer.fs`（29 checks、人工commandのみ）。
+
+

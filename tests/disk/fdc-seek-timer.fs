@@ -1,0 +1,81 @@
+\ Automatic SEEK/RECALIBRATE completion through scheduler events.
+\ Artificial commands only: both CPUs HALT, no media or ROM.
+INCLUDE ./../../src/fdc-seek-timer.fs
+INCLUDE ./../../src/fdc-sense.fs
+INCLUDE ./../support/assert.fs
+ONLY FORTH ALSO Z80 ALSO PC88-CPU ALSO PC88-TIME ALSO PC88-SCHED ALSO PC88-FDC ALSO PC88-FDC-IRQ
+ALSO PC88-FDC-SEEK ALSO PC88-FDC-SENSE ALSO PC88-FDC-SEEK-TIMER ALSO PC88-TEST DEFINITIONS DECIMAL
+CREATE CORE /FDC ALLOT
+CREATE IRQ /FDC-IRQ ALLOT
+CREATE SENSE /FDC-SENSE ALLOT
+\ SPECIFY DA 19 as sent by the mk2SR SUB ROM: SRT=DH, (16-13) x 2 ms + 2.5 us.
+6002500 CONSTANT STEP-NS
+VARIABLE ISSUED
+
+: MACHINE ( -- )
+ MAIN-RAM 65536 ERASE SUB-RAM 65536 ERASE $76 MAIN-RAM C! $76 SUB-RAM C!
+ MAIN-RAM MAIN-CPU CPU-INIT SUB-RAM SUB-CPU CPU-INIT
+ CORE FDC-INIT CORE IRQ FDC-IRQ-INIT IRQ SENSE FDC-SENSE-INIT
+ CORE FDC-SEEK-BIND SENSE FDC-SENSE-BIND IRQ CORE FDC-SEEK-TIMER-BIND
+ 1 0 IRQ FDC-IRQ-READY! ;   \ only unit 0 ready
+: FRESH ( -- )
+ ['] MACHINE SCHED-RESET
+ $03 CORE FDC-DATA! $DA CORE FDC-DATA! $19 CORE FDC-DATA! ;
+: SUB-NS ( -- ns ) SUB-CPU CTX-BUS + @ SUB-HZ T>NS ;
+: SEEK ( unit target -- ) SUB-NS ISSUED ! $0F CORE FDC-DATA! SWAP CORE FDC-DATA! CORE FDC-DATA! ;
+: RECAL ( unit -- ) SUB-NS ISSUED ! $07 CORE FDC-DATA! CORE FDC-DATA! ;
+: SIS ( -- st0 pcn ) 8 CORE FDC-DATA! CORE FDC-DATA@ CORE FDC-DATA@ ;
+: PENDING ( -- mask ) IRQ FDC-IRQ-PENDING@ ;
+
+: TEST-STEP ( -- )
+ FRESH CORE FDC-SEEK-STEP-NS STEP-NS S" SRT D gives 6 ms + 2.5 us per step" CHECK ;
+
+: TEST-SEEK ( -- )
+ FRESH 0 5 SEEK
+ 0 FDC-SEEK-TIMER-EVENT@ 0<> TRUE S" SEEK arms a completion event" CHECK
+ ISSUED @ 5 STEP-NS * + 10000 + { due }
+ due 1- SCHED-RUN PENDING 0 S" SEEK not complete before 5 steps + 10 us" CHECK
+ CORE FDC>DRIVE-BUSY + @ 1 S" unit 0 busy while seeking" CHECK
+ due SCHED-RUN PENDING 1 S" SEEK completes at 5 steps + 10 us" CHECK
+ IRQ FDC-IRQ-NOW@ due S" completion is posted at the due time" CHECK
+ 0 FDC-SEEK-TIMER-EVENT@ 0 S" fired event id is cleared" CHECK
+ SIS 5 S" SIS PCN is the target" CHECK $20 S" SIS ST0 is seek end on unit 0" CHECK ;
+
+: TEST-RECALIBRATE ( -- )
+ FRESH 0 3 SEEK ISSUED @ 3 STEP-NS * + 10000 + SCHED-RUN SIS 2DROP
+ 0 RECAL ISSUED @ 3 STEP-NS * + 20000 + { due }
+ due 1- SCHED-RUN PENDING 0 S" RECALIBRATE not complete before 3 steps + 20 us" CHECK
+ due SCHED-RUN PENDING 1 S" RECALIBRATE completes at 3 steps + 20 us" CHECK
+ SIS 0 S" RECALIBRATE PCN is 0" CHECK $20 S" RECALIBRATE ST0 is seek end" CHECK ;
+
+: TEST-NOT-READY ( -- )
+ FRESH 1 RECAL ISSUED @ { due }
+ due SCHED-RUN PENDING 2 S" not-ready RECALIBRATE ends without stepping" CHECK
+ CORE FDC>DRIVE-BUSY + @ 0 S" not-ready unit is no longer busy" CHECK
+ SIS 0 S" not-ready PCN unchanged" CHECK $69 S" not-ready ST0 = 68H + unit" CHECK
+ 1 20 SEEK ISSUED @ SCHED-RUN SIS 0 S" not-ready SEEK keeps PCN" CHECK $69 S" not-ready SEEK ST0 = 68H + unit" CHECK ;
+
+: TEST-NO-TRACK0 ( -- )
+ FRESH 80 CORE FDC>DRIVE-CYLINDERS + !
+ 0 RECAL ISSUED @ 77 STEP-NS * + { due }
+ due 1- SCHED-RUN PENDING 0 S" 77-step RECALIBRATE still running" CHECK
+ due SCHED-RUN PENDING 1 S" RECALIBRATE gives up after 77 steps" CHECK
+ SIS 80 S" failed RECALIBRATE keeps PCN" CHECK $70 S" failed RECALIBRATE ST0 = 70H + unit" CHECK ;
+
+: TEST-STALE ( -- )
+ FRESH 0 9 SEEK 0 FDC-SEEK-TIMER-EVENT@ { old }
+ ['] MACHINE SCHED-RESET
+ old 0<> TRUE S" first run armed an event" CHECK
+ ISSUED @ 9 STEP-NS * + 10000 + SCHED-RUN
+ PENDING 0 S" reset drops the old completion" CHECK
+ CORE FDC>DRIVE-BUSY + @ 0 S" reset leaves no busy unit" CHECK ;
+
+: TEST-CHIP-RESET ( -- )
+ FRESH 0 9 SEEK ISSUED @ { at }
+ TRUE at 1000 + IRQ FDC-IRQ-RESET! FALSE at 2000 + IRQ FDC-IRQ-RESET!
+ at 9 STEP-NS * + 10000 + SCHED-RUN
+ PENDING 0 S" chip reset drops the in-flight completion" CHECK
+ 0 CORE FDC-CYLINDER@ 0 S" dropped completion does not move PCN" CHECK ;
+
+TEST-STEP TEST-SEEK TEST-RECALIBRATE TEST-NOT-READY TEST-NO-TRACK0 TEST-STALE TEST-CHIP-RESET
+TEST-END BYE
