@@ -108,3 +108,21 @@ callback検証は8つのpublic mutatorの同context再入、POST/RESET/SYNCのpo
 completion前に時刻付きIRQの旧pollを先に処理する。そこでobserverがthrowした場合seek状態は未変更。seek状態とreasonをcommitした後のIRQ observer throwでは、確定済み状態を保持して元errorを返す。固定Sigma 0.15.3の`tests/disk/fdc-seek.fs` 43 checksで、SEEK/RECALIBRATE、unit/head、SISのST0/PCN、reset後と同unit再seek後の古いtoken拒否、世代上限、observer例外後commitを人工データで確認した。タイマーによる自動completion、実ROM/実drive動作は未検証。
 
 **利用者決定（2026-12-17）**：SEEK/RECALIBRATEの自動completion時刻は、SPECIFYで指定されたステップ間隔×移動トラック数から計算し、schedulerのeventで完了させる（即時完了は採用しない）。SRTと実時間の対応、not-ready driveでの結果は、NECデータシートと固定MAMEで確認してから実装する。
+
+## SEEK/RECALIBRATEの時間とnot-ready（#2938、2026-12-17）
+
+固定MAME `922fe7634458e210f17941c021cf597fa391323e` の [upd765.cpp](https://github.com/mamedev/mame/blob/922fe7634458e210f17941c021cf597fa391323e/src/devices/machine/upd765.cpp)（`recalibrate_start`、`seek_start`、`delay_cycles`、`seek_continue`）、[pc80s31k.cpp](https://github.com/mamedev/mame/blob/922fe7634458e210f17941c021cf597fa391323e/src/devices/bus/nec_fdd/pc80s31k.cpp)（machine設定、reset時の`set_rate`）、[floppy.cpp](https://github.com/mamedev/mame/blob/922fe7634458e210f17941c021cf597fa391323e/src/devices/imagedev/floppy.cpp)（`ready_r`/`set_ready`）で確認した事実。コードは転載していない（BSD-3-Clause、Olivier Galibert）。
+
+| 項目 | 確認した事実 |
+| --- | --- |
+| PC80S31の構成 | μPD765A、8 MHz水晶、READYはdrive接続かつpoll有効。resetで転送rateを250000 bpsに設定する |
+| 1ステップの時間 | ステップ信号2.5 µsの後、`500×(16−SRT)` rate周期待つ。250000 bpsでは **(16−SRT)×2 ms**。SRTはSPECIFY第1parameterの上位4bit |
+| SEEK | 現在PCNと目標の差の回数だけステップし、PCNを1ずつ更新する。目標に達した後さらに10 µs待ってST0=SE（20H）＋unitで完了。移動0でも10 µsかかる |
+| RECALIBRATE | 最大77ステップ。driveのTRK00信号で終了し、PCN=0。終了後20 µs待ってST0=SE＋unitで完了。77ステップでTRK00に達しなければST0にFAIL（40H）＋SE＋EC（10H）を立てて終了 |
+| not-ready drive | SEEK・RECALIBRATEとも、開始時にREADYでなければステップせず即座に終了する。ST0は unit＋NR（08H）＋FAIL（40H）＋SE（20H）＝ **68H＋unit** |
+| ディスクのないdrive | MAMEのfloppyは、ディスクが入っていないとREADY信号を非活性（not ready）にする |
+
+実ROM（mk2SR SUB）は初期化でSPECIFY `DA 19` を送る（[SUB_ROM_BOUNDARY.md](SUB_ROM_BOUNDARY.md)）。SRT=DH なので1ステップ (16−13)×2＝6 ms となる。
+
+NEC μPD765Aデータシートでの確認は未実施（参照URLが自動取得に403を返した）。データシートの値との一致は未確認とする。以上はMAMEの振る舞いであり、実機の測定ではない。
+
