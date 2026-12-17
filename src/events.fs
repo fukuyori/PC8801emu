@@ -23,6 +23,8 @@ CREATE E-QUEUE E-CAPACITY /EVENT * ALLOT
 CREATE E-POPPED /EVENT ALLOT
 VARIABLE E-COUNT
 VARIABLE E-LAST-SERIAL 0 E-LAST-SERIAL !
+\ 0 or ( -- ) called after every successful E-ADD; the scheduler uses it to end a CPU batch.
+VARIABLE E-ADD-HOOK 0 E-ADD-HOOK !
 : E-RESET ( -- )
  0 E-COUNT ! E-QUEUE E-CAPACITY /EVENT * ERASE E-POPPED /EVENT ERASE ;
 : E-ENTRY ( index -- record ) /EVENT * E-QUEUE + ;
@@ -45,7 +47,8 @@ VARIABLE E-LAST-SERIAL 0 E-LAST-SERIAL !
  record record /EVENT + E-COUNT @ index - /EVENT * MOVE
  time record E-TIME + ! class record E-CLASS + ! device record E-DEVICE + !
  serial record E-SERIAL + ! xt record E-XT + ! payload record E-PAYLOAD + !
- serial E-LAST-SERIAL ! 1 E-COUNT +! serial ;
+ serial E-LAST-SERIAL ! 1 E-COUNT +!
+ E-ADD-HOOK @ ?DUP IF EXECUTE THEN serial ;
 : E-REMOVE ( index -- )
  { index -- }
  index 1+ E-ENTRY index E-ENTRY E-COUNT @ index - 1- /EVENT * MOVE

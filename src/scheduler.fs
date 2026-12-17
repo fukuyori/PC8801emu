@@ -49,7 +49,13 @@ VARIABLE (SCHED-SUB-TNS)
  0 SCHED-LAST-CLASS ! 0 SCHED-LAST-DEVICE !
  FALSE SCHED-STOPPED ! TRUE SCHED-READY ! ;
 : SCHED-INIT ( -- ) SCHED-IDLE (SCHED-INIT) ;
-: SCHED-STOP ( -- ) TRUE SCHED-STOPPED ! ;
+\ TRUE only while SCHED-RUN executes a CPU batch. A new event or a stop request
+\ during the batch ends it after the current instruction, so the scheduler sees
+\ the same state between instructions as when it ran one instruction per step.
+VARIABLE (SCHED-BATCH) 0 (SCHED-BATCH) !
+: (SCHED-BATCH-END) ( -- ) (SCHED-BATCH) @ IF CYCLES @ RUN-LIMIT! THEN ;
+' (SCHED-BATCH-END) E-ADD-HOOK !
+: SCHED-STOP ( -- ) TRUE SCHED-STOPPED ! (SCHED-BATCH-END) ;
 : SCHED-CONTINUE ( -- )
  SCHED-IDLE SCHED-READY @ 0= IF SCHED-STATE-ERROR THROW THEN
  FALSE SCHED-STOPPED ! ;
@@ -111,6 +117,24 @@ VARIABLE (SCHED-SUB-TNS)
  CYCLES @ NEVER 1- >= IF DROP SCHED-STATE-ERROR THROW THEN
  CYCLES @ 1+ SWAP CPU-RUN-LIVE
  (SCHED-REFRESH-LIVE) 1 SCHED-STEPS +! ;
+\ Cycle limit for running the selected (earlier) CPU as one batch. The CPU would
+\ stay selected, with no event due and the deadline not reached, while its time
+\ is below the earliest of: the other CPU's time (+1 ns for MAIN, which wins
+\ ties), the next event and the deadline. RUN stops at the first instruction
+\ boundary where T>NS(cycles) >= that time, i.e. cycles >= NS>T-CEIL(time).
+: (SCHED-BATCH-LIMIT) { deadline context -- cycles }
+ context MAIN-CPU = IF SCHED-SUB-NS @ 1+ ELSE SCHED-MAIN-NS @ THEN
+ deadline MIN E-NEXT IF MIN ELSE DROP THEN
+ context MAIN-CPU = IF MAIN-HZ ELSE SUB-HZ THEN NS>T-CEIL
+ CYCLES @ 1+ MAX NEVER 1- MIN ;
+: (SCHED-BATCH-STEP) { deadline | context -- }
+ (SCHED-REFRESH-LIVE)
+ SCHED-MAIN-NS @ SCHED-SUB-NS @ <= IF MAIN-CPU ELSE SUB-CPU THEN TO context
+ context CPU-SELECT
+ CYCLES @ NEVER 1- >= IF SCHED-STATE-ERROR THROW THEN
+ deadline context (SCHED-BATCH-LIMIT)
+ TRUE (SCHED-BATCH) ! context CPU-RUN-LIVE FALSE (SCHED-BATCH) !
+ (SCHED-REFRESH-LIVE) 1 SCHED-STEPS +! ;
 : (SCHED-STEP) ( -- )
  SCHED-REFRESH SCHED-NOW @ (SCHED-DISPATCH)
  SCHED-STOPPED @ IF EXIT THEN
@@ -124,10 +148,10 @@ VARIABLE (SCHED-SUB-TNS)
  BEGIN
   SCHED-NOW @ deadline MIN (SCHED-DISPATCH)
   SCHED-NOW @ deadline < SCHED-STOPPED @ 0= AND
- WHILE (SCHED-CPU-STEP) REPEAT ;
+ WHILE deadline (SCHED-BATCH-STEP) REPEAT ;
 : SCHED-RUN ( deadline-ns -- )
  SCHED-IDLE TRUE SCHED-RUNNING !
  ['] (SCHED-RUN) CATCH DUP IF NIP THEN
- FALSE SCHED-RUNNING ! CPU-FLUSH THROW ;
+ FALSE (SCHED-BATCH) ! FALSE SCHED-RUNNING ! CPU-FLUSH THROW ;
 PREVIOUS PREVIOUS PREVIOUS PREVIOUS PREVIOUS DEFINITIONS
 BASE !

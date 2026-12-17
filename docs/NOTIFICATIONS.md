@@ -6,7 +6,7 @@
 | --- | --- |
 | `SCHED-EVENT` | `( ns class device xt payload -- id )`。イベント登録。同時刻順はclass、device、連番 |
 | `SCHED-NOTIFY` | `( cycles source-context xt payload -- id )`。MAIN/SUBのレートで発生時刻を換算し、CPU通知class、device=MAIN:0/SUB:1として登録 |
-| `SCHED-EVENTS @` | 成功したcallback数。CPUの成功単位数SCHED-STEPSとは別 |
+| `SCHED-EVENTS @` | 成功したcallback数。CPUの成功実行回数SCHED-STEPSとは別 |
 | `SCHED-LAST-AT @` | 最後に実行を試みたcallbackの発生時刻 |
 | `SCHED-LAST-APPLIED @` | そのcallbackを適用したSCHED-NOW。差が配送の遅れ |
 | `SCHED-LAST-ID @` | そのイベントID。callback失敗時にも診断用に保持 |

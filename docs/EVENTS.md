@@ -14,7 +14,8 @@ classは0〜2のみ有効。timeとdeviceは0〜TIME-MAX、xtは非0とする。
 
 | API | 動作 |
 |---|---|
-| `E-ADD ( time class device xt payload -- id )` | 検査してソート済みの位置へ登録し、一意の連番idを返す |
+| `E-ADD ( time class device xt payload -- id )` | 検査してソート済みの位置へ登録し、一意の連番idを返す。登録後に `E-ADD-HOOK` が0以外ならそのxt `( -- )` を実行する |
+| `E-ADD-HOOK` | 0または登録後に呼ぶxt。schedulerがまとめ実行の打切りに使う |
 | `E-CANCEL ( id -- flag )` | 一致するイベントを取り除く。存在すればTRUE、既に取消済み・未登録ならFALSE |
 | `E-NEXT ( -- ns flag )` | 先頭の時刻とTRUE。空なら0 FALSE。時刻0のイベントは0 TRUEなので区別できる |
 | `E-POP ( -- record )` | 先頭を取り除き、固定scratch上のrecordを返す。空ではエラー |

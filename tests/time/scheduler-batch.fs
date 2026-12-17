@@ -1,0 +1,87 @@
+\ SCHED-RUN runs CPUs in batches; the result must equal running one CPU unit
+\ per SCHED-STEP. New Forth code, MIT; see LICENSE.
+INCLUDE ./../../src/scheduler.fs
+INCLUDE ./../support/assert.fs
+ALSO Z80 ALSO PC88-CPU ALSO PC88-TIME ALSO PC88-EVENTS ALSO PC88-SCHED ALSO PC88-TEST DEFINITIONS DECIMAL
+
+4000000 CONSTANT DEADLINE
+4 CONSTANT /ENTRY \ cells: event time, SCHED-NOW, MAIN cycles, SUB cycles
+256 CONSTANT MAX-ENTRIES
+CREATE LOG MAX-ENTRIES /ENTRY * CELLS ALLOT
+VARIABLE ENTRIES
+VARIABLE SUB-INPUTS
+CREATE REF-LOG MAX-ENTRIES /ENTRY * CELLS ALLOT
+VARIABLE REF-ENTRIES
+VARIABLE REF-STEPS
+CREATE REF-MAIN /CPU ALLOT CREATE REF-SUB /CPU ALLOT
+CREATE REF-MAIN-RAM 65536 ALLOT CREATE REF-SUB-RAM 65536 ALLOT
+
+: LOG! ( time -- )
+ ENTRIES @ MAX-ENTRIES >= IF -8898 THROW THEN
+ LOG ENTRIES @ /ENTRY * CELLS + { entry -- }
+ entry ! SCHED-NOW @ entry CELL+ !
+ MAIN-CPU CPU-CYCLES@ entry 2 CELLS + ! SUB-CPU CPU-CYCLES@ entry 3 CELLS + !
+ 1 ENTRIES +! ;
+: LOG-EVENT ( time payload -- ) DROP LOG! ;
+\ SUB IN adds wait states, so SUB gets far ahead and MAIN runs long batches;
+\ otherwise the near-equal clocks alternate every instruction.
+: SUB-INPUT ( port -- byte )
+ DROP 1 SUB-INPUTS +! 400 CYCLES +! SUB-INPUTS @ 255 AND ;
+\ MAIN OUT runs inside such a batch. Every 3rd time it only requests a stop;
+\ otherwise it posts an event due before the batch limit. Keeping the two
+\ apart lets each one alone be required to end the batch.
+VARIABLE MAIN-OUTPUTS
+: MAIN-OUTPUT ( byte port -- )
+ 2DROP 1 MAIN-OUTPUTS +! MAIN-OUTPUTS @ 3 MOD 0= IF SCHED-STOP EXIT THEN
+ CYCLES @ 30 + MAIN-CPU ['] LOG-EVENT 0 SCHED-NOTIFY DROP ;
+
+\ MAIN:  0 LD B,7 / 2 INC A / 3 EX (SP),HL / 4 DJNZ 2 / 6 OUT ($10),A / 8 JP 0
+CREATE MAIN-CODE $06 C, 7 C, $3C C, $E3 C, $10 C, $FC C, $D3 C, $10 C, $C3 C, 0 C, 0 C,
+\ SUB:   0 INC HL / 1 ADD A,(HL) / 2 EX (SP),IX / 4 IN A,($20) / 6 JR 0
+CREATE SUB-CODE $23 C, $86 C, $DD C, $E3 C, $DB C, $20 C, $18 C, $F8 C,
+
+: PREPARE ( -- )
+ E-RESET MAIN-RAM 65536 ERASE SUB-RAM 65536 ERASE
+ MAIN-CODE MAIN-RAM 11 MOVE SUB-CODE SUB-RAM 8 MOVE
+ MAIN-RAM MAIN-CPU CPU-INIT SUB-RAM SUB-CPU CPU-INIT
+ MAIN-CPU CPU-SELECT $8000 R.SP ! ['] MAIN-OUTPUT PORT-OUT-XT ! CPU-FLUSH
+ SUB-CPU CPU-SELECT $9000 R.SP ! ['] SUB-INPUT PORT-IN-XT ! CPU-FLUSH
+ SCHED-INIT 0 ENTRIES ! 0 SUB-INPUTS ! 0 MAIN-OUTPUTS !
+ 40 0 DO I 1+ 48611 * E-DEVICE-DUE 0 ['] LOG-EVENT I SCHED-EVENT DROP LOOP ;
+
+\ Reference: one CPU unit per SCHED-STEP. A stop is logged with time -1.
+: RUN-STEPS ( -- )
+ PREPARE
+ BEGIN SCHED-NOW @ DEADLINE < WHILE
+  SCHED-STEP SCHED-STOPPED @ IF -1 LOG! SCHED-CONTINUE THEN
+ REPEAT ;
+: RUN-BATCHES ( -- )
+ PREPARE
+ BEGIN DEADLINE SCHED-RUN SCHED-STOPPED @ WHILE -1 LOG! SCHED-CONTINUE REPEAT ;
+
+: SAVE-REFERENCE ( -- )
+ CPU-FLUSH MAIN-CPU REF-MAIN /CPU MOVE SUB-CPU REF-SUB /CPU MOVE
+ MAIN-RAM REF-MAIN-RAM 65536 MOVE SUB-RAM REF-SUB-RAM 65536 MOVE
+ LOG REF-LOG MAX-ENTRIES /ENTRY * CELLS MOVE ENTRIES @ REF-ENTRIES ! SCHED-STEPS @ REF-STEPS ! ;
+\ Registers and cycles; RUN-LIMIT and STOP-AT depend on the batch limit by design.
+: SAME-CPU { context reference -- flag }
+ context CTX-REGS + 25 CELLS reference CTX-REGS + 25 CELLS COMPARE 0=
+ context CTX-BUS + @ reference CTX-BUS + @ = AND ;
+: SAME-LOG ( -- flag )
+ LOG ENTRIES @ /ENTRY * CELLS REF-LOG REF-ENTRIES @ /ENTRY * CELLS COMPARE 0= ;
+
+: TEST-EQUIVALENCE ( -- )
+ RUN-STEPS SAVE-REFERENCE
+ REF-ENTRIES @ 50 > TRUE S" reference logs events, posted events and stops" CHECK
+ SUB-INPUTS @ 20 > TRUE S" reference SUB runs its IN loop" CHECK
+ RUN-BATCHES CPU-FLUSH
+ MAIN-CPU REF-MAIN SAME-CPU TRUE S" batched MAIN registers and cycles equal stepping" CHECK
+ SUB-CPU REF-SUB SAME-CPU TRUE S" batched SUB registers and cycles equal stepping" CHECK
+ MAIN-RAM 65536 REF-MAIN-RAM 65536 COMPARE 0 S" batched MAIN RAM equals stepping" CHECK
+ SUB-RAM 65536 REF-SUB-RAM 65536 COMPARE 0 S" batched SUB RAM equals stepping" CHECK
+ ENTRIES @ REF-ENTRIES @ S" batched log length equals stepping" CHECK
+ SAME-LOG TRUE S" event, stop and CPU-time log equals stepping" CHECK
+ SCHED-STEPS @ 2 * REF-STEPS @ < TRUE S" batches cover several stepped units" CHECK ;
+
+TEST-EQUIVALENCE
+TEST-END BYE

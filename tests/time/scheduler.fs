@@ -22,7 +22,8 @@ ALSO Z80 ALSO PC88-CPU ALSO PC88-TIME ALSO PC88-SCHED ALSO PC88-TEST DEFINITIONS
  SCHED-SUB-NS @ 1000000 >= TRUE S" sub reaches deadline" CHECK
  MAIN-CPU CTX-BUS + @ 3996 S" whole main NOP overshoot" CHECK
  SUB-CPU CTX-BUS + @ 4000 S" whole sub NOP target" CHECK
- SCHED-STEPS @ 1999 S" exact instruction count" CHECK
+ \ SCHED-STEPS counts CPU batches; tests/time/scheduler-batch.fs checks batches against single steps.
+ SCHED-STEPS @ 1997 S" exact CPU batch count" CHECK
  SCHED-STEPS @ { steps -- }
  0 SCHED-RUN 100 SCHED-RUN
  SCHED-STEPS @ steps S" past deadline does not rewind or execute" CHECK ;
