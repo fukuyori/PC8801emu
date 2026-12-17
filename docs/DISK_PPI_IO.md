@@ -14,6 +14,8 @@
 
 CPU・PPI・linkのcold構築とI/O table登録はmachine initializerへまとめ、`SCHED-RESET`で古いqueueを清掃してから行う。CPU側dispatch用の`MAIN-IO-ATTACH` / `SUB-IO-ATTACH`はcallerが行う。PPI ATTACH自体はCPU hookを置換せず、両PPI・mailbox・CPU RAM・counterをresetしない。I/O tableのFC〜FF以外も変更しない。
 
+headless実行用の組立ては `src/machine-disk.fs` の `MACHINE-DISK-RESET ( -- )` で行う。2つのPPIとlinkを1組確保し、`PPI-INIT`→`DISK-PPI-LINK-INIT`→`DISK-PPI-ATTACH` をinitializer（SCHED-RESET内、eventが空でschedulerが未準備の間）で実行する。FDC・ドライブは接続しない。
+
 同じlinkへの再attachはobserverを再確認してhandlerを登録し直すだけで、pending通知を保持する。IO-RESETでtableだけが消えた場合は同じlinkを再attachする。別linkへの変更はmailbox基盤のcold-windowと寿命契約に従う。cold CPU reset後に古いmailbox時系列をそのまま継続せず、machine resetでlinkも再構築する。
 
 handlerはbound linkとregを検査してから、実行中CPUが対応sourceと一致することを確認する。MAIN実行中にSUB handler、またはその逆を呼ぶと−8803で拒否し、peer contextへ切り替えない。CPU非実行時の診断呼出しは対応CPUを選択してCYCLESを読む。unbound/nullは−9090、直接handlerへFC〜FF以外を渡すとcoreの−9041。attachは実行中CPUがあればlinkの寿命エラーで拒否する。

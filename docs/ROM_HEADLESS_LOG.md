@@ -12,12 +12,32 @@ the main and SUB CPUs, attaches the current base I/O dispatch and main IRQ
 controller, then advances the headless scheduler to a one-second virtual
 deadline. Since 2026-12-17 it also assembles the MAIN video and RTC devices
 (src/machine-video.fs, docs/MACHINE_VIDEO.md) in the initializer and starts
-the video clock from the headless starter, so IN 40H returns VRTC. It prints each CPU's final PC and cycle count, the scheduler stop
+the video clock from the headless starter, so IN 40H returns VRTC. It also
+connects the disk 8255 mailbox link between MAIN and SUB (src/machine-disk.fs);
+the SUB FDC and drives are not connected yet. It prints each CPU's final PC and cycle count, the scheduler stop
 time, and the retained I/O trace. The wrapper writes the output and SHA-256
 manifest under .work/rom-headless/ and verifies that all ROM hashes are
 unchanged. That directory is Git-ignored.
 
 ## Current observed run
+
+On 2026-12-17 (tque 2936) with the disk 8255 link also connected:
+
+- RESULT=0 at virtual time 1,000,000,000 ns. Three runs through the wrapper
+  took 0.667 / 0.615 / 0.608 s of wall time (including ROM hashing). SUB now
+  executes its command loop, which costs more than the earlier polling.
+- MAIN and SUB complete the 8255 handshake: SUB programs its 8255 at T=478,
+  MAIN programs its 8255 at MAIN T=928707, MAIN sends command 00H through
+  port FDH, and SUB receives it (SUB PC 06DDH-070DH).
+- MAIN then waits at PC $37DE reading port FEH (value 80H, handled).
+- SUB writes F8H (motor latch) early, then after about 1.9 s of virtual time
+  (SUB T=7,747,289, a 2 s diagnostic run in .work/perf/probe-sub.fs) starts
+  reading the FDC status port FAH at PC $02AA. The FDC is not connected, so
+  the read returns FFH and SUB does not continue. In the 1 s run SUB is still
+  in the delay before that read (PC $02BB).
+- The next step towards BASIC is therefore the SUB FDC connection.
+
+## Run with video devices only
 
 On 2026-12-17 (HEAD with tque 2931) with the local roms/ set and FORTH Sigma
 0.15.3, video devices connected:
