@@ -106,3 +106,5 @@ callback検証は8つのpublic mutatorの同context再入、POST/RESET/SYNCのpo
 `src/fdc-seek.fs`の`FDC-SEEK-COMPLETE! ( cylinder unit generation now irq core -- )`は、unitとseek世代を照合し、reset後または同unitで置き換えられた古いcompletionを拒否する。受理時は現在PCNとbusyを更新し、`FDC-IRQ-POST!`へST0/PCN/SEEK reasonを登録する。RESET assertでは各unitの世代を無効化し、target/headを消去する。世代値がsigned cell上限なら、seek開始/resetを状態変更前に拒否する。
 
 completion前に時刻付きIRQの旧pollを先に処理する。そこでobserverがthrowした場合seek状態は未変更。seek状態とreasonをcommitした後のIRQ observer throwでは、確定済み状態を保持して元errorを返す。固定Sigma 0.15.3の`tests/disk/fdc-seek.fs` 43 checksで、SEEK/RECALIBRATE、unit/head、SISのST0/PCN、reset後と同unit再seek後の古いtoken拒否、世代上限、observer例外後commitを人工データで確認した。タイマーによる自動completion、実ROM/実drive動作は未検証。
+
+**利用者決定（2026-12-17）**：SEEK/RECALIBRATEの自動completion時刻は、SPECIFYで指定されたステップ間隔×移動トラック数から計算し、schedulerのeventで完了させる（即時完了は採用しない）。SRTと実時間の対応、not-ready driveでの結果は、NECデータシートと固定MAMEで確認してから実装する。
