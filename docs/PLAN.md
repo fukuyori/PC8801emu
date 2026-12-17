@@ -21,6 +21,7 @@ PC-8801mkIISRの標準構成をForth Sigmaで再現し、BASIC、ゲーム、自
 | `--write` | ディスク書き込みを許可 |
 | `--load-bin PATH --load-address ADDRESS` | 自作バイナリを指定RAMアドレスへロード。ADDRESSは10進、`$`付き16進、`0x`付き16進 |
 | `--headless` | ホスト画面・音声デバイスなしで動作 |
+| `--run-ms N` | `--headless` で必須。仮想時間でNミリ秒走らせて終了する。未指定はエラー（2026-12-17決定、未実装） |
 | `--help` | 実装済み機能と必須引数を表示 |
 
 `--load-bin` は初期化済みMAIN CPUの現在のメモリmapを調べ、読み書き可能なMAIN-RAMだけへ指定する。ROM・TEXT/VRAM・I/O領域は拒否し、16bit addressの末尾から先へ周回するbinaryも受け付けない。ロードは起動時のメモリ上だけで、入力binaryを変更しない。
