@@ -6,6 +6,7 @@ CREATE EXPECT-MAIN-REGS 25 CELLS ALLOT CREATE EXPECT-SUB-REGS 25 CELLS ALLOT
 CREATE EXPECT-MAIN-RAM 65536 ALLOT CREATE EXPECT-SUB-RAM 65536 ALLOT
 VARIABLE EXPECT-MAIN-CYCLES VARIABLE EXPECT-SUB-CYCLES
 VARIABLE MAIN-TARGET VARIABLE SUB-TARGET VARIABLE BENCH-CALLS
+VARIABLE BENCH-REF VARIABLE SEG-MAX
 : BENCH-INIT ( ns -- )
  DUP MAIN-HZ NS>T-CEIL MAIN-TARGET ! SUB-HZ NS>T-CEIL SUB-TARGET !
  MAIN-RAM 65536 ERASE SUB-RAM 65536 ERASE
@@ -37,14 +38,34 @@ VARIABLE MAIN-TARGET VARIABLE SUB-TARGET VARIABLE BENCH-CALLS
   quantum MAIN-CPU MAIN-TARGET @ BENCH-ONE
   quantum SUB-CPU SUB-TARGET @ BENCH-ONE
  REPEAT ;
-: BENCH-RUN { ns quantum | elapsed -- }
+: BENCH-SCHED { ns qns | previous segment deadline start elapsed -- }
+ \ SCHED-RUN in 1-second virtual segments; keeps the largest segment wall/virtual ratio.
+ SCHED-QUANTUM-NS @ TO previous qns SCHED-QUANTUM-NS ! 0 SEG-MAX !
+ ns 1000000000 MIN TO segment 0 TO deadline
+ BEGIN deadline ns < WHILE
+  deadline segment + ns MIN DUP deadline - TO elapsed TO deadline
+  UTIME D>S TO start deadline SCHED-RUN
+  UTIME D>S start - 1000000 * elapsed / SEG-MAX @ MAX SEG-MAX !
+ REPEAT
+ previous SCHED-QUANTUM-NS ! SCHED-STEPS @ BENCH-CALLS ! ;
+: BENCH-RUN { ns quantum qns | elapsed -- }
  ns BENCH-INIT UTIME 2>R
- quantum IF quantum BENCH-LOOP ELSE ns SCHED-RUN SCHED-STEPS @ BENCH-CALLS ! THEN
+ quantum IF quantum BENCH-LOOP 0 SEG-MAX ! ELSE ns qns BENCH-SCHED THEN
  UTIME 2R> D- D>S TO elapsed
- quantum 1 = IF BENCH-SAVE ELSE BENCH-EQUAL? 0= IF -8870 THROW THEN THEN
- ." BENCH quantum=" quantum . ." us=" elapsed . ." calls=" BENCH-CALLS @ .
- ." main_t=" MAIN-CPU CTX-BUS + @ . ." sub_t=" SUB-CPU CTX-BUS + @ . ." equal=1" CR ;
-: BENCH-ALL { ns repeats -- }
- repeats 1 < ns 1 < OR IF -8871 THROW THEN
- repeats 0 DO ns 1 BENCH-RUN ns 16 BENCH-RUN ns 256 BENCH-RUN ns 4096 BENCH-RUN ns 0 BENCH-RUN LOOP ;
+ BENCH-REF @ IF BENCH-EQUAL? 0= IF -8870 THROW THEN ELSE BENCH-SAVE TRUE BENCH-REF ! THEN
+ ." BENCH quantum=" quantum . ." qns=" qns . ." us=" elapsed . ." calls=" BENCH-CALLS @ .
+ ." main_t=" MAIN-CPU CTX-BUS + @ . ." sub_t=" SUB-CPU CTX-BUS + @ .
+ ." seg_max_permille=" SEG-MAX @ . ." equal=1" CR ;
+: BENCH-CHECK ( ns repeats -- ) 1 < SWAP 1 < OR IF -8871 THROW THEN FALSE BENCH-REF ! ;
+: BENCH-ALL { ns repeats qns -- }
+ \ Reference is the first run; every later run must match it exactly.
+ ns repeats BENCH-CHECK
+ repeats 0 DO
+  ns 1 0 BENCH-RUN ns 16 0 BENCH-RUN ns 256 0 BENCH-RUN ns 4096 0 BENCH-RUN
+  ns 0 0 BENCH-RUN ns 0 qns BENCH-RUN
+ LOOP ;
+: BENCH-JUDGE { ns repeats qns -- }
+ \ One 4096T reference run, then the product scheduler setting repeats times.
+ ns repeats BENCH-CHECK ns 4096 0 BENCH-RUN
+ repeats 0 DO ns 0 qns BENCH-RUN LOOP ;
 PREVIOUS PREVIOUS PREVIOUS PREVIOUS PREVIOUS PREVIOUS DEFINITIONS

@@ -6,7 +6,19 @@
 .\scripts\test-time.ps1 -Sigma <Sigma実行ファイル>
 python scripts/measure-scheduler.py --help
 python scripts/measure-scheduler.py --sigma <Sigma実行ファイル> --duration-ms 100 --repeat 5
+python scripts/measure-scheduler.py --sigma <Sigma実行ファイル> --mode judge --duration-ms 60000 --repeat 5
 ```
+
+## 方式（2026-12-17更新）
+
+- `--mode all`（既定）：quantum 1T／16T／256T／4096T、現行scheduler（`SCHED-RUN`、`SCHED-QUANTUM-NS`=0）、製品設定（`SCHED-RUN`、`SCHED-QUANTUM-NS`=`HEADLESS-QUANTUM-NS`）の6方式を反復回数だけ実行する。
+- `--mode judge`：4096Tを基準として1回実行し、続けて製品設定を反復回数だけ実行する。実機速度判定用。
+- 製品設定のQは `src/headless-run.fs` の `HEADLESS-QUANTUM-NS` をスクリプトが読み取って渡す（現在16000 ns）。
+- `SCHED-RUN` の2方式は仮想1秒ごとの区間に分けて実行し、区間ごとの実時間/仮想時間の最大値を `max_segment_wall_to_virtual_ratio` として記録する。仮想時間が1秒未満なら1区間。
+- 最初の実行の結果を基準とし、以後のすべての実行でMAIN/SUBのレジスタ領域・RAM全量・最終CYCLESがexact一致しなければ失敗（`-8870`）とする。
+- 仮想時間は1〜60000 ms、反復は1〜20回。
+
+以下の「条件」「結果」は2026-12-15の初期測定の記録である。
 
 ## 条件
 
