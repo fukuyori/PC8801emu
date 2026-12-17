@@ -24,7 +24,7 @@ SCHED-RUN/STEP/INITの再入やCPU callbackからの呼出しは`SCHED-STATE-ERR
 
 SCHED-RUNは、選んだCPUを1単位ずつではなく、1回のCPU-RUNで次の時刻のうち最も早いものに達するまで実行する：相手CPUの終了時刻（MAINは同時刻優先のため+1ns）、次のイベント時刻、期限。1単位ずつ実行しても、この時刻まではCPU選択もイベント配送も変わらないため、命令の実行順はSCHED-STEPの繰返しと同一になる。実行中のCPU callbackがイベントを追加した場合（`E-ADD-HOOK`経由）とSCHED-STOPを要求した場合は、現在の単位を完了したところでまとめ実行を終える。`tests/time/scheduler-batch.fs`で、SCHED-STEPの繰返しとレジスタ・CYCLES・RAM・イベントと停止の記録が一致することを検査する。
 
-MAINとSUBのクロックはほぼ等しいため、互いに追い越すまでの区間は短く、この方式だけでは実行回数はあまり減らない。`SCHED-QUANTUM-NS`（既定0）を正にすると、相手CPUの時刻をその値だけ越えて実行する。実行回数は大きく減るが、MAINとSUBのI/Oの前後関係が最大でその幅だけ変わり、SCHED-STEPの繰返しとの同一性はなくなる。製品での値は未決定（[PERFORMANCE_PLAN.md](PERFORMANCE_PLAN.md) 3.3節）。
+MAINとSUBのクロックはほぼ等しいため、互いに追い越すまでの区間は短く、この方式だけでは実行回数はあまり減らない。`SCHED-QUANTUM-NS`（既定0）を正にすると、相手CPUの時刻をその値だけ越えて実行する。実行回数は大きく減るが、MAINとSUBのI/Oの前後関係が最大でその幅だけ変わり、SCHED-STEPの繰返しとの同一性はなくなる。製品の `HEADLESS-RUN`（`src/headless-run.fs`）は実行中だけ16 µs（`HEADLESS-QUANTUM-NS`）を使い、終了時に元の値へ戻す。理由と測定値は[PERFORMANCE_PLAN.md](PERFORMANCE_PLAN.md) 3.3節。
 
 ## 停止・続行・リセット
 
