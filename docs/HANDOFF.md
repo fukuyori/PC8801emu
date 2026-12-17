@@ -22,7 +22,13 @@
 1. 2940：ROMハーネスへSUB FDC一式（fdc-sub、seek-timer、sense等、drive空＝READY 0）を接続し、停止位置・FDCコマンド列・速度を記録。
 2. 2932：BASIC画面のテキストVRAMを出力し文書化（2937完了待ち）。
 3. BASIC待受時の実ROM速度測定は2932の後。子タスク未登録。ディスクイメージ読込時の測定はタスク未作成。
-- 未回答：2342の受け入れ条件を照合して完了にするか（レモンに確認中）。2726実GUI確認は未実施。
+4. 2342（起動CLI）は受け入れ照合の結果、未完了。`scripts/test-cli.ps1` は成功したが、`--help`とPLAN.mdが示す起動入口 `pc88.fs` が存在せず、依存2341も2726実GUI確認待ち。残作業を子タスクとして登録済み：
+   - 2945（完了）：`--headless` の終了条件。利用者決定で `--run-ms N`（仮想ミリ秒）を必須、未指定はエラー、期限到達で終了（[DECISIONS.md](DECISIONS.md)、[PLAN.md](PLAN.md)、33ddd13）。未実装。
+   - 2946：`pc88.fs` を作成し、引数→ROM・mode→disk→load-bin→headless実行を接続。`src/cli.fs` に `--run-ms` を追加し、`CLI-EXECUTE` の期限へ渡す。依存2940。
+   - 2947：`pc88.fs` の実プロセス試験を `test-cli.ps1` へ追加。依存2946。
+   - 2948：`--headless` なしの起動をホスト画面・入力へ接続。依存2946・2341。
+   - 2949：`--help`と文書の一致を確認し2342を受け入れ照合。依存2947・2948。
+- 2726実GUI確認は未実施（利用者）。
 
 **作業上の注意**
 - 全試験はPowerShellツールから直接 `.work/perf/run-all-tests.ps1 -Out <json>` で実行（Git Bash経由ではBYEなしの試験がstdin待ちでハングする）。前回結果 `.work/perf/tests-2939.json`。
