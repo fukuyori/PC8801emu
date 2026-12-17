@@ -1,5 +1,35 @@
 # PC8801emu 引き継ぎ
 
+## 2026-12-17：速度ゲート合格、実ROM headlessの映像・ディスク接続とseek自動完了
+
+**速度ゲート（2900、完了）**：人工負荷・PCM条件除外で判定（利用者決定）。60秒×5回でwall/virtual 0.287〜0.290、最悪1秒区間0.302で合格。量子Q=16 µs（`HEADLESS-QUANTUM-NS`）。不合格時はmk2→初代88へ仕様を下げる案も利用者が示している。計測は `scripts/measure-scheduler.py --mode all|judge`、方式は [SCHEDULER_BENCHMARK.md](SCHEDULER_BENCHMARK.md)、判定は [PERFORMANCE_PLAN.md](PERFORMANCE_PLAN.md) 2.4。
+
+**実ROM headless経路（親2860）**
+- `HEADLESS-RUN-STARTED`／`CLI-EXECUTE-STARTED`：SCHED-RESET後・初命令前にstarterを実行。SCHED-EVENTとVC-STARTはinitializer内では拒否されるため、event登録はstarterで行う（[SCHEDULER.md](SCHEDULER.md)）。
+- `src/machine-video.fs`（[MACHINE_VIDEO.md](MACHINE_VIDEO.md)）：CRTC/DMA/text/RTC/VRTCを接続。電源投入時の仮CRTC形式CE 98 67 DE 13（ROMの初回RESETと同じ）。
+- `src/machine-disk.fs`：MAIN/SUBのdisk 8255（FC〜FFH）を接続（[DISK_PPI_IO.md](DISK_PPI_IO.md)）。
+- `tests/roms/headless-run.fs` は私有ROMを使う。現状はMAINがPC 37DEHでFEH待ち、SUBがFDC MSR（FAH）をpollして停止（FDC未接続、[ROM_HEADLESS_LOG.md](ROM_HEADLESS_LOG.md)）。仮想1秒あたり実時間0.61〜0.67秒。
+
+**FDC seek（2937の子）**
+- 2938：固定MAME 922fe763でPC80S31のseek時間とnot-ready結果を確認。1ステップ(16−SRT)×2 ms＋2.5 µs、SEEK完了＋10 µs、RECALIBRATE最大77ステップ＋20 µs、not-readyは即ST0=68H＋unit、空driveはnot ready。NECデータシートは403で未照合（[FDC_RESET_IRQ.md](FDC_RESET_IRQ.md)）。
+- 2939：`src/fdc-seek-timer.fs` の `FDC-SEEK-TIMER-BIND ( irq core -- )` がSEEK/RECALIBRATEをscheduler event（device 6）で自動完了させる。試験 `tests/disk/fdc-seek-timer.fs` 29 checks。mutation4種で失敗を確認。全試験194件、前回との差は新規1件のみ（0以外の終了13件は既存）。
+
+**利用者決定（本日）**
+- 2465 VRAM wait：追加根拠まで保留（選択肢1）。HANDOFF既記載の決定を再質問したため、判断を尋ねる前にHANDOFF/DECISIONS/各タスク文書を検索すること。
+- seek完了時刻：SPECIFYのステップ間隔×移動トラック数から計算（即時完了は不採用）。
+
+**次の作業**
+1. 2940：ROMハーネスへSUB FDC一式（fdc-sub、seek-timer、sense等、drive空＝READY 0）を接続し、停止位置・FDCコマンド列・速度を記録。
+2. 2932：BASIC画面のテキストVRAMを出力し文書化（2937完了待ち）。
+3. BASIC待受時の実ROM速度測定は2932の後。子タスク未登録。ディスクイメージ読込時の測定はタスク未作成。
+- 未回答：2342の受け入れ条件を照合して完了にするか（レモンに確認中）。2726実GUI確認は未実施。
+
+**作業上の注意**
+- 全試験はPowerShellツールから直接 `.work/perf/run-all-tests.ps1 -Out <json>` で実行（Git Bash経由ではBYEなしの試験がstdin待ちでハングする）。前回結果 `.work/perf/tests-2939.json`。
+- Sigmaの検索順序は約16個まで。`cli-run.fs` はZ80を1つ残すので、装置定義は別セクションでONLYから組み直す。src fileの二重includeは `[UNDEFINED] ... [IF]` で防ぐ。
+- `src/fdc-seek.fs` は定義wordlistをPC88-FDCのまま残すため、`scheduler.fs` を先にincludeする。
+- `FDC-SEEK-TIMER-BIND` はqueueが空かreset直後（initializer内）で呼ぶ（古いevent idを捨てるため）。
+
 ## 2026-12-16：2665 OPN driverと固定ymfmの結合比較
 
 固定ymfm `7c14828549bcfc0fde5347aa32518eb25386d68b` と、実OTB/OC/OD rawからheld DACまでを比較。短64 native prefixと262,144 CLK長列の3,641点は完全一致、0 mismatch。2つの独立driverを同一schedulerで交互動作させた列も各3,641点、計7,282点exact。固定Sigma0.15.3/Zig0.17.1。
